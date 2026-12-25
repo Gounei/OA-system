@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{applications/fragments/form :: page(~{::fields})}">
+<th:block th:fragment="fields">
+    <div th:replace="~{applications/fragments/fields :: subject('用印文件名称', '年度技术服务合同')}"></div>
+    <div th:replace="~{applications/fragments/fields :: reason('用印说明', '请说明印章类型、文件份数、用印用途和接收单位')}"></div>
+</th:block>
+</html>

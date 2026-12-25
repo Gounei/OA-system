@@ -29,7 +29,7 @@ public enum ApplicationType {
         return icon;
     }
 
-    public String getToneClass() {
+    public String getSlug() {
         return switch (this) {
             case LEAVE -> "leave";
             case EXPENSE -> "expense";

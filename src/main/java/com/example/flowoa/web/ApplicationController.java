@@ -1,9 +1,8 @@
 package com.example.flowoa.web;
 
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,6 +20,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import com.example.flowoa.domain.ApplicationStatus;
 import com.example.flowoa.domain.ApplicationType;
 import com.example.flowoa.domain.ApprovalApplication;
+import com.example.flowoa.domain.ApprovalFlow;
 import com.example.flowoa.domain.Priority;
 import com.example.flowoa.domain.Role;
 import com.example.flowoa.dto.ApplicationForm;
@@ -68,22 +68,48 @@ public class ApplicationController {
     }
 
     @GetMapping("/new")
-    public String createForm(@RequestParam(required = false) ApplicationType type, Model model) {
-        ApplicationForm form = new ApplicationForm();
-        form.setType(type == null ? ApplicationType.LEAVE : type);
-        form.setPriority(Priority.NORMAL);
-        model.addAttribute("form", form);
-        prepareForm(model, form.getType());
-        return "applications/form";
+    public String center(@RequestParam(required = false) ApplicationType type, Model model) {
+        // 兼容工作台旧链接 /applications/new?type=LEAVE。
+        if (type != null) {
+            return "redirect:/applications/new/" + type.getSlug();
+        }
+        Map<ApplicationType, List<FlowStepView>> steps = new EnumMap<>(ApplicationType.class);
+        for (ApprovalFlow flow : workflowService.findAll()) {
+            if (flow.isEnabled()) {
+                steps.put(flow.getType(), workflowService.getStepViews(flow.getType()));
+            }
+        }
+        model.addAttribute("types", ApplicationType.values());
+        model.addAttribute("stepsByType", steps);
+        return "applications/index";
     }
 
-    @PostMapping("/new")
+    @GetMapping("/new/{slug}")
+    public String createForm(@PathVariable String slug, Model model, RedirectAttributes redirectAttributes) {
+        for (ApplicationType type : ApplicationType.values()) {
+            if (type.getSlug().equals(slug)) {
+                ApplicationForm form = new ApplicationForm();
+                form.setType(type);
+                model.addAttribute("form", form);
+                return renderForm(model, type);
+            }
+        }
+        redirectAttributes.addFlashAttribute("error", "未找到该申请类型，请重新选择");
+        return "redirect:/applications/new";
+    }
+
+    @PostMapping({"/new", "/new/{slug}"})
     public String create(@AuthenticationPrincipal OaUserDetails user,
+                         @PathVariable(required = false) String slug,
                          @Valid @ModelAttribute("form") ApplicationForm form, BindingResult bindingResult,
                          Model model, RedirectAttributes redirectAttributes) {
-        prepareForm(model, form.getType());
+        ApplicationType type = form.getType();
+        if (bindingResult.hasFieldErrors("type") || type == null || (slug != null && !slug.equals(type.getSlug()))) {
+            redirectAttributes.addFlashAttribute("error", "申请类型有误，请重新选择");
+            return "redirect:/applications/new";
+        }
         if (bindingResult.hasErrors()) {
-            return "applications/form";
+            return renderForm(model, type);
         }
         try {
             Long id = applicationService.submit(user.getId(), form);
@@ -91,7 +117,7 @@ public class ApplicationController {
             return "redirect:/applications/" + id;
         } catch (BusinessException exception) {
             model.addAttribute("formError", exception.getMessage());
-            return "applications/form";
+            return renderForm(model, type);
         }
     }
 
@@ -109,25 +135,17 @@ public class ApplicationController {
         return "redirect:/applications/" + id;
     }
 
-    private void prepareForm(Model model, ApplicationType selectedType) {
-        Map<String, String> flowHints = new HashMap<>();
-        List<FlowStepView> activeSteps = List.of();
-        for (ApplicationType type : ApplicationType.values()) {
-            try {
-                List<FlowStepView> steps = workflowService.getStepViews(type);
-                flowHints.put(type.name(), steps.stream()
-                        .map(step -> step.getStepName() + "~" + step.getApproverLabel())
-                        .collect(Collectors.joining("|")));
-                if (type == selectedType) {
-                    activeSteps = steps;
-                }
-            } catch (BusinessException exception) {
-                flowHints.put(type.name(), "");
+    private String renderForm(Model model, ApplicationType type) {
+        List<FlowStepView> steps = List.of();
+        try {
+            if (workflowService.getFlow(type).isEnabled()) {
+                steps = workflowService.getStepViews(type);
             }
+        } catch (BusinessException exception) {
+            model.addAttribute("formError", exception.getMessage());
         }
-        model.addAttribute("types", ApplicationType.values());
         model.addAttribute("priorities", Priority.values());
-        model.addAttribute("flowHints", flowHints);
-        model.addAttribute("activeSteps", activeSteps);
+        model.addAttribute("activeSteps", steps);
+        return "applications/" + type.getSlug();
     }
 }

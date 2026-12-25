@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{applications/fragments/form :: page(~{::fields})}">
+<th:block th:fragment="fields">
+    <div th:replace="~{applications/fragments/fields :: subject('报销标题', '上海客户现场差旅报销')}"></div>
+    <div th:replace="~{applications/fragments/fields :: amount('报销金额', '按票据填写含税总额，最多保留两位小数。')}"></div>
+    <div th:replace="~{applications/fragments/fields :: reason('费用明细与事由', '请列出费用发生时间、各项支出金额和用途')}"></div>
+</th:block>
+</html>

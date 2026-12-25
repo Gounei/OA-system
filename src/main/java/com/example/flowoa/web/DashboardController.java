@@ -8,6 +8,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
+import com.example.flowoa.domain.ApplicationType;
 import com.example.flowoa.domain.ApprovalTask;
 import com.example.flowoa.domain.Role;
 import com.example.flowoa.dto.DashboardStats;
@@ -30,6 +31,7 @@ public class DashboardController {
     public String dashboard(@AuthenticationPrincipal OaUserDetails user, Model model) {
         DashboardStats stats = dashboardService.stats(user.getId());
         model.addAttribute("stats", stats);
+        model.addAttribute("applicationTypes", ApplicationType.values());
         model.addAttribute("recentApplications", dashboardService.recent(user.getId()));
         boolean globalView = user.getRole() == Role.ADMIN || user.getRole() == Role.HR;
         model.addAttribute("globalView", globalView);

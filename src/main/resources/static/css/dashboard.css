@@ -68,9 +68,9 @@ a.figure:hover :is(.figure-label,strong) { color: var(--primary); }
 .shortcuts .section-head { padding-bottom: 7px; }
 .quick-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px 4px; padding: 0 12px 14px; }
 .quick-action { display: flex; flex-direction: column; align-items: center; gap: 7px; color: var(--ink-2); font-size: 13px; padding: 9px 0; border-radius: 8px; transition: background .18s; }
-.quick-action svg { height: 21px; width: 21px; color: var(--muted); }
-.quick-action:hover svg { color: inherit; }
+.quick-action svg { height: 34px; width: 34px; transition: transform .18s ease; }
 .quick-action:hover { background: var(--surface-soft); color: var(--primary); }
+.quick-action:hover svg { transform: translateY(-2px); }
 .scope { color: var(--muted); font-size: 12px; }
 .distribution { --pending: #497aeb; --approved: #43b59a; --rejected: #ed9667; --withdrawn: #ccd5e5; }
 .chart-body { display: flex; align-items: center; gap: 8%; padding: 4px var(--inset) 23px; }
@@ -157,6 +157,7 @@ a.figure:hover :is(.figure-label,strong) { color: var(--primary); }
     .pending-copy small { font-size: 11px; }
     .pending-value { font-size: 12px; }
     .quick-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 2px; padding-bottom: 11px; }
+    .quick-action svg { width: 30px; height: 30px; }
     .figures { grid-template-columns: 1fr 1fr; row-gap: 16px; }
     .figure { padding-inline: 16px 6px; }
     .figure:nth-child(3) { border: 0; }

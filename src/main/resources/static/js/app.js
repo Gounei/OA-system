@@ -129,94 +129,29 @@
     }
 
     function initApplicationForm() {
-        var radios = document.querySelectorAll('.request-page input[name="type"]');
-        if (!radios.length) {
-            return;
-        }
-        var panels = document.querySelectorAll('[data-types]');
-        const examples = {
-            LEAVE: '申请两天年假', EXPENSE: '上海客户现场差旅报销', TRIP: '杭州客户现场调研',
-            PROCUREMENT: '会议室设备采购', SEAL: '服务合同用印'
-        };
-        const start = document.getElementById('startDate');
-        const end = document.getElementById('endDate');
-        const reason = document.getElementById('reason');
-        const priority = document.getElementById('priority');
+        const form = document.querySelector('.request-page form[data-application]');
+        if (!form) return;
 
-        function hints() {
-            const days = (end.valueAsNumber - start.valueAsNumber) / 86400000 + 1;
-            end.min = start.value;
-            document.getElementById('duration').textContent = !Number.isFinite(days)
+        const { startDate, endDate, reason, priority } = form.elements;
+        const duration = document.getElementById('duration');
+        const counter = document.getElementById('reasonCount');
+        const priorityTip = document.getElementById('priorityTip');
+
+        function updateHints() {
+            counter.textContent = reason.value.length + ' / ' + reason.maxLength;
+            priorityTip.hidden = priority.value !== 'URGENT';
+            if (!startDate || !endDate) return;
+
+            endDate.min = startDate.value;
+            const days = (endDate.valueAsNumber - startDate.valueAsNumber) / 86400000 + 1;
+            duration.textContent = !Number.isFinite(days)
                 ? '按自然日计算，包含起止当天。'
                 : days > 0 ? '共 ' + days + ' 天（含起止当天）' : '结束日期不能早于开始日期';
-            document.getElementById('reasonCount').textContent = reason.value.length + ' / 2000';
-            document.getElementById('priorityTip').hidden = priority.value !== 'URGENT';
-        }
-        [start, end, reason, priority].forEach(field => field.addEventListener('input', hints));
-        hints();
-
-        function applyRequired(input, isVisible) {
-            if (input.hasAttribute('data-required-for')) {
-                input.required = isVisible;
-            }
         }
 
-        function update() {
-            var checked = document.querySelector('input[name="type"]:checked');
-            if (!checked) {
-                return;
-            }
-            var selected = checked.value;
-            document.getElementById('title').placeholder = examples[selected] ? '例如 ' + examples[selected] : '简要概括申请事项';
-            var description = document.getElementById('typeDescription');
-            if (description) {
-                description.textContent = checked.dataset.description || '';
-            }
-            panels.forEach(function (panel) {
-                var types = (panel.getAttribute('data-types') || '').split(/\s+/);
-                var visible = types.indexOf(selected) !== -1;
-                panel.classList.toggle('is-hidden', !visible);
-                panel.querySelectorAll('input, select, textarea').forEach(function (input) {
-                    input.disabled = !visible;
-                    applyRequired(input, visible);
-                });
-            });
-            var preview = document.getElementById('flowPreview');
-            if (preview) {
-                var raw = checked.getAttribute('data-steps') || '';
-                preview.innerHTML = '';
-                if (!raw) {
-                    var empty = document.createElement('div');
-                    empty.className = 'mini-empty';
-                    empty.textContent = '该类型暂未配置审批步骤';
-                    preview.appendChild(empty);
-                } else {
-                    raw.split('|').forEach(function (item, index) {
-                        var parts = item.split('~');
-                        if (index > 0) {
-                            var connector = document.createElement('div');
-                            connector.className = 'flow-preview-connector';
-                            preview.appendChild(connector);
-                        }
-                        var step = document.createElement('div');
-                        step.className = 'flow-preview-step';
-                        var number = document.createElement('span');
-                        number.className = 'flow-preview-num';
-                        number.textContent = String(index + 1);
-                        var label = document.createElement('span');
-                        label.textContent = (parts[0] || '') + (parts[1] ? ' · ' + parts[1] : '');
-                        step.appendChild(number);
-                        step.appendChild(label);
-                        preview.appendChild(step);
-                    });
-                }
-            }
-        }
-
-        radios.forEach(function (radio) {
-            radio.addEventListener('change', update);
-        });
-        update();
+        form.addEventListener('input', updateHints);
+        window.addEventListener('pageshow', updateHints);
+        updateHints();
     }
 
     function initQueueLinks() {

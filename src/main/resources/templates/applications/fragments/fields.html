@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="subject(label, example)" class="form-grid title-priority">
+    <div class="form-field">
+        <label for="title"><span th:text="${label}">申请标题</span> <span class="required-mark">*</span></label>
+        <input type="text" id="title" th:field="*{title}" th:errorclass="is-invalid"
+               minlength="2" maxlength="120" required th:placeholder="'例如 ' + ${example}">
+        <p class="field-error" th:errors="*{title}"></p>
+    </div>
+    <div class="form-field">
+        <label for="priority">紧急程度 <span class="required-mark">*</span></label>
+        <select id="priority" th:field="*{priority}" th:errorclass="is-invalid" required>
+            <option th:each="p : ${priorities}" th:value="${p.name()}" th:text="${p.label}">普通</option>
+        </select>
+        <p class="field-error" th:errors="*{priority}"></p>
+        <p class="field-hint" id="priorityTip" hidden>加急申请将在待办中优先展示。</p>
+    </div>
+</div>
+
+<div th:fragment="period(startLabel, endLabel)" class="form-grid request-period">
+    <div class="form-field">
+        <label for="startDate"><span th:text="${startLabel}">开始日期</span> <span class="required-mark">*</span></label>
+        <input type="date" id="startDate" th:field="*{startDate}" th:errorclass="is-invalid" required>
+        <p class="field-error" th:errors="*{startDate}"></p>
+    </div>
+    <div class="form-field">
+        <label for="endDate"><span th:text="${endLabel}">结束日期</span> <span class="required-mark">*</span></label>
+        <input type="date" id="endDate" th:field="*{endDate}" th:errorclass="is-invalid" required>
+        <p class="field-error" th:errors="*{endDate}"></p>
+    </div>
+    <p class="field-hint span-3" id="duration" aria-live="polite">按自然日计算，包含起止当天。</p>
+</div>
+
+<div th:fragment="amount(label, hint)" class="form-field">
+    <label for="amount"><span th:text="${label}">申请金额</span>（元）<span class="required-mark">*</span></label>
+    <input type="number" id="amount" th:field="*{amount}" th:errorclass="is-invalid" step="0.01" min="0.01"
+           max="9999999999.99" inputmode="decimal" placeholder="0.00" required aria-describedby="amountHint">
+    <p class="field-error" th:errors="*{amount}"></p>
+    <p class="field-hint" id="amountHint" th:text="${hint}"></p>
+</div>
+
+<div th:fragment="reason(label, hint)" class="form-field">
+    <label for="reason"><span th:text="${label}">申请事由</span> <span class="required-mark">*</span></label>
+    <textarea id="reason" th:field="*{reason}" th:errorclass="is-invalid" rows="5"
+              minlength="5" maxlength="2000" required th:placeholder="${hint}" aria-describedby="reasonHint"></textarea>
+    <p class="field-error" th:errors="*{reason}"></p>
+    <p class="field-hint" id="reasonHint">至少填写 5 个字符<span id="reasonCount"></span></p>
+</div>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('申请中心')}"></head>
+<body class="request-center">
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('application-new')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('申请中心')}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <h1 class="page-title">申请中心</h1>
+                <a class="panel-link" th:href="@{/applications}">我的申请 <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#chevron-right"></use></svg></a>
+                <div class="directory-view" role="radiogroup" aria-label="申请中心布局">
+                    <label title="宫格视图">
+                        <input id="directoryGrid" type="radio" name="directoryView" value="grid" aria-label="宫格视图" checked>
+                        <svg class="icon" aria-hidden="true"><use href="/icons.svg#dashboard"></use></svg>
+                    </label>
+                    <label title="列表视图，查看审批流程">
+                        <input type="radio" name="directoryView" value="list" aria-label="列表视图，查看审批流程">
+                        <svg class="icon" aria-hidden="true"><use href="/icons.svg#menu"></use></svg>
+                    </label>
+                </div>
+            </div>
+
+            <section class="panel request-directory" aria-label="选择申请类型">
+                <div class="directory-head" aria-hidden="true">
+                    <span>申请类型</span>
+                    <span>审批流程</span>
+                </div>
+                <a class="directory-row" th:each="type : ${types}"
+                   th:with="steps=${stepsByType.get(type)}, available=${!#lists.isEmpty(steps)}"
+                   th:href="${available} ? @{/applications/new/{slug}(slug=${type.slug})} : null"
+                   th:attr="aria-disabled=${available} ? null : 'true'">
+                    <span class="directory-type">
+                        <svg class="entry-icon" aria-hidden="true"><use th:href="@{'/icons.svg#quick-' + ${type.icon}}"></use></svg>
+                        <strong th:text="${type.label}">请假申请</strong>
+                        <span class="directory-description" th:text="${type.description}">休假、事假、年假等申请</span>
+                    </span>
+                    <span class="directory-flow">
+                        <span th:each="step, iter : ${steps}">
+                            <svg th:unless="${iter.first}" class="icon-sm" aria-hidden="true"><use href="/icons.svg#chevron-right"></use></svg>
+                            <span th:text="${step.stepName}">直属经理审批</span>
+                        </span>
+                        <span th:unless="${available}" th:text="${steps == null ? '流程未启用' : '尚未配置审批步骤'}">流程未启用</span>
+                    </span>
+                    <span class="directory-action" th:if="${available}">
+                        <span>填写申请</span> <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg>
+                    </span>
+                    <span class="directory-unavailable" th:unless="${available}">暂不可用</span>
+                </a>
+            </section>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

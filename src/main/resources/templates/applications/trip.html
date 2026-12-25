@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{applications/fragments/form :: page(~{::fields})}">
+<th:block th:fragment="fields">
+    <div th:replace="~{applications/fragments/fields :: subject('出差主题', '杭州客户现场调研')}"></div>
+    <div th:replace="~{applications/fragments/fields :: period('出发日期', '返回日期')}"></div>
+    <div th:replace="~{applications/fragments/fields :: reason('出差事由与行程', '请说明目的地、出差目的和主要行程安排')}"></div>
+</th:block>
+</html>

@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{applications/fragments/form :: page(~{::fields})}">
+<th:block th:fragment="fields">
+    <div th:replace="~{applications/fragments/fields :: subject('请假标题', '申请两天年假')}"></div>
+    <div th:replace="~{applications/fragments/fields :: period('开始日期', '结束日期')}"></div>
+    <div th:replace="~{applications/fragments/fields :: reason('请假事由', '请说明假期类型、请假原因以及工作交接安排')}"></div>
+</th:block>
+</html>

@@ -135,23 +135,13 @@
                     <section class="shortcuts panel">
                         <div class="section-head"><h2>快速发起</h2></div>
                         <div class="quick-grid">
-                            <a class="quick-action" th:href="@{/applications/new(type='LEAVE')}">
-                                <svg aria-hidden="true"><use href="/icons.svg#calendar"></use></svg>请假申请
-                            </a>
-                            <a class="quick-action" th:href="@{/applications/new(type='EXPENSE')}">
-                                <svg aria-hidden="true"><use href="/icons.svg#wallet"></use></svg>费用报销
-                            </a>
-                            <a class="quick-action" th:href="@{/applications/new(type='TRIP')}">
-                                <svg aria-hidden="true"><use href="/icons.svg#briefcase"></use></svg>出差申请
-                            </a>
-                            <a class="quick-action" th:href="@{/applications/new(type='PROCUREMENT')}">
-                                <svg aria-hidden="true"><use href="/icons.svg#cart"></use></svg>采购申请
-                            </a>
-                            <a class="quick-action" th:href="@{/applications/new(type='SEAL')}">
-                                <svg aria-hidden="true"><use href="/icons.svg#stamp"></use></svg>用印申请
+                            <a class="quick-action" th:each="type : ${applicationTypes}"
+                               th:href="@{/applications/new/{slug}(slug=${type.slug})}">
+                                <svg aria-hidden="true"><use th:href="@{'/icons.svg#quick-' + ${type.icon}}"></use></svg>
+                                <span th:text="${type.label}">请假申请</span>
                             </a>
                             <a class="quick-action" th:href="@{/applications/new}">
-                                <svg aria-hidden="true"><use href="/icons.svg#dashboard"></use></svg>全部类型
+                                <svg aria-hidden="true"><use href="/icons.svg#quick-dashboard"></use></svg>全部类型
                             </a>
                         </div>
                     </section>
