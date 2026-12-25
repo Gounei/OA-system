@@ -9,25 +9,26 @@
     <link rel="stylesheet" th:href="@{/css/login.css}">
 </head>
 <body class="login-body">
-<div class="login-page">
-    <header class="login-topbar">
+<div class="login-shell">
+    <section class="login-hero" aria-label="FlowOA 企业审批工作台">
         <a class="login-brand" th:href="@{/login}">
-            <span class="brand-mark">
-                <svg class="icon"><use href="/icons.svg#logo"></use></svg>
-            </span>
-            <span class="login-brand-text">
-                <strong>FlowOA</strong>
-                <small>企业员工 OA 审批管理系统</small>
-            </span>
+            <span class="brand-mark"><svg class="icon"><use href="/icons.svg#logo"></use></svg></span>
+            <strong>FlowOA</strong>
         </a>
-    </header>
-
-    <main class="login-main">
-        <section class="login-card">
+        <div class="login-scene" aria-hidden="true">
+            <div class="login-flight"></div>
+            <img src="/img/plane.svg" alt="">
+        </div>
+        <div class="login-copy">
+            <h1>企业审批工作台</h1>
+            <p>从发起申请到完成审批，随时掌握每一步进展。</p>
+        </div>
+    </section>
+    <main class="login-panel">
+        <div class="login-card">
             <div class="login-card-head">
-                <div class="eyebrow">账户登录</div>
-                <h2>登录企业审批工作台</h2>
-                <p>请输入员工账号与密码，进入您的审批工作台。</p>
+                <h2>登录 FlowOA</h2>
+                <p>使用员工账号和密码进入工作台</p>
             </div>
 
             <div class="login-alert error" th:if="${param.error != null}" role="alert">
@@ -67,12 +68,8 @@
                     进入工作台
                     <svg class="icon"><use href="/icons.svg#arrow-up-right"></use></svg>
                 </button>
-                <p class="login-security">
-                    <svg class="icon"><use href="/icons.svg#shield"></use></svg>
-                    登录状态将实时校验账号与角色权限
-                </p>
             </form>
-        </section>
+        </div>
 
         <p class="login-footnote">© 2026 FlowOA · 企业员工 OA 审批管理系统</p>
     </main>

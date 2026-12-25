@@ -1,24 +1,17 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{fragments/layout :: head('发起申请')}"></head>
-<body>
+<body class="request-page">
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('application-new')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <header th:replace="~{fragments/layout :: topbar('发起申请')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
-            <a class="back-link" th:href="@{/applications}">
-                <svg class="icon"><use href="/icons.svg#arrow-left"></use></svg>
-                返回我的申请
-            </a>
             <div class="page-head">
-                <div>
-                    <div class="eyebrow">New application</div>
-                    <h1 class="page-title">发起申请</h1>
-                    <p class="page-subtitle">选择申请类型并填写相关信息，提交后将自动进入对应的多级审批流程。</p>
-                </div>
+                <h1 class="page-title">发起申请</h1>
+                <a class="panel-link" th:href="@{/applications}">我的申请 <svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg></a>
             </div>
 
             <form th:action="@{/applications/new}" method="post" th:object="${form}">
@@ -30,57 +23,33 @@
                         </div>
 
                         <div class="form-section">
-                            <div class="form-section-head">
-                                <span class="form-section-icon"><svg class="icon"><use href="/icons.svg#files"></use></svg></span>
-                                <div>
-                                    <h3>选择申请类型</h3>
-                                    <p>不同申请类型对应不同的审批流程与表单字段</p>
-                                </div>
+                            <div class="type-heading">
+                                <h2 id="typeHeading">申请类型</h2>
+                                <span id="typeDescription" aria-live="polite"></span>
                             </div>
-                            <div class="type-picker">
-                                <label class="type-option" th:each="t : ${types}">
+                            <div class="type-picker" role="radiogroup" aria-labelledby="typeHeading">
+                                <label class="type-option" th:each="t : ${types}" th:title="${t.description}">
                                     <input type="radio" th:field="*{type}" th:value="${t.name()}"
-                                           th:attr="data-steps=${flowHints[t.name()]}">
-                                    <span class="type-option-inner">
-                                        <span class="type-icon" th:classappend="' type-icon-' + ${t.toneClass}">
-                                            <svg class="icon"><use th:href="@{'/icons.svg#' + ${t.icon}}"></use></svg>
-                                        </span>
-                                        <strong th:text="${t.label}">请假申请</strong>
-                                        <small th:text="${t.description}">休假、事假、年假等申请</small>
-                                    </span>
+                                           th:attr="data-steps=${flowHints[t.name()]},data-description=${t.description}">
+                                    <span class="type-option-inner" th:text="${t.label}">请假申请</span>
                                 </label>
                             </div>
                             <p class="field-error" th:if="${#fields.hasErrors('type')}" th:errors="*{type}">请选择类型</p>
                         </div>
 
                         <div class="form-section">
-                            <div class="form-section-head">
-                                <span class="form-section-icon"><svg class="icon"><use href="/icons.svg#edit"></use></svg></span>
-                                <div>
-                                    <h3>填写申请信息</h3>
-                                    <p>带 <span class="required-mark">*</span> 的字段为必填项，请如实填写</p>
-                                </div>
+                            <div class="type-heading">
+                                <h2>申请信息</h2>
+                                <span>带 <span class="required-mark">*</span> 为必填项</span>
                             </div>
 
                             <div class="form-grid">
-                                <div class="form-field span-3">
-                                    <label for="title">申请标题 <span class="required-mark">*</span></label>
-                                    <input type="text" id="title" th:field="*{title}" th:errorclass="is-invalid"
-                                           maxlength="120" required placeholder="用一句话概括申请事项，例如：客户现场差旅报销">
-                                    <p class="field-error" th:if="${#fields.hasErrors('title')}" th:errors="*{title}">标题有误</p>
-                                    <p class="field-hint">建议包含事项与关键词，方便审批人快速了解申请内容。</p>
-                                </div>
-
-                                <div class="form-grid two span-3" style="gap: 0 20px;">
-                                    <div class="form-field conditional-panel" data-types="EXPENSE PROCUREMENT"
-                                         th:classappend="${form.type != null and form.type.requiresAmount()} ? '' : ' is-hidden'">
-                                        <label for="amount">申请金额（元） <span class="required-mark">*</span></label>
-                                        <input type="number" id="amount" th:field="*{amount}" th:errorclass="is-invalid"
-                                               step="0.01" min="0.01" max="9999999999.99" inputmode="decimal"
-                                               placeholder="0.00" data-required-for="EXPENSE PROCUREMENT"
-                                               th:required="${form.type != null and form.type.requiresAmount()}">
-                                        <p class="field-error" th:if="${#fields.hasErrors('amount')}" th:errors="*{amount}">金额有误</p>
-                                        <p class="field-hint">费用报销与采购申请需填写含税总金额，最多保留两位小数。</p>
+                                <div class="form-grid span-3 title-priority">
+                                    <div class="form-field">
+                                        <label for="title">申请标题 <span class="required-mark">*</span></label>
+                                        <input type="text" id="title" th:field="*{title}" th:errorclass="is-invalid"
+                                               minlength="2" maxlength="120" required placeholder="简要概括申请事项">
+                                        <p class="field-error" th:if="${#fields.hasErrors('title')}" th:errors="*{title}">标题有误</p>
                                     </div>
                                     <div class="form-field">
                                         <label for="priority">紧急程度 <span class="required-mark">*</span></label>
@@ -88,10 +57,19 @@
                                             <option th:each="p : ${priorities}" th:value="${p.name()}" th:text="${p.label}">普通</option>
                                         </select>
                                         <p class="field-error" th:if="${#fields.hasErrors('priority')}" th:errors="*{priority}">请选择</p>
-                                        <p class="field-hint">加急申请会在待办列表中优先展示。</p>
+                                        <p class="field-hint" id="priorityTip" hidden>加急申请将在待办中优先展示。</p>
                                     </div>
                                 </div>
-
+                                <div class="form-field span-3 conditional-panel" data-types="EXPENSE PROCUREMENT"
+                                     th:classappend="${form.type != null and form.type.requiresAmount()} ? '' : ' is-hidden'">
+                                    <label for="amount">申请金额（元） <span class="required-mark">*</span></label>
+                                    <input type="number" id="amount" th:field="*{amount}" th:errorclass="is-invalid"
+                                           step="0.01" min="0.01" max="9999999999.99" inputmode="decimal"
+                                           placeholder="0.00" data-required-for="EXPENSE PROCUREMENT"
+                                           th:required="${form.type != null and form.type.requiresAmount()}">
+                                    <p class="field-error" th:if="${#fields.hasErrors('amount')}" th:errors="*{amount}">金额有误</p>
+                                    <p class="field-hint">请填写含税总金额，最多两位小数。</p>
+                                </div>
                                 <div class="form-grid two span-3 conditional-panel" data-types="LEAVE TRIP"
                                      style="gap: 0 20px;"
                                      th:classappend="${form.type != null and form.type.requiresPeriod()} ? '' : ' is-hidden'">
@@ -108,17 +86,17 @@
                                                data-required-for="LEAVE TRIP"
                                                th:required="${form.type != null and form.type.requiresPeriod()}">
                                         <p class="field-error" th:if="${#fields.hasErrors('endDate')}" th:errors="*{endDate}">结束日期有误</p>
-                                        <p class="field-hint">系统按自然日计算天数，结束日期不能早于开始日期。</p>
+                                        <p class="field-hint"><span id="duration" aria-live="polite">按自然日计算，包含起止当天。</span></p>
                                     </div>
                                 </div>
 
                                 <div class="form-field span-3">
                                     <label for="reason">申请事由 <span class="required-mark">*</span></label>
-                                    <textarea id="reason" th:field="*{reason}" th:errorclass="is-invalid" rows="6"
-                                              maxlength="2000" required
-                                              placeholder="请详细说明申请背景、具体事项与必要信息，便于审批人判断。"></textarea>
+                                    <textarea id="reason" th:field="*{reason}" th:errorclass="is-invalid" rows="4"
+                                              minlength="5" maxlength="2000" required
+                                              placeholder="说明申请原因和需要审批人了解的事项"></textarea>
                                     <p class="field-error" th:if="${#fields.hasErrors('reason')}" th:errors="*{reason}">事由有误</p>
-                                    <p class="field-hint">请至少填写 5 个字符，最多 2000 个字符。</p>
+                                    <p class="field-hint">至少填写 5 个字符<span class="reason-count" id="reasonCount"></span></p>
                                 </div>
                             </div>
 
@@ -128,7 +106,7 @@
                                     提交申请
                                 </button>
                                 <a class="btn btn-ghost" th:href="@{/applications}">取消</a>
-                                <span class="field-hint push-right">提交后将立即通知第一级审批人，审批中可撤回</span>
+                                <span class="field-hint push-right">提交后将通知第一级审批人</span>
                             </div>
                         </div>
                     </section>
@@ -136,8 +114,8 @@
                     <aside class="form-side">
                         <div class="tip-card blue">
                             <h3><svg class="icon"><use href="/icons.svg#workflow"></use></svg> 审批流程预览</h3>
-                            <p>当前类型将按以下节点依次流转，审批人由角色与部门负责人规则自动匹配。</p>
-                            <div class="flow-preview" id="flowPreview">
+                            <p>提交后按以下顺序流转。</p>
+                            <div class="flow-preview" id="flowPreview" aria-live="polite">
                                 <th:block th:if="${!#lists.isEmpty(activeSteps)}">
                                     <th:block th:each="step, iter : ${activeSteps}">
                                         <div class="flow-preview-step">
@@ -147,8 +125,7 @@
                                         <div class="flow-preview-connector" th:if="${!iter.last}"></div>
                                     </th:block>
                                 </th:block>
-                                <div class="mini-empty" th:if="${#lists.isEmpty(activeSteps)}"
-                                     style="border-color: rgba(255,255,255,.2); background: rgba(255,255,255,.06); color: #c5d5f5;">
+                                <div class="mini-empty" th:if="${#lists.isEmpty(activeSteps)}">
                                     该类型暂未配置审批步骤
                                 </div>
                             </div>
@@ -157,10 +134,10 @@
                         <div class="tip-card">
                             <h3><svg class="icon" style="color: var(--primary);"><use href="/icons.svg#info"></use></svg> 提交前请确认</h3>
                             <ul class="tip-list">
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>标题简明扼要，申请事由描述清楚、信息完整。</span></li>
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>费用报销与采购申请请核对金额，最多保留两位小数。</span></li>
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>请假与出差申请请确认起止日期，审批通过后按自然日计算。</span></li>
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>审批中的申请可由申请人本人撤回，已结束的申请不可修改。</span></li>
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>在标题中概括事项，事由中写明申请原因。</span></li>
+                                <li data-types="EXPENSE PROCUREMENT"><svg class="icon"><use href="/icons.svg#check"></use></svg><span>报销或采购请核对含税金额。</span></li>
+                                <li data-types="LEAVE TRIP"><svg class="icon"><use href="/icons.svg#check"></use></svg><span>请假或出差请确认起止日期。</span></li>
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>审批中可撤回，审批结束后不可修改。</span></li>
                             </ul>
                         </div>
                     </aside>

@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{fragments/layout :: head('流程配置')}"></head>
-<body>
+<body class="flow-editor">
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('workflow')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <header th:replace="~{fragments/layout :: topbar('流程配置')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
@@ -15,9 +15,8 @@
             </a>
             <div class="page-head">
                 <div>
-                    <div class="eyebrow">Workflow configuration</div>
                     <h1 class="page-title">配置审批流程</h1>
-                    <p class="page-subtitle">当前配置的是「<span th:text="${flow.type.label}">费用报销</span>」类申请，保存后新提交的申请将按新流程流转。</p>
+                    <p class="page-subtitle">更改仅适用于保存后提交的申请。</p>
                 </div>
                 <div class="page-actions">
                     <span class="badge badge-blue" th:text="'流程类型：' + ${flow.type.label}">流程类型</span>
@@ -36,10 +35,8 @@
 
                         <div class="form-section">
                             <div class="form-section-head">
-                                <span class="form-section-icon"><svg class="icon"><use href="/icons.svg#workflow"></use></svg></span>
                                 <div>
                                     <h3>流程基础信息</h3>
-                                    <p>流程名称与说明会显示在管理员配置页和流程预览中</p>
                                 </div>
                             </div>
                             <div class="form-grid">
@@ -52,7 +49,7 @@
                                 <div class="form-field span-2">
                                     <label for="description">流程说明</label>
                                     <textarea id="description" th:field="*{description}" th:errorclass="is-invalid"
-                                              rows="3" maxlength="300" placeholder="简要说明流程的适用场景与审批要点（选填）"></textarea>
+                                              rows="2" maxlength="300" placeholder="简要说明流程的适用场景与审批要点（选填）"></textarea>
                                     <p class="field-error" th:if="${#fields.hasErrors('description')}" th:errors="*{description}">说明有误</p>
                                 </div>
                                 <div class="form-field span-2">
@@ -60,7 +57,7 @@
                                     <label class="switch">
                                         <input type="checkbox" th:field="*{enabled}">
                                         <span class="switch-track"></span>
-                                        <span th:text="${form.enabled ? '启用流程，允许提交该类申请' : '停用流程，暂停接收该类新申请'}">启用流程</span>
+                                        <span data-enabled-caption th:text="${form.enabled ? '启用流程，允许提交该类申请' : '停用流程，暂停接收该类新申请'}">启用流程</span>
                                     </label>
                                     <p class="field-hint">停用后员工将不能新提交该类申请，已在审批中的申请仍可正常完成。</p>
                                 </div>
@@ -69,23 +66,46 @@
 
                         <div class="form-section">
                             <div class="form-section-head">
-                                <span class="form-section-icon"><svg class="icon"><use href="/icons.svg#files"></use></svg></span>
                                 <div>
                                     <h3>审批节点</h3>
-                                    <p>每行一个节点，从上到下依次审批，支持 1-6 个节点</p>
+                                    <p>按从上到下的顺序审批，可配置 1 至 6 个节点。</p>
                                 </div>
                             </div>
-                            <div class="form-field">
-                                <label for="stepsText">节点配置 <span class="required-mark">*</span></label>
-                                <textarea id="stepsText" class="code-textarea" th:field="*{stepsText}"
-                                          th:errorclass="is-invalid" rows="8" required spellcheck="false"
-                                          placeholder="部门经理审批|MANAGER&#10;财务审核|FINANCE"></textarea>
+                            <div>
+                                <div id="stepEditor" hidden>
+                                    <div id="stepRows"></div>
+                                    <button type="button" class="btn btn-secondary btn-sm" id="addStep">
+                                        <svg class="icon"><use href="/icons.svg#plus"></use></svg>添加节点
+                                    </button>
+                                    <span id="stepCount" aria-live="polite"></span>
+                                </div>
+                                <template id="stepTemplate">
+                                    <div class="step-row" role="group">
+                                        <span class="step-index"></span>
+                                        <input type="text" required maxlength="60" placeholder="节点名称" aria-label="节点名称">
+                                        <select required aria-label="审批角色">
+                                            <option value="">选择审批角色</option>
+                                            <option th:each="r : ${approverRoles}" th:text="${r.label}" th:value="${r.name()}"></option>
+                                        </select>
+                                        <div class="step-buttons">
+                                            <button type="button" data-move="-1" class="btn-icon" aria-label="上移" title="上移"><svg class="icon-sm"><use href="/icons.svg#chevron-down"></use></svg></button>
+                                            <button type="button" data-move="1" class="btn-icon" aria-label="下移" title="下移"><svg class="icon-sm"><use href="/icons.svg#chevron-down"></use></svg></button>
+                                            <button type="button" data-remove class="btn-icon danger" aria-label="删除节点" title="删除节点"><svg class="icon-sm"><use href="/icons.svg#trash"></use></svg></button>
+                                        </div>
+                                    </div>
+                                </template>
+                                <div class="form-field" id="textConfig">
+                                    <label for="stepsText">节点配置 <span class="required-mark">*</span></label>
+                                    <textarea id="stepsText" class="code-textarea" th:field="*{stepsText}"
+                                              th:errorclass="is-invalid" rows="8" required spellcheck="false"
+                                              placeholder="部门经理审批|MANAGER&#10;财务审核|FINANCE"></textarea>
+                                    <p class="field-hint">每行格式为「节点名称|角色代码」，节点名称最长为 60 个字符。角色代码可选：MANAGER（部门经理）、HR（人事专员）、FINANCE（财务专员）、ADMIN（系统管理员）。</p>
+                                </div>
                                 <p class="field-error" th:if="${#fields.hasErrors('stepsText')}" th:errors="*{stepsText}">节点配置有误</p>
-                                <p class="field-hint">每行格式为「节点名称|角色代码」，节点名称最长为 60 个字符。角色代码可选：MANAGER（部门经理）、HR（人事专员）、FINANCE（财务专员）、ADMIN（系统管理员）。</p>
                             </div>
                             <div class="section-note warning">
                                 <svg class="icon"><use href="/icons.svg#alert-triangle"></use></svg>
-                                <span>保存会整体替换该流程的节点配置，但不会修改已经在审批中的申请。若流程启用，请确保每个节点的审批角色都有启用中的员工；提交申请时系统也会再次校验节点是否有可用审批人。</span>
+                                <span>保存后将替换原有节点。启用前，请确认每个审批角色都有可用的员工。</span>
                             </div>
 
                             <div class="form-actions">
@@ -105,18 +125,18 @@
                                 <div class="role-ref-item" th:each="r : ${approverRoles}">
                                     <span th:class="${r.name() == 'ADMIN'} ? 'badge badge-purple' : (${r.name() == 'HR'} ? 'badge badge-teal' : (${r.name() == 'MANAGER'} ? 'badge badge-blue' : 'badge badge-amber'))"
                                           th:text="${r.label}">部门经理</span>
-                                    <p><span class="mono" th:text="${r.name()}">MANAGER</span> · <span th:text="${r.description}">负责部门申请的一级审批</span></p>
+                                    <p th:text="${r.description}">负责部门申请的一级审批</p>
                                 </div>
                             </div>
-                            <div class="code-example"><span>部门经理审批</span>|MANAGER<br><span>财务审核</span>|FINANCE<br><span>总经理审批</span>|ADMIN</div>
+                            <div class="code-example" id="stepExample"><span>部门经理审批</span>|MANAGER<br><span>财务审核</span>|FINANCE<br><span>总经理审批</span>|ADMIN</div>
                         </div>
                         <div class="tip-card">
-                            <h3><svg class="icon" style="color: var(--primary);"><use href="/icons.svg#info"></use></svg> 审批人匹配规则</h3>
+                            <h3><svg class="icon" style="color: var(--primary);"><use href="/icons.svg#info"></use></svg> 审批人如何确定</h3>
                             <ul class="tip-list">
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span><strong>MANAGER</strong>：优先匹配申请人所在部门的负责人；若负责人就是申请人或不可用，则选择其他启用中的部门经理。</span></li>
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span><strong>HR / FINANCE / ADMIN</strong>：角色池审批，同角色下任意启用员工均可处理，且申请人不能审批自己的申请。</span></li>
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>同一角色人员都被停用或申请人自身是唯一候选人时，提交阶段会提示无可用审批人。</span></li>
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>节点变更后流程缓存会自动失效，下一次提交会读取最新配置。</span></li>
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span><strong>部门经理</strong>优先由申请人的部门负责人审批。负责人是申请人或不可用时，改由其他在职部门经理审批。</span></li>
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span><strong>人事、财务和系统管理员</strong>由同角色下任一启用的员工处理，申请人不能审批自己的申请。</span></li>
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>如果没有其他可用审批人，系统会在提交时提示申请人。</span></li>
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>保存后，已提交的申请仍按原流程审批。</span></li>
                             </ul>
                         </div>
                     </aside>
@@ -126,5 +146,6 @@
     </div>
 </div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/workflow.js}"></script>
 </body>
 </html>

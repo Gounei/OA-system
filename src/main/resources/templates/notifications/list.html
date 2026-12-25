@@ -5,15 +5,14 @@
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('notifications')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <header th:replace="~{fragments/layout :: topbar('消息中心')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
             <div class="page-head">
                 <div>
-                    <div class="eyebrow">Notifications</div>
                     <h1 class="page-title">消息中心</h1>
-                    <p class="page-subtitle">审批进度、待办提醒与系统通知集中在这里，当前有 <strong th:text="${unreadCount}">0</strong> 条未读消息。</p>
+                    <p class="page-subtitle">审批进度、待办提醒与系统通知，当前有 <strong th:text="${unreadCount}">0</strong> 条未读消息。</p>
                 </div>
             </div>
 
@@ -48,21 +47,14 @@
                 <div class="notification-list" th:if="${!#lists.isEmpty(notifications.content)}">
                     <article class="notification-item" th:each="n : ${notifications.content}"
                              th:classappend="${!n.read} ? ' unread' : ''">
-                        <span class="notification-icon"
-                              th:classappend="${n.type.name() == 'TODO'} ? ' tone-amber' : (${n.type.name() == 'APPROVAL'} ? ' tone-blue' : ' tone-teal')">
-                            <svg class="icon"><use th:href="@{'/icons.svg#' + ${n.type.icon}}"></use></svg>
-                        </span>
-                        <div class="notification-body">
-                            <div class="notification-title-row">
-                                <span class="unread-dot" th:if="${!n.read}"></span>
-                                <h2 class="notification-title" th:text="${n.title}">待办审批：李娜的市场活动物料采购</h2>
-                            </div>
-                            <p class="notification-text" th:text="${n.content}">消息正文</p>
-                            <div class="notification-foot">
-                                <span class="type-tag" th:text="${n.type.label}">待办提醒</span>
-                                <span th:text="${@fmt.smartTime(n.createdAt)}">今天 10:20</span>
-                                <span th:if="${!n.read}">· 未读</span>
-                            </div>
+                        <h2 class="notification-title">
+                            <span class="unread-dot" th:if="${!n.read}" role="img" aria-label="未读"></span>
+                            <span th:text="${n.title}">待办审批：李娜的市场活动物料采购</span>
+                        </h2>
+                        <p class="notification-text" th:text="${n.content}">消息正文</p>
+                        <div class="notification-foot">
+                            <span th:text="${n.type.label}">待办提醒</span>
+                            <span th:text="${@fmt.smartTime(n.createdAt)}">今天 10:20</span>
                         </div>
                         <a class="notification-action" th:classappend="${n.read} ? ' is-read' : ''"
                            th:href="@{/notifications/{id}/open(id=${n.id})}">
@@ -73,8 +65,7 @@
                 </div>
 
                 <div class="empty-state" th:if="${#lists.isEmpty(notifications.content)}" style="padding: 68px 24px;">
-                    <span class="empty-icon" th:classappend="${unreadOnly} ? ' tone-green' : ''"
-                          th:style="${unreadOnly} ? 'color:#4ea58c;background:linear-gradient(145deg,#e9f8f2,#dcf3e8);' : ''">
+                    <span class="empty-icon">
                         <svg class="icon"><use th:href="${unreadOnly ? '/icons.svg#check' : '/icons.svg#bell'}"></use></svg>
                     </span>
                     <h3 th:text="${unreadOnly ? '没有未读消息' : '暂时没有消息'}">暂时没有消息</h3>

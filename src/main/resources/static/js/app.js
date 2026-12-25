@@ -16,7 +16,9 @@
         initPasswordToggles();
         initApplicationForm();
         initDecisionForms();
+        initQueueLinks();
         initUnreadPolling();
+        initSearch();
     });
 
     function initSidebar() {
@@ -25,15 +27,52 @@
         if (!toggle) {
             return;
         }
+        var compact = window.matchMedia('(max-width: 960px)');
+        var sidebar = document.getElementById('sidebar');
+        var content = document.querySelector('.main-area');
+        var active = sidebar.querySelector('.nav-link.active');
+        if (active) {
+            active.setAttribute('aria-current', 'page');
+        }
+
+        function update(open) {
+            content.inert = compact.matches && open;
+            document.body.classList.toggle('sidebar-open', compact.matches && open);
+            document.body.classList.toggle('sidebar-folded', !compact.matches && !open);
+            toggle.setAttribute('aria-expanded', String(open));
+        }
+        function reset() {
+            var expanded = !compact.matches;
+            try {
+                expanded = expanded && sessionStorage.getItem('flowoa.nav') !== 'folded';
+            } catch (error) {
+                // 浏览器禁用存储时使用默认布局。
+            }
+            update(expanded);
+        }
         function close() {
-            document.body.classList.remove('sidebar-open');
+            if (document.body.classList.contains('sidebar-open')) {
+                update(false);
+                toggle.focus();
+            }
         }
+        reset();
+        compact.addEventListener('change', reset);
         toggle.addEventListener('click', function () {
-            document.body.classList.toggle('sidebar-open');
+            var open = toggle.getAttribute('aria-expanded') === 'false';
+            update(open);
+            if (!compact.matches) {
+                try {
+                    sessionStorage.setItem('flowoa.nav', open ? 'open' : 'folded');
+                } catch (error) {
+                    // 仍然允许在当前页收起侧栏。
+                }
+            } else if (open) {
+                (active || sidebar.querySelector('a')).focus();
+            }
         });
-        if (overlay) {
-            overlay.addEventListener('click', close);
-        }
+        overlay.addEventListener('click', close);
+        document.getElementById('sidebarClose').addEventListener('click', close);
         document.addEventListener('keydown', function (event) {
             if (event.key === 'Escape') {
                 close();
@@ -90,11 +129,31 @@
     }
 
     function initApplicationForm() {
-        var radios = document.querySelectorAll('input[name="type"]');
+        var radios = document.querySelectorAll('.request-page input[name="type"]');
         if (!radios.length) {
             return;
         }
         var panels = document.querySelectorAll('[data-types]');
+        const examples = {
+            LEAVE: '申请两天年假', EXPENSE: '上海客户现场差旅报销', TRIP: '杭州客户现场调研',
+            PROCUREMENT: '会议室设备采购', SEAL: '服务合同用印'
+        };
+        const start = document.getElementById('startDate');
+        const end = document.getElementById('endDate');
+        const reason = document.getElementById('reason');
+        const priority = document.getElementById('priority');
+
+        function hints() {
+            const days = (end.valueAsNumber - start.valueAsNumber) / 86400000 + 1;
+            end.min = start.value;
+            document.getElementById('duration').textContent = !Number.isFinite(days)
+                ? '按自然日计算，包含起止当天。'
+                : days > 0 ? '共 ' + days + ' 天（含起止当天）' : '结束日期不能早于开始日期';
+            document.getElementById('reasonCount').textContent = reason.value.length + ' / 2000';
+            document.getElementById('priorityTip').hidden = priority.value !== 'URGENT';
+        }
+        [start, end, reason, priority].forEach(field => field.addEventListener('input', hints));
+        hints();
 
         function applyRequired(input, isVisible) {
             if (input.hasAttribute('data-required-for')) {
@@ -108,11 +167,17 @@
                 return;
             }
             var selected = checked.value;
+            document.getElementById('title').placeholder = examples[selected] ? '例如 ' + examples[selected] : '简要概括申请事项';
+            var description = document.getElementById('typeDescription');
+            if (description) {
+                description.textContent = checked.dataset.description || '';
+            }
             panels.forEach(function (panel) {
                 var types = (panel.getAttribute('data-types') || '').split(/\s+/);
                 var visible = types.indexOf(selected) !== -1;
                 panel.classList.toggle('is-hidden', !visible);
                 panel.querySelectorAll('input, select, textarea').forEach(function (input) {
+                    input.disabled = !visible;
                     applyRequired(input, visible);
                 });
             });
@@ -154,23 +219,46 @@
         update();
     }
 
+    function initQueueLinks() {
+        const desktop = window.matchMedia('(min-width: 1024px)');
+        document.querySelectorAll('[data-queue]').forEach(link => {
+            const detail = link.href;
+            const update = () => { link.href = desktop.matches ? link.dataset.queue : detail; };
+            desktop.addEventListener('change', update);
+            update();
+        });
+    }
+
     function initDecisionForms() {
-        document.querySelectorAll('form[data-decision-form]').forEach(function (form) {
-            var textarea = form.querySelector('textarea');
-            if (!textarea) {
-                return;
+        // 详情页和待办阅读区使用同一份表单。
+        document.addEventListener('click', event => {
+            const button = event.target.closest('form[data-decision-form] button[name="decision"]');
+            if (!button) return;
+            const comment = button.form.elements.comment;
+            comment.required = button.value === 'reject';
+            comment.placeholder = comment.required ? '驳回申请必须填写审批意见' : '填写审批意见（选填）';
+            comment.setCustomValidity(comment.required && !comment.value.trim() ? '请填写驳回原因' : '');
+        });
+        document.addEventListener('input', event => {
+            if (event.target.matches('form[data-decision-form] textarea')) event.target.setCustomValidity('');
+        });
+    }
+
+    function initSearch() {
+        var search = document.getElementById('requestSearch');
+        if (!search) return;
+        if (/Mac|iPhone|iPad/.test(navigator.platform)) {
+            document.getElementById('searchKey').textContent = '⌘ K';
+        }
+        document.addEventListener('keydown', function (event) {
+            if (!search.offsetWidth || document.body.classList.contains('sidebar-open')) return;
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+                event.preventDefault();
+                search.focus();
+                search.select();
+            } else if (event.key === 'Escape' && document.activeElement === search) {
+                search.blur();
             }
-            form.querySelectorAll('button[name="decision"]').forEach(function (button) {
-                button.addEventListener('click', function () {
-                    if (button.value === 'reject') {
-                        textarea.required = true;
-                        textarea.placeholder = '驳回申请必须填写审批意见';
-                    } else {
-                        textarea.required = false;
-                        textarea.placeholder = '填写审批意见（选填）';
-                    }
-                });
-            });
         });
     }
 

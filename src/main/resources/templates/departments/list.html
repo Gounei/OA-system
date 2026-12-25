@@ -5,15 +5,14 @@
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('departments')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <header th:replace="~{fragments/layout :: topbar('部门管理')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
             <div class="page-head">
                 <div>
-                    <div class="eyebrow">Organization</div>
                     <h1 class="page-title">部门管理</h1>
-                    <p class="page-subtitle">维护企业组织架构与部门负责人，部门负责人会作为本部门员工申请的优先一级审批人。</p>
+                    <p class="page-subtitle">维护部门信息、成员归属和审批负责人。</p>
                 </div>
                 <div class="page-actions">
                     <a class="btn btn-primary" th:href="@{/departments/new}">
@@ -25,22 +24,14 @@
 
             <div class="section-note" style="margin-bottom: 18px;">
                 <svg class="icon"><use href="/icons.svg#info"></use></svg>
-                <span>部门负责人只能从启用中的「部门经理」账号中选择。审批流到达经理节点时，系统优先分配申请人所在部门的负责人；若申请人本人就是负责人或负责人不可用，则自动选择其他启用中的部门经理。</span>
+                <span>经理审批优先分配给本部门负责人。若负责人是申请人本人或无法审批，系统会选择其他已启用的部门经理。</span>
             </div>
 
             <div class="dept-grid" th:if="${!#lists.isEmpty(departments)}">
                 <article class="dept-card" th:each="dept : ${departments}">
                     <div class="dept-head">
-                        <div class="dept-title-row">
-                            <span class="dept-icon"><svg class="icon"><use href="/icons.svg#building"></use></svg></span>
-                            <div>
-                                <h2 class="dept-title" th:text="${dept.name}">技术部</h2>
-                                <span class="dept-code" th:text="${dept.code}">TECH</span>
-                            </div>
-                        </div>
-                        <a class="btn-icon" th:href="@{/departments/{id}/edit(id=${dept.id})}" title="编辑部门" aria-label="编辑部门">
-                            <svg class="icon-sm"><use href="/icons.svg#edit"></use></svg>
-                        </a>
+                        <h2 class="dept-title" th:text="${dept.name}">技术部</h2>
+                        <span class="dept-code" th:text="${dept.code}">TECH</span>
                     </div>
                     <p class="dept-desc" th:text="${dept.description != null ? dept.description : '暂未填写部门简介'}">部门简介</p>
                     <div class="dept-facts">

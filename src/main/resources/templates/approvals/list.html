@@ -1,19 +1,18 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{fragments/layout :: head('待办审批')}"></head>
-<body>
+<body class="inbox-page">
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('approvals')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <header th:replace="~{fragments/layout :: topbar('待办审批')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
             <div class="page-head">
                 <div>
-                    <div class="eyebrow">Approval center</div>
                     <h1 class="page-title">待办审批</h1>
-                    <p class="page-subtitle">当前有 <strong th:text="${pendingApprovalCount}">0</strong> 项任务等待您处理，加急申请已优先展示。</p>
+                    <p class="page-subtitle">共 <strong th:text="${pendingApprovalCount}">0</strong> 项待办，优先展示加急申请。</p>
                 </div>
                 <div class="page-actions">
                     <div class="segmented">
@@ -23,61 +22,50 @@
                 </div>
             </div>
 
-            <div class="section-note" style="margin-bottom: 18px;">
-                <svg class="icon"><use href="/icons.svg#shield"></use></svg>
-                <span>系统仅展示分配给您本人或您所属角色池的待办任务。点击「去审批」查看申请详情并填写审批意见；如任务已被其他审批人处理，页面会提示最新状态。</span>
-            </div>
-
-            <div class="approval-list" th:if="${tasks.totalElements > 0}">
-                <article class="approval-card" th:each="task : ${tasks.content}" th:with="app=${task.application}"
-                         th:classappend="${app.priority.name() == 'URGENT'} ? ' urgent' : ''">
-                    <span class="type-icon" th:classappend="' type-icon-' + ${app.type.toneClass}">
-                        <svg class="icon"><use th:href="@{'/icons.svg#' + ${app.type.icon}}"></use></svg>
-                    </span>
-                    <div class="approval-main">
-                        <div class="approval-title-row">
-                            <a class="approval-title" th:href="@{/applications/{id}(id=${app.id})}" th:text="${app.title}">市场活动物料采购</a>
-                            <span class="badge badge-amber" th:if="${app.priority.name() == 'URGENT'}">加急</span>
-                            <span class="badge badge-gray" th:text="${app.type.label}">采购申请</span>
-                        </div>
-                        <div class="approval-meta">
-                            <span>
-                                <svg class="icon"><use href="/icons.svg#user"></use></svg>
-                                <strong th:text="${app.applicant.fullName}">李娜</strong>
-                                <span th:text="'· ' + ${app.applicant.department.name}">· 市场部</span>
-                            </span>
-                            <span>
-                                <svg class="icon"><use href="/icons.svg#workflow"></use></svg>
-                                当前节点：<strong th:text="${task.stepName}">部门经理审批</strong>
-                                <span th:text="'（' + ${task.stepOrder} + ' / ' + ${app.totalSteps} + '）'">（1 / 3）</span>
-                            </span>
-                            <span>
-                                <svg class="icon"><use href="/icons.svg#clock"></use></svg>
-                                <span th:text="${@fmt.relative(app.createdAt)}">8 小时前</span>提交
-                            </span>
-                        </div>
-                        <p class="approval-reason" th:text="${app.reason}">申请事由</p>
+            <div class="inbox" th:unless="${tasks.empty}" th:attr="data-page=${tasks.number},data-has-next=${tasks.hasNext()}">
+                <nav class="panel task-list" aria-label="待我审批">
+                    <div class="queue-head">
+                        <strong>待处理</strong>
+                        <span th:text="'本页 ' + ${tasks.numberOfElements} + ' 项'">本页 1 项</span>
                     </div>
-                    <div class="approval-side">
-                        <div class="approval-amount" th:if="${app.amount != null}">
-                            <span>¥ <span th:text="${@fmt.money(app.amount)}">4,800.00</span></span>
-                            <small>申请金额</small>
-                        </div>
-                        <div class="approval-amount" th:if="${app.amount == null and app.startDate != null}">
-                            <span th:text="${@fmt.days(app.startDate, app.endDate)} + ' 天'">3 天</span>
-                            <small th:text="${@fmt.date(app.startDate)} + ' 至 ' + ${@fmt.date(app.endDate)}">日期</small>
-                        </div>
-                        <a class="btn btn-primary" th:href="@{/applications/{id}(id=${app.id})}">
-                            去审批
-                            <svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg>
+                    <div class="task-items">
+                        <a class="task-link" th:each="task : ${tasks.content}" th:with="app=${task.application}"
+                           th:href="@{/applications/{id}(id=${app.id})}" th:attr="data-id=${app.id}">
+                            <span class="task-byline">
+                                <span class="avatar avatar-sm" th:text="${@fmt.initials(app.applicant.fullName)}"></span>
+                                <strong th:text="${app.applicant.fullName}"></strong>
+                                <span th:text="${app.applicant.department.name}"></span>
+                                <time th:text="${@fmt.relative(app.createdAt)}"></time>
+                            </span>
+                            <span class="task-title">
+                                <span th:text="${app.title}"></span>
+                                <span class="badge badge-amber" th:if="${app.priority.name() == 'URGENT'}">加急</span>
+                            </span>
+                            <span class="task-desc" th:text="${app.reason}"></span>
+                            <span class="task-facts">
+                                <span th:text="${app.type.label}"></span>
+                                <strong th:if="${app.amount != null}" th:text="'¥' + ${@fmt.money(app.amount)}"></strong>
+                                <strong th:if="${app.startDate != null}" th:text="${@fmt.days(app.startDate,app.endDate)} + ' 天'"></strong>
+                                <span th:text="${task.stepName} + ' · ' + ${task.stepOrder} + '/' + ${app.totalSteps}"></span>
+                            </span>
                         </a>
                     </div>
-                </article>
+                </nav>
+                <section class="panel reader" aria-label="当前申请详情" hidden>
+                    <div class="reader-head">
+                        <strong>申请详情</strong>
+                        <button type="button" class="reader-jump" disabled>审批进度</button>
+                        <a class="panel-link" data-open-detail>查看完整单据 <svg class="icon-sm"><use href="/icons.svg#arrow-up-right"></use></svg></a>
+                    </div>
+                    <div class="reader-body" role="region" tabindex="0" aria-label="单据内容"></div>
+                    <div class="reader-status" role="status" hidden></div>
+                    <div class="reader-tools"></div>
+                </section>
             </div>
 
             <section class="panel" th:if="${tasks.totalElements == 0}">
                 <div class="empty-state" style="padding: 74px 24px;">
-                    <span class="empty-icon" style="color: #6cba9d; background: linear-gradient(145deg, #e8f8f1, #d9f1e6);">
+                    <span class="empty-icon">
                         <svg class="icon"><use href="/icons.svg#check"></use></svg>
                     </span>
                     <h3>待办已清空</h3>
@@ -86,7 +74,7 @@
                 </div>
             </section>
 
-            <div class="pagination" th:if="${tasks.totalElements > 0}" style="margin-top: 4px;">
+            <div class="pagination" th:if="${tasks.totalPages > 1}">
                 <span class="page-info" th:text="'第 ' + ${tasks.number + 1} + ' / ' + ${tasks.totalPages} + ' 页 · 共 ' + ${tasks.totalElements} + ' 项待办'">共 0 项待办</span>
                 <div class="page-links">
                     <a class="page-link" th:if="${tasks.hasPrevious()}" th:href="@{/approvals(page=${tasks.number - 1})}" aria-label="上一页">
@@ -107,9 +95,14 @@
                     </span>
                 </div>
             </div>
+            <p class="queue-hint" th:if="${tasks.totalElements > 0}">
+                <svg class="icon-sm"><use href="/icons.svg#shield"></use></svg>
+                待办包含分配给您和所属角色的申请。同一任务如已由他人处理，系统会提示最新状态。
+            </p>
         </main>
     </div>
 </div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/inbox.js}"></script>
 </body>
 </html>
