@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('部门档案')}"></head>
+<body>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('departments')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+
+            <a class="back-link" th:href="@{/departments}">
+                <svg class="icon"><use href="/icons.svg#arrow-left"></use></svg>
+                返回部门列表
+            </a>
+            <div class="page-head">
+                <div>
+                    <div class="eyebrow">Department profile</div>
+                    <h1 class="page-title" th:text="${editingId == null ? '新增部门' : '编辑部门'}">新增部门</h1>
+                    <p class="page-subtitle" th:text="${editingId == null ? '填写部门基础信息并指定负责人，创建后即可在员工档案与审批流中使用。' : '更新部门基础信息、简介与负责人。'}">部门信息</p>
+                </div>
+            </div>
+
+            <form th:action="${editingId == null} ? @{/departments/new} : @{/departments/{id}(id=${editingId})}"
+                  method="post" th:object="${form}">
+                <div class="form-layout">
+                    <section class="panel form-main">
+                        <div class="section-note danger" th:if="${formError != null}" style="margin-bottom: 18px;">
+                            <svg class="icon"><use href="/icons.svg#alert-triangle"></use></svg>
+                            <span th:text="${formError}">保存失败</span>
+                        </div>
+
+                        <div class="form-section">
+                            <div class="form-section-head">
+                                <span class="form-section-icon"><svg class="icon"><use href="/icons.svg#building"></use></svg></span>
+                                <div>
+                                    <h3>部门信息</h3>
+                                    <p>部门编码与名称在系统内保持唯一</p>
+                                </div>
+                            </div>
+                            <div class="form-grid">
+                                <div class="form-field">
+                                    <label for="code">部门编码 <span class="required-mark">*</span></label>
+                                    <input type="text" id="code" th:field="*{code}" th:errorclass="is-invalid"
+                                           maxlength="30" required pattern="[A-Za-z0-9_-]{2,30}"
+                                           placeholder="例如：TECH、MKT" autocomplete="off" style="text-transform: uppercase;">
+                                    <p class="field-error" th:if="${#fields.hasErrors('code')}" th:errors="*{code}">编码有误</p>
+                                    <p class="field-hint">2-30 位字母、数字、下划线或短横线，保存时自动转为大写且不可重复。</p>
+                                </div>
+                                <div class="form-field">
+                                    <label for="name">部门名称 <span class="required-mark">*</span></label>
+                                    <input type="text" id="name" th:field="*{name}" th:errorclass="is-invalid"
+                                           maxlength="80" required placeholder="例如：技术部">
+                                    <p class="field-error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}">名称有误</p>
+                                </div>
+                                <div class="form-field span-2">
+                                    <label for="managerId">部门负责人</label>
+                                    <select id="managerId" th:field="*{managerId}" th:errorclass="is-invalid">
+                                        <option value="">暂不指定（经理节点使用其他可用经理）</option>
+                                        <option th:each="m : ${managers}" th:value="${m.id}"
+                                                th:text="${m.fullName} + ' · ' + ${m.position}">周启航 · 技术部经理</option>
+                                    </select>
+                                    <p class="field-error" th:if="${#fields.hasErrors('managerId')}" th:errors="*{managerId}">负责人有误</p>
+                                    <p class="field-hint">仅可选择启用中的「部门经理」账号，保存后该负责人将优先审批本部门员工的申请。</p>
+                                </div>
+                                <div class="form-field span-2">
+                                    <label for="description">部门简介</label>
+                                    <textarea id="description" th:field="*{description}" th:errorclass="is-invalid"
+                                              rows="4" maxlength="300" placeholder="简要说明部门职责与业务范围（选填）"></textarea>
+                                    <p class="field-error" th:if="${#fields.hasErrors('description')}" th:errors="*{description}">简介有误</p>
+                                    <p class="field-hint">最多 300 个字符，将展示在部门列表中。</p>
+                                </div>
+                            </div>
+
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary btn-lg">
+                                    <svg class="icon"><use href="/icons.svg#check"></use></svg>
+                                    <span th:text="${editingId == null ? '创建部门' : '保存修改'}">保存</span>
+                                </button>
+                                <a class="btn btn-ghost" th:href="@{/departments}">取消</a>
+                            </div>
+                        </div>
+                    </section>
+
+                    <aside class="form-side">
+                        <div class="tip-card">
+                            <h3><svg class="icon" style="color: var(--primary);"><use href="/icons.svg#workflow"></use></svg> 部门负责人如何生效</h3>
+                            <ul class="tip-list">
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>员工提交申请进入「部门经理审批」节点时，系统优先匹配其所在部门的负责人。</span></li>
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>若申请人就是部门负责人，系统会自动选择其他启用中的部门经理。</span></li>
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>负责人被停用或不再担任部门经理时，系统会改由其他可用经理处理。</span></li>
+                            </ul>
+                        </div>
+                        <div class="tip-card">
+                            <h3><svg class="icon" style="color: var(--primary);"><use href="/icons.svg#info"></use></svg> 删除与变更</h3>
+                            <ul class="tip-list">
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>部门下仍有员工时不能删除，需要先调整员工的所属部门。</span></li>
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>部门名称变更后，员工档案与申请详情中展示的所属部门会同步更新。</span></li>
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>人员与部门变更会同步清理统计看板与部门选项缓存。</span></li>
+                            </ul>
+                        </div>
+                    </aside>
+                </div>
+            </form>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('审计日志')}"></head>
+<body>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('audit')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+
+            <div class="page-head">
+                <div>
+                    <div class="eyebrow">Audit trail</div>
+                    <h1 class="page-title">审计日志</h1>
+                    <p class="page-subtitle">登录、申请流转、组织调整与缓存治理等关键操作全程留痕，便于安全审计与问题追溯。</p>
+                </div>
+                <div class="page-actions">
+                    <a class="btn btn-secondary" th:href="@{/audit}">
+                        <svg class="icon"><use href="/icons.svg#refresh"></use></svg>
+                        刷新日志
+                    </a>
+                </div>
+            </div>
+
+            <section class="panel">
+                <div class="toolbar">
+                    <form class="filter-form" method="get" th:action="@{/audit}">
+                        <div class="filter-field wide">
+                            <label for="keyword">关键词</label>
+                            <input type="text" id="keyword" name="keyword" th:value="${keyword}"
+                                   placeholder="搜索操作人、动作或详情内容" maxlength="80">
+                        </div>
+                        <div class="filter-field">
+                            <label for="action">操作类型</label>
+                            <select id="action" name="action">
+                                <option value="">全部操作</option>
+                                <option th:each="a : ${actions}" th:value="${a}" th:text="${a}"
+                                        th:selected="${selectedAction == a}">审批通过</option>
+                            </select>
+                        </div>
+                        <div class="filter-actions">
+                            <button type="submit" class="btn btn-primary btn-sm">
+                                <svg class="icon-sm"><use href="/icons.svg#search"></use></svg>
+                                查询
+                            </button>
+                            <a class="btn btn-ghost btn-sm" th:href="@{/audit}">重置</a>
+                        </div>
+                    </form>
+                    <span class="toolbar-note" th:text="'共 ' + ${logs.totalElements} + ' 条审计记录'">共 0 条审计记录</span>
+                </div>
+
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                        <tr>
+                            <th>时间</th>
+                            <th>操作人</th>
+                            <th>操作</th>
+                            <th>对象</th>
+                            <th>操作详情</th>
+                            <th>IP 地址</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="log : ${logs.content}">
+                            <td>
+                                <div class="audit-time">
+                                    <span th:text="${@fmt.dateTime(log.createdAt)}">2026-12-25 14:20</span>
+                                    <small th:text="${@fmt.relative(log.createdAt)}">2 分钟前</small>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="audit-actor" th:if="${log.actor != null}">
+                                    <span class="avatar avatar-sm" th:text="${@fmt.initials(log.actor.fullName)}">陈</span>
+                                    <div class="person-meta">
+                                        <strong th:text="${log.actor.fullName}">陈明远</strong>
+                                        <small th:text="${log.actor.role.label}">系统管理员</small>
+                                    </div>
+                                </div>
+                                <span class="text-muted" th:if="${log.actor == null}">系统任务</span>
+                            </td>
+                            <td>
+                                <span th:class="${log.action == '审批驳回' or log.action == '停用账号' or log.action == '删除部门'} ? 'badge badge-red' : (${log.action == '审批通过' or log.action == '提交申请' or log.action == '登录'} ? 'badge badge-green' : (${log.action == '清空缓存'} ? 'badge badge-amber' : 'badge badge-gray'))"
+                                      th:text="${log.action}">登录</span>
+                            </td>
+                            <td>
+                                <span class="info-value" th:text="${log.targetType != null ? log.targetType : '—'}">申请</span>
+                                <span class="cell-meta mono" th:if="${log.targetId != null}" th:text="'#' + ${log.targetId}">#12</span>
+                            </td>
+                            <td><div class="audit-detail" th:text="${log.detail}">操作详情</div></td>
+                            <td><span class="ip-text" th:text="${log.ipAddress != null ? log.ipAddress : '—'}">127.0.0.1</span></td>
+                        </tr>
+                        <tr th:if="${logs.totalElements == 0}">
+                            <td colspan="6" class="table-empty">
+                                <div class="empty-state">
+                                    <span class="empty-icon"><svg class="icon"><use href="/icons.svg#shield"></use></svg></span>
+                                    <h3>没有符合条件的审计记录</h3>
+                                    <p>尝试调整关键词或操作类型，或重置筛选条件查看全部日志。</p>
+                                    <a class="btn btn-secondary btn-sm" th:href="@{/audit}">重置筛选</a>
+                                </div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="pagination" th:if="${logs.totalElements > 0}">
+                    <span class="page-info" th:text="'第 ' + ${logs.number + 1} + ' / ' + ${logs.totalPages} + ' 页 · 共 ' + ${logs.totalElements} + ' 条审计记录'">共 0 条审计记录</span>
+                    <div class="page-links">
+                        <a class="page-link" th:if="${logs.hasPrevious()}"
+                           th:href="@{/audit(keyword=${keyword}, action=${selectedAction}, page=${logs.number - 1})}" aria-label="上一页">
+                            <svg class="icon"><use href="/icons.svg#chevron-left"></use></svg>
+                        </a>
+                        <span class="page-link is-disabled" th:if="${!logs.hasPrevious()}" aria-hidden="true">
+                            <svg class="icon"><use href="/icons.svg#chevron-left"></use></svg>
+                        </span>
+                        <th:block th:each="i : ${pageNumbers}">
+                            <a class="page-link" th:classappend="${i == logs.number} ? ' is-current' : ''"
+                               th:href="@{/audit(keyword=${keyword}, action=${selectedAction}, page=${i})}"
+                               th:text="${i + 1}">1</a>
+                        </th:block>
+                        <a class="page-link" th:if="${logs.hasNext()}"
+                           th:href="@{/audit(keyword=${keyword}, action=${selectedAction}, page=${logs.number + 1})}" aria-label="下一页">
+                            <svg class="icon"><use href="/icons.svg#chevron-right"></use></svg>
+                        </a>
+                        <span class="page-link is-disabled" th:if="${!logs.hasNext()}" aria-hidden="true">
+                            <svg class="icon"><use href="/icons.svg#chevron-right"></use></svg>
+                        </span>
+                    </div>
+                </div>
+            </section>
+
+            <div class="section-note" style="margin-top: 16px;">
+                <svg class="icon"><use href="/icons.svg#lock"></use></svg>
+                <span>审计日志为只读数据，仅系统管理员可查看。日志中不记录密码、会话令牌等敏感信息，详情内容仅包含业务操作摘要。</span>
+            </div>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

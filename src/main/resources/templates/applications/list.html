@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('申请管理')}"></head>
+<body>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('applications')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+
+            <div class="page-head">
+                <div>
+                    <div class="eyebrow">Applications</div>
+                    <h1 class="page-title" th:text="${canViewAll ? (scope == 'all' ? '全部申请' : '我的申请') : '我的申请'}">我的申请</h1>
+                    <p class="page-subtitle" th:text="${scope == 'all' ? '查看企业全部申请，按状态、类型与关键词快速筛选。' : '跟踪您提交的每一份申请，查看当前审批节点与历史记录。'}">跟踪您提交的每一份申请。</p>
+                </div>
+                <div class="page-actions">
+                    <a class="btn btn-primary" th:href="@{/applications/new}">
+                        <svg class="icon"><use href="/icons.svg#plus"></use></svg>
+                        发起申请
+                    </a>
+                </div>
+            </div>
+
+            <section class="panel">
+                <div class="toolbar">
+                    <div class="segmented" th:if="${canViewAll}">
+                        <a th:href="@{/applications(scope='mine', status=${selectedStatus}, type=${selectedType}, keyword=${keyword})}"
+                           th:classappend="${scope == 'mine'} ? ' active' : ''">我发起的</a>
+                        <a th:href="@{/applications(scope='all', status=${selectedStatus}, type=${selectedType}, keyword=${keyword})}"
+                           th:classappend="${scope == 'all'} ? ' active' : ''">全部申请</a>
+                    </div>
+                    <span class="badge badge-gray" th:if="${!canViewAll}">仅展示本人发起的申请</span>
+
+                    <form class="filter-form" method="get" th:action="@{/applications}">
+                        <input type="hidden" name="scope" th:value="${scope}">
+                        <div class="filter-field wide">
+                            <label for="keyword">关键词</label>
+                            <input type="text" id="keyword" name="keyword" th:value="${keyword}"
+                                   placeholder="搜索标题、申请编号、申请人或事由" maxlength="80">
+                        </div>
+                        <div class="filter-field">
+                            <label for="type">申请类型</label>
+                            <select id="type" name="type">
+                                <option value="">全部类型</option>
+                                <option th:each="t : ${types}" th:value="${t.name()}" th:text="${t.label}"
+                                        th:selected="${selectedType == t}">请假申请</option>
+                            </select>
+                        </div>
+                        <div class="filter-field">
+                            <label for="status">审批状态</label>
+                            <select id="status" name="status">
+                                <option value="">全部状态</option>
+                                <option th:each="s : ${statuses}" th:value="${s.name()}" th:text="${s.label}"
+                                        th:selected="${selectedStatus == s}">审批中</option>
+                            </select>
+                        </div>
+                        <div class="filter-actions">
+                            <button type="submit" class="btn btn-primary btn-sm">
+                                <svg class="icon-sm"><use href="/icons.svg#search"></use></svg>
+                                筛选
+                            </button>
+                            <a class="btn btn-ghost btn-sm" th:href="@{/applications(scope=${scope})}">重置</a>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                        <tr>
+                            <th>申请事项</th>
+                            <th>类型</th>
+                            <th>申请人</th>
+                            <th>金额 / 周期</th>
+                            <th>审批进度</th>
+                            <th>状态</th>
+                            <th>提交时间</th>
+                            <th></th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="app : ${applications.content}">
+                            <td>
+                                <a class="cell-title" th:href="@{/applications/{id}(id=${app.id})}" th:text="${app.title}">客户现场差旅报销</a>
+                                <div class="cell-meta">
+                                    <span class="mono" th:text="${app.applicationNo}">OA2026122500001</span>
+                                    <span class="badge badge-amber" th:if="${app.priority.name() == 'URGENT'}">加急</span>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="flex gap-8 nowrap">
+                                    <span class="type-icon sm" th:classappend="' type-icon-' + ${app.type.toneClass}">
+                                        <svg class="icon"><use th:href="@{'/icons.svg#' + ${app.type.icon}}"></use></svg>
+                                    </span>
+                                    <span th:text="${app.type.label}">费用报销</span>
+                                </span>
+                            </td>
+                            <td>
+                                <div class="person-cell">
+                                    <span class="avatar avatar-sm" th:text="${@fmt.initials(app.applicant.fullName)}">张</span>
+                                    <span class="person-meta">
+                                        <strong th:text="${app.applicant.fullName}">张伟</strong>
+                                        <small th:text="${app.applicant.department.name}">技术部</small>
+                                    </span>
+                                </div>
+                            </td>
+                            <td class="nowrap">
+                                <div th:if="${app.amount != null}">
+                                    <span class="amount-cell">¥ <span th:text="${@fmt.money(app.amount)}">1,860.50</span></span>
+                                </div>
+                                <div th:if="${app.amount == null and app.startDate != null}">
+                                    <span class="amount-cell" th:text="${@fmt.days(app.startDate, app.endDate)} + ' 天'">3 天</span>
+                                    <small class="date-sub" th:text="${@fmt.date(app.startDate)} + ' 至 ' + ${@fmt.date(app.endDate)}">2027-01-01 至 2027-01-03</small>
+                                </div>
+                                <span class="text-muted" th:if="${app.amount == null and app.startDate == null}">—</span>
+                            </td>
+                            <td>
+                                <span class="badge badge-blue" th:if="${app.status.name() == 'PENDING'}"
+                                      th:text="'第 ' + ${app.currentStep} + ' / ' + ${app.totalSteps} + ' 级'">第 1 / 2 级</span>
+                                <span class="text-muted" th:if="${app.status.name() != 'PENDING'}"
+                                      th:text="'共 ' + ${app.totalSteps} + ' 级审批'">共 2 级审批</span>
+                            </td>
+                            <td><span th:class="${app.status.badgeClass}" th:text="${app.status.label}">审批中</span></td>
+                            <td class="nowrap text-muted" th:text="${@fmt.smartTime(app.createdAt)}">今天 10:20</td>
+                            <td>
+                                <div class="table-actions">
+                                    <a class="btn btn-secondary btn-sm" th:href="@{/applications/{id}(id=${app.id})}">
+                                        查看
+                                        <svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr th:if="${applications.totalElements == 0}">
+                            <td colspan="8" class="table-empty">
+                                <div class="empty-state">
+                                    <span class="empty-icon"><svg class="icon"><use href="/icons.svg#inbox"></use></svg></span>
+                                    <h3 th:text="${keyword != '' or selectedStatus != null or selectedType != null ? '没有符合条件的申请' : '还没有申请记录'}">还没有申请记录</h3>
+                                    <p th:text="${keyword != '' or selectedStatus != null or selectedType != null ? '尝试调整筛选条件，或清空条件重新查看。' : '从请假、报销、采购等日常事项开始，在线提交并跟踪审批。'}">从日常事项开始在线提交。</p>
+                                    <a class="btn btn-ghost btn-sm" th:if="${keyword != '' or selectedStatus != null or selectedType != null}"
+                                       th:href="@{/applications(scope=${scope})}">清空筛选条件</a>
+                                    <a class="btn btn-primary btn-sm" th:if="${keyword == '' and selectedStatus == null and selectedType == null}"
+                                       th:href="@{/applications/new}">发起第一份申请</a>
+                                </div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="pagination" th:if="${applications.totalElements > 0}">
+                    <span class="page-info"
+                          th:text="'第 ' + ${applications.number + 1} + ' / ' + ${applications.totalPages == 0 ? 1 : applications.totalPages} + ' 页 · 共 ' + ${applications.totalElements} + ' 条申请'">第 1 / 1 页</span>
+                    <div class="page-links">
+                        <a class="page-link" th:if="${applications.hasPrevious()}"
+                           th:href="@{/applications(scope=${scope}, status=${selectedStatus}, type=${selectedType}, keyword=${keyword}, page=${applications.number - 1})}"
+                           aria-label="上一页"><svg class="icon"><use href="/icons.svg#chevron-left"></use></svg></a>
+                        <span class="page-link is-disabled" th:if="${!applications.hasPrevious()}" aria-hidden="true">
+                            <svg class="icon"><use href="/icons.svg#chevron-left"></use></svg>
+                        </span>
+                        <th:block th:each="i : ${pageNumbers}">
+                            <a class="page-link" th:classappend="${i == applications.number} ? ' is-current' : ''"
+                               th:href="@{/applications(scope=${scope}, status=${selectedStatus}, type=${selectedType}, keyword=${keyword}, page=${i})}"
+                               th:text="${i + 1}">1</a>
+                        </th:block>
+                        <a class="page-link" th:if="${applications.hasNext()}"
+                           th:href="@{/applications(scope=${scope}, status=${selectedStatus}, type=${selectedType}, keyword=${keyword}, page=${applications.number + 1})}"
+                           aria-label="下一页"><svg class="icon"><use href="/icons.svg#chevron-right"></use></svg></a>
+                        <span class="page-link is-disabled" th:if="${!applications.hasNext()}" aria-hidden="true">
+                            <svg class="icon"><use href="/icons.svg#chevron-right"></use></svg>
+                        </span>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('员工管理')}"></head>
+<body>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('employees')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+
+            <div class="page-head">
+                <div>
+                    <div class="eyebrow">People &amp; access</div>
+                    <h1 class="page-title">员工管理</h1>
+                    <p class="page-subtitle">维护员工档案、组织归属与系统角色，账号的启用状态和角色变更会立即影响登录与审批权限。</p>
+                </div>
+                <div class="page-actions">
+                    <a class="btn btn-primary" th:href="@{/employees/new}">
+                        <svg class="icon"><use href="/icons.svg#plus"></use></svg>
+                        新增员工
+                    </a>
+                </div>
+            </div>
+
+            <section class="panel">
+                <div class="toolbar">
+                    <form class="filter-form" method="get" th:action="@{/employees}">
+                        <div class="filter-field wide">
+                            <label for="keyword">搜索员工</label>
+                            <input type="text" id="keyword" name="keyword" th:value="${keyword}"
+                                   placeholder="姓名、账号、工号、邮箱、手机号或岗位" maxlength="80">
+                        </div>
+                        <div class="filter-field">
+                            <label for="departmentId">所属部门</label>
+                            <select id="departmentId" name="departmentId">
+                                <option value="">全部部门</option>
+                                <option th:each="d : ${departments}" th:value="${d.id}" th:text="${d.name}"
+                                        th:selected="${selectedDepartmentId != null and selectedDepartmentId == d.id}">技术部</option>
+                            </select>
+                        </div>
+                        <div class="filter-field">
+                            <label for="role">系统角色</label>
+                            <select id="role" name="role">
+                                <option value="">全部角色</option>
+                                <option th:each="r : ${roles}" th:value="${r.name()}" th:text="${r.label}"
+                                        th:selected="${selectedRole == r}">普通员工</option>
+                            </select>
+                        </div>
+                        <div class="filter-field">
+                            <label for="enabled">账号状态</label>
+                            <select id="enabled" name="enabled">
+                                <option value="">全部状态</option>
+                                <option value="true" th:selected="${selectedEnabled != null and selectedEnabled}">启用</option>
+                                <option value="false" th:selected="${selectedEnabled != null and !selectedEnabled}">停用</option>
+                            </select>
+                        </div>
+                        <div class="filter-actions">
+                            <button type="submit" class="btn btn-primary btn-sm">
+                                <svg class="icon-sm"><use href="/icons.svg#search"></use></svg>
+                                筛选
+                            </button>
+                            <a class="btn btn-ghost btn-sm" th:href="@{/employees}">重置</a>
+                        </div>
+                    </form>
+                    <span class="toolbar-note" th:text="'共找到 ' + ${employees.totalElements} + ' 位员工'">共 0 位员工</span>
+                </div>
+
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                        <tr>
+                            <th>员工</th>
+                            <th>工号</th>
+                            <th>部门 / 岗位</th>
+                            <th>系统角色</th>
+                            <th>账号状态</th>
+                            <th>最近登录</th>
+                            <th></th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="emp : ${employees.content}">
+                            <td>
+                                <div class="person-cell">
+                                    <span class="avatar avatar-sm" th:text="${@fmt.initials(emp.fullName)}">张</span>
+                                    <span class="person-meta">
+                                        <strong th:text="${emp.fullName}">张伟</strong>
+                                        <small th:text="'@' + ${emp.username}">@zhangwei</small>
+                                    </span>
+                                </div>
+                            </td>
+                            <td><span class="mono text-muted" th:text="${emp.employeeNo}">EMP0006</span></td>
+                            <td>
+                                <span class="info-value" th:text="${emp.department.name}">技术部</span>
+                                <span class="cell-meta" th:text="${emp.position}">Java 开发工程师</span>
+                            </td>
+                            <td>
+                                <span th:class="${emp.role.name() == 'ADMIN'} ? 'badge badge-purple' : (${emp.role.name() == 'HR'} ? 'badge badge-teal' : (${emp.role.name() == 'MANAGER'} ? 'badge badge-blue' : (${emp.role.name() == 'FINANCE'} ? 'badge badge-amber' : 'badge badge-gray')))"
+                                      th:text="${emp.role.label}">普通员工</span>
+                            </td>
+                            <td>
+                                <span class="badge badge-green" th:if="${emp.enabled}">启用</span>
+                                <span class="badge badge-gray" th:if="${!emp.enabled}">已停用</span>
+                            </td>
+                            <td>
+                                <span class="text-muted" th:if="${emp.lastLoginAt != null}" th:text="${@fmt.smartTime(emp.lastLoginAt)}">今天 10:20</span>
+                                <span class="text-muted" th:if="${emp.lastLoginAt == null}">从未登录</span>
+                            </td>
+                            <td>
+                                <div class="table-actions"
+                                     th:if="${loginUser.role.name() == 'ADMIN' or emp.role.name() != 'ADMIN'}">
+                                    <a class="btn btn-secondary btn-sm" th:href="@{/employees/{id}/edit(id=${emp.id})}">
+                                        <svg class="icon-sm"><use href="/icons.svg#edit"></use></svg>
+                                        编辑
+                                    </a>
+                                    <form th:action="@{/employees/{id}/reset-password(id=${emp.id})}" method="post"
+                                          th:attr="data-confirm='确认将员工「' + ${emp.fullName} + '」的密码重置为初始密码 123456 吗？'">
+                                        <input type="hidden" name="page" th:value="${employees.number}">
+                                        <button type="submit" class="btn-icon" title="重置密码" aria-label="重置密码">
+                                            <svg class="icon-sm"><use href="/icons.svg#key"></use></svg>
+                                        </button>
+                                    </form>
+                                    <form th:if="${emp.id != loginUser.id}"
+                                          th:action="@{/employees/{id}/toggle(id=${emp.id})}" method="post"
+                                          th:attr="data-confirm=${emp.enabled ? '确认停用员工「' + emp.fullName + '」的账号吗？停用后该员工将无法登录，待审批任务会释放回角色池。' : '确认重新启用员工「' + emp.fullName + '」的账号吗？'}">
+                                        <input type="hidden" name="page" th:value="${employees.number}">
+                                        <button type="submit" class="btn-icon" th:classappend="${emp.enabled} ? ' danger' : ''"
+                                                th:title="${emp.enabled ? '停用账号' : '启用账号'}"
+                                                th:attr="aria-label=${emp.enabled ? '停用账号' : '启用账号'}">
+                                            <svg class="icon-sm" th:if="${emp.enabled}"><use href="/icons.svg#lock"></use></svg>
+                                            <svg class="icon-sm" th:if="${!emp.enabled}"><use href="/icons.svg#check"></use></svg>
+                                        </button>
+                                    </form>
+                                </div>
+                                <span class="badge badge-gray" th:if="${emp.id == loginUser.id and emp.role.name() != 'ADMIN'}">当前账号</span>
+                            </td>
+                        </tr>
+                        <tr th:if="${employees.totalElements == 0}">
+                            <td colspan="7" class="table-empty">
+                                <div class="empty-state">
+                                    <span class="empty-icon"><svg class="icon"><use href="/icons.svg#users"></use></svg></span>
+                                    <h3>没有找到符合条件的员工</h3>
+                                    <p>尝试调整搜索关键词或筛选条件，也可以直接新增一位员工。</p>
+                                    <a class="btn btn-primary btn-sm" th:href="@{/employees/new}">新增员工</a>
+                                </div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="pagination" th:if="${employees.totalElements > 0}">
+                    <span class="page-info" th:text="'第 ' + ${employees.number + 1} + ' / ' + ${employees.totalPages} + ' 页 · 共 ' + ${employees.totalElements} + ' 位员工'">共 0 位员工</span>
+                    <div class="page-links">
+                        <a class="page-link" th:if="${employees.hasPrevious()}"
+                           th:href="@{/employees(keyword=${keyword}, role=${selectedRole}, departmentId=${selectedDepartmentId}, enabled=${selectedEnabled}, page=${employees.number - 1})}"
+                           aria-label="上一页"><svg class="icon"><use href="/icons.svg#chevron-left"></use></svg></a>
+                        <span class="page-link is-disabled" th:if="${!employees.hasPrevious()}" aria-hidden="true">
+                            <svg class="icon"><use href="/icons.svg#chevron-left"></use></svg>
+                        </span>
+                        <th:block th:each="i : ${pageNumbers}">
+                            <a class="page-link" th:classappend="${i == employees.number} ? ' is-current' : ''"
+                               th:href="@{/employees(keyword=${keyword}, role=${selectedRole}, departmentId=${selectedDepartmentId}, enabled=${selectedEnabled}, page=${i})}"
+                               th:text="${i + 1}">1</a>
+                        </th:block>
+                        <a class="page-link" th:if="${employees.hasNext()}"
+                           th:href="@{/employees(keyword=${keyword}, role=${selectedRole}, departmentId=${selectedDepartmentId}, enabled=${selectedEnabled}, page=${employees.number + 1})}"
+                           aria-label="下一页"><svg class="icon"><use href="/icons.svg#chevron-right"></use></svg></a>
+                        <span class="page-link is-disabled" th:if="${!employees.hasNext()}" aria-hidden="true">
+                            <svg class="icon"><use href="/icons.svg#chevron-right"></use></svg>
+                        </span>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

@@ -1,0 +1,114 @@
+package com.example.flowoa.web;
+
+import java.net.URI;
+import java.util.Objects;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.annotation.ControllerAdvice;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+import com.example.flowoa.exception.BusinessException;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+@ControllerAdvice
+public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    /**
+     * 业务异常统一以站内提示返回：POST 失败回到来源页，GET 失败回到来源页或工作台。
+     */
+    @ExceptionHandler(BusinessException.class)
+    public String handleBusinessException(BusinessException exception, HttpServletRequest request,
+                                          RedirectAttributes redirectAttributes) {
+        redirectAttributes.addFlashAttribute("error", exception.getMessage());
+        String target = safeReferer(request);
+        return "redirect:" + (target == null ? "/dashboard" : target);
+    }
+
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public String handleOptimisticLock(OptimisticLockingFailureException exception, HttpServletRequest request,
+                                       RedirectAttributes redirectAttributes) {
+        log.warn("并发更新冲突：{}", exception.getMessage());
+        redirectAttributes.addFlashAttribute("error", "数据已被其他操作更新，请刷新页面后重试");
+        String target = safeReferer(request);
+        return "redirect:" + (target == null ? "/dashboard" : target);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public String handleDataIntegrity(DataIntegrityViolationException exception, HttpServletRequest request,
+                                      RedirectAttributes redirectAttributes) {
+        log.warn("数据约束冲突：{}", exception.getMostSpecificCause().getMessage());
+        redirectAttributes.addFlashAttribute("error", "数据存在重复或关联约束，操作未完成，请检查后重试");
+        String target = safeReferer(request);
+        return "redirect:" + (target == null ? "/dashboard" : target);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public String handleAccessDenied(HttpServletResponse response) {
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        return "error/403";
+    }
+
+    @ExceptionHandler({ MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class })
+    public String handleBadRequest(Exception exception, HttpServletResponse response, Model model) {
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        model.addAttribute("errorTitle", "请求参数有误");
+        model.addAttribute("errorMessage", "请检查地址中的参数或筛选条件后重试。");
+        return "error/error";
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public String handleNotFound(HttpServletResponse response) {
+        response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+        return "error/404";
+    }
+
+    @ExceptionHandler(Exception.class)
+    public String handleUnexpected(Exception exception, HttpServletResponse response) {
+        log.error("未处理的服务端异常", exception);
+        response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        return "error/500";
+    }
+
+    /**
+     * 只允许跳回当前站点的地址，避免开放重定向。
+     */
+    private String safeReferer(HttpServletRequest request) {
+        String referer = request.getHeader("Referer");
+        if (referer == null || referer.isBlank()) {
+            return null;
+        }
+        try {
+            if (referer.startsWith("/") && !referer.startsWith("//")) {
+                return referer;
+            }
+            URI uri = URI.create(referer);
+            if (!uri.isAbsolute()) {
+                return null;
+            }
+            if (!Objects.equals(uri.getHost(), request.getServerName())
+                    || uri.getPort() != request.getServerPort()) {
+                return null;
+            }
+            String path = uri.getRawPath();
+            if (path == null || !path.startsWith("/") || path.startsWith("//")) {
+                return null;
+            }
+            return uri.getRawQuery() == null ? path : path + "?" + uri.getRawQuery();
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
+    }
+}

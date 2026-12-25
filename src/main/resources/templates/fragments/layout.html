@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title} + ' · FlowOA'">FlowOA</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <link rel="stylesheet" th:href="@{/css/pages.css}">
+</head>
+<body>
+
+<th:block th:fragment="flash">
+    <div class="flash flash-success" th:if="${success != null}" data-flash role="status">
+        <svg class="icon"><use href="/icons.svg#check"></use></svg>
+        <span th:text="${success}">操作成功</span>
+        <button type="button" class="flash-close" data-dismiss aria-label="关闭">
+            <svg class="icon"><use href="/icons.svg#x"></use></svg>
+        </button>
+    </div>
+    <div class="flash flash-error" th:if="${error != null}" data-flash role="alert">
+        <svg class="icon"><use href="/icons.svg#alert-triangle"></use></svg>
+        <span th:text="${error}">操作失败</span>
+        <button type="button" class="flash-close" data-dismiss aria-label="关闭">
+            <svg class="icon"><use href="/icons.svg#x"></use></svg>
+        </button>
+    </div>
+</th:block>
+
+<aside th:fragment="sidebar(active)" class="sidebar" id="sidebar" aria-label="主导航">
+    <a class="brand" th:href="@{/dashboard}">
+        <span class="brand-mark">
+            <svg class="icon"><use href="/icons.svg#logo"></use></svg>
+        </span>
+        <span class="brand-text">
+            <strong>FlowOA</strong>
+            <small>企业审批工作台</small>
+        </span>
+    </a>
+
+    <nav class="sidebar-nav">
+        <div class="nav-section">工作台</div>
+        <a class="nav-link" th:href="@{/dashboard}" th:classappend="${active == 'dashboard'} ? ' active' : ''">
+            <svg class="icon"><use href="/icons.svg#dashboard"></use></svg>
+            <span>工作台</span>
+        </a>
+
+        <div class="nav-section">日常办公</div>
+        <a class="nav-link" th:href="@{/applications}" th:classappend="${active == 'applications'} ? ' active' : ''">
+            <svg class="icon"><use href="/icons.svg#files"></use></svg>
+            <span th:text="${loginUser.role.name() == 'ADMIN' or loginUser.role.name() == 'HR' ? '申请管理' : '我的申请'}">我的申请</span>
+        </a>
+        <a class="nav-link" th:href="@{/applications/new}" th:classappend="${active == 'application-new'} ? ' active' : ''">
+            <svg class="icon"><use href="/icons.svg#file-plus"></use></svg>
+            <span>发起申请</span>
+        </a>
+        <a class="nav-link" th:href="@{/approvals}" th:classappend="${active == 'approvals'} ? ' active' : ''">
+            <svg class="icon"><use href="/icons.svg#check-square"></use></svg>
+            <span>待办审批</span>
+            <span class="nav-badge alert" th:if="${pendingApprovalCount > 0}"
+                  th:text="${pendingApprovalCount > 99 ? '99+' : pendingApprovalCount}">0</span>
+        </a>
+        <a class="nav-link" th:href="@{/notifications}" th:classappend="${active == 'notifications'} ? ' active' : ''">
+            <svg class="icon"><use href="/icons.svg#bell"></use></svg>
+            <span>消息中心</span>
+            <span class="nav-badge" data-unread-badge
+                  th:classappend="${unreadCount == 0} ? ' is-hidden' : ''"
+                  th:text="${unreadCount > 99 ? '99+' : unreadCount}">0</span>
+        </a>
+
+        <th:block th:if="${loginUser.role.name() == 'ADMIN' or loginUser.role.name() == 'HR'}">
+            <div class="nav-section">组织管理</div>
+            <a class="nav-link" th:href="@{/employees}" th:classappend="${active == 'employees'} ? ' active' : ''">
+                <svg class="icon"><use href="/icons.svg#users"></use></svg>
+                <span>员工管理</span>
+            </a>
+            <a class="nav-link" th:href="@{/departments}" th:classappend="${active == 'departments'} ? ' active' : ''">
+                <svg class="icon"><use href="/icons.svg#building"></use></svg>
+                <span>部门管理</span>
+            </a>
+        </th:block>
+        <a class="nav-link" th:if="${loginUser.role.name() == 'ADMIN'}" th:href="@{/workflow}"
+           th:classappend="${active == 'workflow'} ? ' active' : ''">
+            <svg class="icon"><use href="/icons.svg#workflow"></use></svg>
+            <span>审批流程</span>
+        </a>
+
+        <th:block th:if="${loginUser.role.name() == 'ADMIN'}">
+            <div class="nav-section">系统治理</div>
+            <a class="nav-link" th:href="@{/audit}" th:classappend="${active == 'audit'} ? ' active' : ''">
+                <svg class="icon"><use href="/icons.svg#shield"></use></svg>
+                <span>审计日志</span>
+            </a>
+            <a class="nav-link" th:href="@{/admin/cache}" th:classappend="${active == 'cache'} ? ' active' : ''">
+                <svg class="icon"><use href="/icons.svg#database"></use></svg>
+                <span>缓存管理</span>
+            </a>
+        </th:block>
+    </nav>
+
+    <div class="sidebar-footer">
+        <a class="sidebar-user" th:href="@{/profile}" title="个人中心">
+            <span class="avatar" th:text="${loginUser.initials}">陈</span>
+            <span class="sidebar-user-meta">
+                <strong th:text="${loginUser.fullName}">陈明远</strong>
+                <small th:text="${loginUser.roleLabel} + ' · ' + ${loginUser.departmentName}">系统管理员 · 总经办</small>
+            </span>
+        </a>
+        <form th:action="@{/logout}" method="post" class="inline-form">
+            <button type="submit" class="icon-ghost" title="退出登录" aria-label="退出登录">
+                <svg class="icon"><use href="/icons.svg#logout"></use></svg>
+            </button>
+        </form>
+    </div>
+</aside>
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+<header th:fragment="topbar" class="topbar">
+    <div class="topbar-left">
+        <button type="button" class="menu-toggle" id="menuToggle" aria-label="打开导航">
+            <svg class="icon"><use href="/icons.svg#menu"></use></svg>
+        </button>
+        <div class="topbar-context">
+            <span class="context-dot"></span>
+            <span>企业协同办公平台</span>
+            <span class="context-sep">/</span>
+            <span class="context-plan">流程驱动，让审批更高效</span>
+        </div>
+    </div>
+    <div class="topbar-right">
+        <a class="topbar-icon" th:href="@{/applications/new}" title="发起新申请" aria-label="发起新申请">
+            <svg class="icon"><use href="/icons.svg#plus"></use></svg>
+        </a>
+        <a class="topbar-icon" th:href="@{/notifications}" title="消息中心" aria-label="消息中心">
+            <svg class="icon"><use href="/icons.svg#bell"></use></svg>
+            <span class="topbar-badge" data-unread-badge
+                  th:classappend="${unreadCount == 0} ? ' is-hidden' : ''"
+                  th:text="${unreadCount > 99 ? '99+' : unreadCount}">0</span>
+        </a>
+        <a class="topbar-icon" th:href="@{/approvals}" title="待办审批" aria-label="待办审批">
+            <svg class="icon"><use href="/icons.svg#check-square"></use></svg>
+            <span class="topbar-badge amber" th:if="${pendingApprovalCount > 0}"
+                  th:text="${pendingApprovalCount > 99 ? '99+' : pendingApprovalCount}">0</span>
+        </a>
+        <span class="topbar-divider"></span>
+        <a class="topbar-user" th:href="@{/profile}">
+            <span class="avatar avatar-sm" th:text="${loginUser.initials}">陈</span>
+            <span class="topbar-user-meta">
+                <strong th:text="${loginUser.fullName}">陈明远</strong>
+                <small th:text="${loginUser.roleLabel} + ' · ' + ${loginUser.departmentName}">系统管理员 · 总经办</small>
+            </span>
+            <svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg>
+        </a>
+    </div>
+</header>
+
+<th:block th:fragment="scripts">
+    <script th:src="@{/js/app.js}"></script>
+</th:block>
+</body>
+</html>

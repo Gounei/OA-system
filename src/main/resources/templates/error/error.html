@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>请求有误 · FlowOA</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <link rel="stylesheet" th:href="@{/css/pages.css}">
+</head>
+<body class="error-body">
+<div class="error-shell">
+    <div class="error-card">
+        <a class="error-brand" th:href="@{/dashboard}">
+            <span class="brand-mark"><svg class="icon"><use href="/icons.svg#logo"></use></svg></span>
+            <span>FlowOA</span>
+        </a>
+        <div class="error-code">400</div>
+        <h1 th:text="${errorTitle != null ? errorTitle : '请求无法完成'}">请求有误</h1>
+        <p th:text="${errorMessage != null ? errorMessage : '请检查访问地址与请求参数后重试，或返回工作台继续操作。'}">请检查请求参数。</p>
+        <div class="error-actions">
+            <a class="btn btn-primary" th:href="@{/dashboard}">
+                <svg class="icon"><use href="/icons.svg#dashboard"></use></svg>
+                返回工作台
+            </a>
+            <a class="btn btn-secondary" th:href="@{/login}">重新登录</a>
+        </div>
+        <div class="error-foot">FlowOA · 企业员工 OA 审批管理系统</div>
+    </div>
+</div>
+</body>
+</html>

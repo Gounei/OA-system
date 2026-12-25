@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>403 · 没有访问权限 · FlowOA</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <link rel="stylesheet" th:href="@{/css/pages.css}">
+</head>
+<body class="error-body">
+<div class="error-shell">
+    <div class="error-card">
+        <a class="error-brand" th:href="@{/dashboard}">
+            <span class="brand-mark"><svg class="icon"><use href="/icons.svg#logo"></use></svg></span>
+            <span>FlowOA</span>
+        </a>
+        <div class="error-code">403</div>
+        <h1>没有访问权限</h1>
+        <p>当前账号的角色不允许访问该页面或执行该操作。如需调整权限，请联系系统管理员为您的账号分配合适的角色。</p>
+        <div class="error-actions">
+            <a class="btn btn-primary" th:href="@{/dashboard}">
+                <svg class="icon"><use href="/icons.svg#dashboard"></use></svg>
+                返回工作台
+            </a>
+            <a class="btn btn-secondary" th:href="@{/profile}">查看我的账号</a>
+        </div>
+        <div class="error-foot">FlowOA · 企业员工 OA 审批管理系统</div>
+    </div>
+</div>
+</body>
+</html>

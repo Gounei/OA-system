@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('消息中心')}"></head>
+<body>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('notifications')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+
+            <div class="page-head">
+                <div>
+                    <div class="eyebrow">Notifications</div>
+                    <h1 class="page-title">消息中心</h1>
+                    <p class="page-subtitle">审批进度、待办提醒与系统通知集中在这里，当前有 <strong th:text="${unreadCount}">0</strong> 条未读消息。</p>
+                </div>
+            </div>
+
+            <section class="panel notification-panel">
+                <div class="notification-head">
+                    <div class="tabs">
+                        <a class="tab" th:classappend="${!unreadOnly} ? ' active' : ''" th:href="@{/notifications}">
+                            全部消息
+                        </a>
+                        <a class="tab" th:classappend="${unreadOnly} ? ' active' : ''" th:href="@{/notifications(unreadOnly=true)}">
+                            未读消息
+                            <span class="tab-count" th:if="${unreadCount > 0}" th:text="${unreadCount}">0</span>
+                        </a>
+                    </div>
+                    <div class="flex gap-8 flex-wrap">
+                        <form th:action="@{/notifications/read-all}" method="post" class="inline-form">
+                            <button type="submit" class="btn btn-secondary btn-sm" th:disabled="${unreadCount == 0}">
+                                <svg class="icon-sm"><use href="/icons.svg#check"></use></svg>
+                                全部标为已读
+                            </button>
+                        </form>
+                        <form th:action="@{/notifications/clear-read}" method="post" class="inline-form"
+                              data-confirm="确认清理所有已读消息吗？未读消息会保留，清理后不可恢复。">
+                            <button type="submit" class="btn btn-ghost btn-sm">
+                                <svg class="icon-sm"><use href="/icons.svg#trash"></use></svg>
+                                清理已读
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <div class="notification-list" th:if="${!#lists.isEmpty(notifications.content)}">
+                    <article class="notification-item" th:each="n : ${notifications.content}"
+                             th:classappend="${!n.read} ? ' unread' : ''">
+                        <span class="notification-icon"
+                              th:classappend="${n.type.name() == 'TODO'} ? ' tone-amber' : (${n.type.name() == 'APPROVAL'} ? ' tone-blue' : ' tone-teal')">
+                            <svg class="icon"><use th:href="@{'/icons.svg#' + ${n.type.icon}}"></use></svg>
+                        </span>
+                        <div class="notification-body">
+                            <div class="notification-title-row">
+                                <span class="unread-dot" th:if="${!n.read}"></span>
+                                <h2 class="notification-title" th:text="${n.title}">待办审批：李娜的市场活动物料采购</h2>
+                            </div>
+                            <p class="notification-text" th:text="${n.content}">消息正文</p>
+                            <div class="notification-foot">
+                                <span class="type-tag" th:text="${n.type.label}">待办提醒</span>
+                                <span th:text="${@fmt.smartTime(n.createdAt)}">今天 10:20</span>
+                                <span th:if="${!n.read}">· 未读</span>
+                            </div>
+                        </div>
+                        <a class="notification-action" th:classappend="${n.read} ? ' is-read' : ''"
+                           th:href="@{/notifications/{id}/open(id=${n.id})}">
+                            <span th:text="${n.read ? '再次查看' : '查看详情'}">查看详情</span>
+                            <svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg>
+                        </a>
+                    </article>
+                </div>
+
+                <div class="empty-state" th:if="${#lists.isEmpty(notifications.content)}" style="padding: 68px 24px;">
+                    <span class="empty-icon" th:classappend="${unreadOnly} ? ' tone-green' : ''"
+                          th:style="${unreadOnly} ? 'color:#4ea58c;background:linear-gradient(145deg,#e9f8f2,#dcf3e8);' : ''">
+                        <svg class="icon"><use th:href="${unreadOnly ? '/icons.svg#check' : '/icons.svg#bell'}"></use></svg>
+                    </span>
+                    <h3 th:text="${unreadOnly ? '没有未读消息' : '暂时没有消息'}">暂时没有消息</h3>
+                    <p th:text="${unreadOnly ? '所有消息都已阅读，新的待办提醒和审批进度会及时出现在这里。' : '当有新的待办、审批进度更新或系统通知时，会在这里提醒您。'}">消息说明</p>
+                    <a class="btn btn-secondary btn-sm" th:if="${unreadOnly}" th:href="@{/notifications}">查看全部消息</a>
+                </div>
+
+                <div class="pagination" th:if="${notifications.totalElements > 0}">
+                    <span class="page-info" th:text="'第 ' + ${notifications.number + 1} + ' / ' + ${notifications.totalPages} + ' 页 · 共 ' + ${notifications.totalElements} + ' 条消息'">共 0 条消息</span>
+                    <div class="page-links">
+                        <a class="page-link" th:if="${notifications.hasPrevious()}"
+                           th:href="@{/notifications(unreadOnly=${unreadOnly}, page=${notifications.number - 1})}" aria-label="上一页">
+                            <svg class="icon"><use href="/icons.svg#chevron-left"></use></svg>
+                        </a>
+                        <span class="page-link is-disabled" th:if="${!notifications.hasPrevious()}" aria-hidden="true">
+                            <svg class="icon"><use href="/icons.svg#chevron-left"></use></svg>
+                        </span>
+                        <th:block th:each="i : ${pageNumbers}">
+                            <a class="page-link" th:classappend="${i == notifications.number} ? ' is-current' : ''"
+                               th:href="@{/notifications(unreadOnly=${unreadOnly}, page=${i})}" th:text="${i + 1}">1</a>
+                        </th:block>
+                        <a class="page-link" th:if="${notifications.hasNext()}"
+                           th:href="@{/notifications(unreadOnly=${unreadOnly}, page=${notifications.number + 1})}" aria-label="下一页">
+                            <svg class="icon"><use href="/icons.svg#chevron-right"></use></svg>
+                        </a>
+                        <span class="page-link is-disabled" th:if="${!notifications.hasNext()}" aria-hidden="true">
+                            <svg class="icon"><use href="/icons.svg#chevron-right"></use></svg>
+                        </span>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

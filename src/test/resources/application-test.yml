@@ -1,0 +1,23 @@
+server:
+  port: 0
+
+spring:
+  datasource:
+    url: jdbc:h2:mem:flowoa-test;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+  cache:
+    type: none
+  thymeleaf:
+    cache: false
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      timeout: 300ms
+      connect-timeout: 300ms

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('缓存管理')}"></head>
+<body>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('cache')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+
+            <div class="page-head">
+                <div>
+                    <div class="eyebrow">Redis cache governance</div>
+                    <h1 class="page-title">缓存管理</h1>
+                    <p class="page-subtitle">查看 Redis 运行指标与业务缓存键数量，按缓存空间精准清理数据，保障热点查询性能与数据一致性。</p>
+                </div>
+                <div class="page-actions">
+                    <a class="btn btn-secondary" th:href="@{/admin/cache}">
+                        <svg class="icon"><use href="/icons.svg#refresh"></use></svg>
+                        刷新指标
+                    </a>
+                    <form th:action="@{/admin/cache/clear-all}" method="post" class="inline-form"
+                          data-confirm="确认清空全部业务缓存吗？所有缓存空间将被清理，后续访问会重新从数据库加载。">
+                        <button type="submit" class="btn btn-danger">
+                            <svg class="icon"><use href="/icons.svg#trash"></use></svg>
+                            清空全部缓存
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <section class="cache-hero">
+                <div class="cache-hero-copy">
+                    <h2>让热点数据更快，也让数据保持一致</h2>
+                    <p>看板统计、流程定义、部门选项、未读消息数和待办审批数通过 Spring Cache 写入 Redis。员工、部门、流程、申请与消息变更时会主动失效相关缓存；Redis 暂时不可用时业务自动降级为数据库访问。</p>
+                </div>
+                <div class="redis-state" th:classappend="${overview.online} ? ' online' : ' offline'">
+                    <svg class="icon"><use href="/icons.svg#database"></use></svg>
+                    <span class="redis-pulse"></span>
+                    <div>
+                        <strong th:text="${overview.online ? 'Redis 运行正常' : 'Redis 暂不可用'}">Redis 运行正常</strong>
+                        <small th:text="${overview.online ? 'Redis ' + overview.redisVersion + ' · Spring Cache 已连接' : '业务已自动降级为数据库访问'}">Redis 5.0 · Spring Cache 已连接</small>
+                    </div>
+                </div>
+            </section>
+
+            <div class="section-note warning" th:if="${!overview.online}" style="margin-bottom: 18px;">
+                <svg class="icon"><use href="/icons.svg#alert-triangle"></use></svg>
+                <span>当前未能连接 Redis。系统仍可正常访问业务数据，但缓存读写会跳过并记录告警日志。请检查 Redis 服务（默认 127.0.0.1:6379）后刷新本页。</span>
+            </div>
+
+            <section class="metric-grid">
+                <div class="metric-card">
+                    <span class="metric-icon tone-blue"><svg class="icon"><use href="/icons.svg#database"></use></svg></span>
+                    <div>
+                        <div class="metric-value" th:text="${overview.memoryUsed}">1.2M</div>
+                        <div class="metric-label">Redis 内存占用</div>
+                    </div>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-icon tone-teal"><svg class="icon"><use href="/icons.svg#activity"></use></svg></span>
+                    <div>
+                        <div class="metric-value" th:text="${overview.connectedClients}">1</div>
+                        <div class="metric-label">当前客户端连接数</div>
+                    </div>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-icon tone-purple"><svg class="icon"><use href="/icons.svg#clock"></use></svg></span>
+                    <div>
+                        <div class="metric-value" th:text="${overview.uptimeDays} + ' 天'">1 天</div>
+                        <div class="metric-label">Redis 持续运行时长</div>
+                    </div>
+                </div>
+                <div class="metric-card">
+                    <span class="metric-icon tone-amber"><svg class="icon"><use href="/icons.svg#check-square"></use></svg></span>
+                    <div>
+                        <div class="metric-value" th:text="${overview.hits} + ' / ' + ${overview.misses}">0 / 0</div>
+                        <div class="metric-label">缓存命中 / 未命中次数</div>
+                    </div>
+                </div>
+            </section>
+
+            <div class="cache-grid">
+                <article class="cache-card" th:each="cache : ${overview.caches}">
+                    <div class="cache-card-head">
+                        <div class="cache-title-row">
+                            <span class="cache-icon"><svg class="icon"><use href="/icons.svg#database"></use></svg></span>
+                            <div>
+                                <h2 class="cache-title" th:text="${cache.label}">看板统计</h2>
+                                <span class="cache-key" th:text="'oa:cache:' + ${cache.name} + '::*'">oa:cache:dashboardStats::*</span>
+                            </div>
+                        </div>
+                        <span class="badge badge-blue" th:text="${cache.keyCount} + ' 个键'">0 个键</span>
+                    </div>
+                    <p class="cache-desc" th:text="${cache.description}">缓存说明</p>
+                    <div class="cache-stats">
+                        <div class="cache-stat">
+                            <small>当前键数量</small>
+                            <strong th:text="${cache.keyCount} + ' 个'">0 个</strong>
+                        </div>
+                        <div class="cache-stat">
+                            <small>过期时间（TTL）</small>
+                            <strong th:text="${cache.ttlMinutes} + ' 分钟'">5 分钟</strong>
+                        </div>
+                        <div class="cache-stat">
+                            <small>缓存空间</small>
+                            <strong class="mono" th:text="${cache.name}">dashboardStats</strong>
+                        </div>
+                    </div>
+                    <div class="cache-card-foot">
+                        <span>清空后，下一次访问将从数据库重新加载并回填缓存</span>
+                        <form th:action="@{/admin/cache/{name}/clear(name=${cache.name})}" method="post" class="inline-form"
+                              th:attr="data-confirm='确认清空「' + ${cache.label} + '」缓存空间吗？后续访问会重新从数据库加载。'">
+                            <button type="submit" class="btn btn-secondary btn-sm">
+                                <svg class="icon-sm"><use href="/icons.svg#trash"></use></svg>
+                                清空
+                            </button>
+                        </form>
+                    </div>
+                </article>
+            </div>
+
+            <div class="section-note" style="margin-top: 18px;">
+                <svg class="icon"><use href="/icons.svg#info"></use></svg>
+                <span>
+                    缓存键统一使用 <span class="mono">oa:cache:</span> 前缀。看板与待办类缓存 TTL 较短（2-5 分钟），作为主动失效之外的兜底一致性保障；流程与部门缓存 TTL 为 60 分钟，并在配置修改时立即失效。
+                </span>
+            </div>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

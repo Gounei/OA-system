@@ -1,0 +1,314 @@
+package com.example.flowoa.service;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.example.flowoa.domain.ApplicationStatus;
+import com.example.flowoa.domain.ApplicationType;
+import com.example.flowoa.domain.ApprovalApplication;
+import com.example.flowoa.domain.ApprovalFlowStep;
+import com.example.flowoa.domain.ApprovalTask;
+import com.example.flowoa.domain.Employee;
+import com.example.flowoa.domain.NotificationType;
+import com.example.flowoa.domain.Priority;
+import com.example.flowoa.domain.Role;
+import com.example.flowoa.domain.TaskStatus;
+import com.example.flowoa.dto.ApplicationDetailView;
+import com.example.flowoa.dto.ApplicationForm;
+import com.example.flowoa.exception.BusinessException;
+import com.example.flowoa.repository.ApprovalApplicationRepository;
+import com.example.flowoa.repository.ApprovalTaskRepository;
+import com.example.flowoa.repository.EmployeeRepository;
+
+import jakarta.persistence.criteria.Predicate;
+
+@Service
+public class ApplicationService {
+
+    private static final DateTimeFormatter NUMBER_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
+
+    private final ApprovalApplicationRepository applicationRepository;
+    private final ApprovalTaskRepository taskRepository;
+    private final EmployeeRepository employeeRepository;
+    private final WorkflowService workflowService;
+    private final NotificationService notificationService;
+    private final AuditService auditService;
+
+    public ApplicationService(ApprovalApplicationRepository applicationRepository,
+                              ApprovalTaskRepository taskRepository,
+                              EmployeeRepository employeeRepository,
+                              WorkflowService workflowService,
+                              NotificationService notificationService,
+                              AuditService auditService) {
+        this.applicationRepository = applicationRepository;
+        this.taskRepository = taskRepository;
+        this.employeeRepository = employeeRepository;
+        this.workflowService = workflowService;
+        this.notificationService = notificationService;
+        this.auditService = auditService;
+    }
+
+    /**
+     * 提交申请：生成多级审批任务，激活第一级，并通知第一级审批候选人。
+     */
+    @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = CacheNames.DASHBOARD, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
+    })
+    public Long submit(Long applicantId, ApplicationForm form) {
+        Employee applicant = employeeRepository.findById(applicantId)
+                .orElseThrow(() -> new BusinessException("申请人账号不存在"));
+        if (!applicant.isEnabled()) {
+            throw new BusinessException("当前账号已停用，不能提交申请");
+        }
+        if (form.getType() == null) {
+            throw new BusinessException("请选择申请类型");
+        }
+        if (form.getPriority() == null) {
+            form.setPriority(Priority.NORMAL);
+        }
+        normalizeAndValidate(form);
+
+        List<ApprovalFlowStep> steps = workflowService.getEnabledSteps(form.getType());
+        for (int i = 0; i < steps.size(); i++) {
+            ApprovalFlowStep step = steps.get(i);
+            if (!workflowService.hasEligibleApprover(step.getApproverRole(), applicant)) {
+                throw new BusinessException("流程节点「" + step.getStepName() + "」暂无可用审批人，请联系管理员");
+            }
+        }
+
+        ApprovalApplication application = new ApprovalApplication();
+        application.setType(form.getType());
+        application.setTitle(form.getTitle().trim());
+        application.setReason(form.getReason().trim());
+        application.setAmount(form.getAmount());
+        application.setStartDate(form.getStartDate());
+        application.setEndDate(form.getEndDate());
+        application.setPriority(form.getPriority());
+        application.setStatus(ApplicationStatus.PENDING);
+        application.setCurrentStep(1);
+        application.setTotalSteps(steps.size());
+        application.setApplicant(applicant);
+        LocalDateTime now = LocalDateTime.now();
+        application.setSubmittedAt(now);
+        applicationRepository.saveAndFlush(application);
+        application.setApplicationNo("OA" + NUMBER_DATE.format(application.getCreatedAt())
+                + String.format("%05d", application.getId()));
+        applicationRepository.save(application);
+
+        List<ApprovalTask> tasks = new ArrayList<>();
+        for (int i = 0; i < steps.size(); i++) {
+            ApprovalFlowStep step = steps.get(i);
+            ApprovalTask task = new ApprovalTask();
+            task.setApplication(application);
+            task.setStepOrder(step.getStepOrder());
+            task.setStepName(step.getStepName());
+            task.setApproverRole(step.getApproverRole());
+            task.setStatus(i == 0 ? TaskStatus.PENDING : TaskStatus.WAITING);
+            if (i == 0) {
+                workflowService.prepareTaskApprover(task, applicant);
+            }
+            tasks.add(task);
+        }
+        taskRepository.saveAll(tasks);
+
+        ApprovalTask firstTask = tasks.get(0);
+        String title = "待办审批：" + applicant.getFullName() + "的" + application.getType().getLabel();
+        String content = applicant.getFullName() + "（" + applicant.getDepartment().getName() + "）提交了「"
+                + application.getTitle() + "」，当前节点：" + firstTask.getStepName() + "，请及时处理。";
+        notificationService.notifyTaskCandidates(firstTask, title, content, NotificationType.TODO,
+                "/applications/" + application.getId());
+
+        auditService.record(applicant, "提交申请", "申请", application.getId(),
+                "提交「" + application.getTitle() + "」，类型：" + application.getType().getLabel()
+                        + "，共 " + steps.size() + " 级审批");
+        return application.getId();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ApprovalApplication> search(Long actorId, String scope, ApplicationStatus status,
+                                            ApplicationType type, String keyword, int page) {
+        Employee actor = getEmployee(actorId);
+        boolean allScope = "all".equals(scope) && (actor.getRole() == Role.ADMIN || actor.getRole() == Role.HR);
+        Specification<ApprovalApplication> specification = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (!allScope) {
+                predicates.add(cb.equal(root.get("applicant").get("id"), actorId));
+            }
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (type != null) {
+                predicates.add(cb.equal(root.get("type"), type));
+            }
+            if (keyword != null && !keyword.isBlank()) {
+                String pattern = "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("title")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("applicationNo"), "")), pattern),
+                        cb.like(cb.lower(root.get("reason")), pattern),
+                        cb.like(cb.lower(root.get("applicant").get("fullName")), pattern)));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+        return applicationRepository.findAll(specification,
+                PageRequest.of(Math.max(page, 0), 8, Sort.by(Sort.Direction.DESC, "createdAt")));
+    }
+
+    @Transactional(readOnly = true)
+    public ApplicationDetailView detail(Long applicationId, Long actorId) {
+        Employee actor = getEmployee(actorId);
+        ApprovalApplication application = applicationRepository.findDetailedById(applicationId)
+                .orElseThrow(() -> new BusinessException("申请不存在或已被删除"));
+        List<ApprovalTask> tasks = taskRepository.findByApplicationIdOrderByStepOrderAsc(applicationId);
+
+        boolean applicant = application.getApplicant().getId().equals(actorId);
+        boolean privileged = actor.getRole() == Role.ADMIN || actor.getRole() == Role.HR;
+        // 尚未激活或已取消的节点不授予查看权限；已处理节点的审批人仍可回看申请。
+        boolean involved = tasks.stream()
+                .filter(task -> task.getStatus() != TaskStatus.WAITING && task.getStatus() != TaskStatus.CANCELLED)
+                .anyMatch(task -> isCandidate(task, actor, false));
+        if (!applicant && !privileged && !involved) {
+            throw new BusinessException("您没有查看该申请的权限");
+        }
+
+        ApplicationDetailView view = new ApplicationDetailView();
+        view.setApplication(application);
+        view.setTasks(tasks);
+        view.setCanWithdraw(applicant && application.getStatus() == ApplicationStatus.PENDING);
+        view.setRejectedTask(tasks.stream()
+                .filter(task -> task.getStatus() == TaskStatus.REJECTED)
+                .findFirst().orElse(null));
+
+        if (application.getStatus() == ApplicationStatus.PENDING) {
+            Long actionableTaskId = tasks.stream()
+                    .filter(task -> task.getStatus() == TaskStatus.PENDING)
+                    .filter(task -> isCandidate(task, actor, true))
+                    .map(ApprovalTask::getId)
+                    .findFirst().orElse(null);
+            view.setActionableTaskId(actionableTaskId);
+        }
+        return view;
+    }
+
+    /**
+     * 撤回本人审批中的申请，尚未开始的节点一并取消。
+     */
+    @Transactional
+    @Caching(evict = {
+            @CacheEvict(cacheNames = CacheNames.DASHBOARD, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true)
+    })
+    public void withdraw(Long applicationId, Long actorId) {
+        ApprovalApplication application = applicationRepository.findByIdForUpdate(applicationId)
+                .orElseThrow(() -> new BusinessException("申请不存在或已被删除"));
+        if (!application.getApplicant().getId().equals(actorId)) {
+            throw new BusinessException("只有申请人本人可以撤回申请");
+        }
+        if (application.getStatus() != ApplicationStatus.PENDING) {
+            throw new BusinessException("只有审批中的申请可以撤回");
+        }
+        for (ApprovalTask task : taskRepository.findByApplicationIdOrderByStepOrderAsc(applicationId)) {
+            if (task.getStatus() == TaskStatus.PENDING || task.getStatus() == TaskStatus.WAITING) {
+                task.setStatus(TaskStatus.CANCELLED);
+                task.setHandledAt(LocalDateTime.now());
+            }
+        }
+        application.setStatus(ApplicationStatus.WITHDRAWN);
+        application.setCompletedAt(LocalDateTime.now());
+        applicationRepository.save(application);
+        Employee actor = employeeRepository.getReferenceById(actorId);
+        auditService.record(actor, "撤回申请", "申请", applicationId,
+                "撤回申请「" + application.getTitle() + "」");
+    }
+
+    @Transactional(readOnly = true)
+    public List<ApprovalApplication> recent(Long actorId) {
+        Employee actor = getEmployee(actorId);
+        if (actor.getRole() == Role.ADMIN || actor.getRole() == Role.HR) {
+            return applicationRepository.findTop5ByOrderByCreatedAtDesc();
+        }
+        return applicationRepository.findTop5ByApplicantIdOrderByCreatedAtDesc(actorId);
+    }
+
+    private void normalizeAndValidate(ApplicationForm form) {
+        if (form.getTitle() == null || form.getTitle().trim().length() < 2
+                || form.getTitle().trim().length() > 120) {
+            throw new BusinessException("申请标题长度需在 2-120 个字符之间");
+        }
+        if (form.getReason() == null || form.getReason().trim().length() < 5
+                || form.getReason().trim().length() > 2000) {
+            throw new BusinessException("申请事由长度需在 5-2000 个字符之间");
+        }
+        ApplicationType type = form.getType();
+        if (type.requiresAmount()) {
+            if (form.getAmount() == null || form.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new BusinessException("请填写大于 0 的申请金额");
+            }
+            if (form.getAmount().stripTrailingZeros().scale() > 2) {
+                throw new BusinessException("申请金额最多保留两位小数");
+            }
+            form.setAmount(form.getAmount().setScale(2, RoundingMode.UNNECESSARY));
+            form.setStartDate(null);
+            form.setEndDate(null);
+        } else if (type.requiresPeriod()) {
+            LocalDate start = form.getStartDate();
+            LocalDate end = form.getEndDate();
+            if (start == null || end == null) {
+                throw new BusinessException("请选择开始日期和结束日期");
+            }
+            if (end.isBefore(start)) {
+                throw new BusinessException("结束日期不能早于开始日期");
+            }
+            long days = start.until(end).getDays() + 1;
+            if (type == ApplicationType.LEAVE && days > 365) {
+                throw new BusinessException("单次请假不能超过 365 天");
+            }
+            if (type == ApplicationType.TRIP && days > 180) {
+                throw new BusinessException("单次出差不能超过 180 天");
+            }
+            form.setAmount(null);
+        } else {
+            form.setAmount(null);
+            form.setStartDate(null);
+            form.setEndDate(null);
+        }
+    }
+
+    /**
+     * 判断当前员工是否为某审批任务的候选人。
+     *
+     * @param actionable 为 true 时，申请人本人不能审批自己的申请
+     */
+    public boolean isCandidate(ApprovalTask task, Employee actor, boolean actionable) {
+        if (actionable && task.getApplication().getApplicant().getId().equals(actor.getId())) {
+            return false;
+        }
+        if (task.getApprover() != null) {
+            return task.getApprover().getId().equals(actor.getId());
+        }
+        return task.getApproverRole() == actor.getRole();
+    }
+
+    private Employee getEmployee(Long id) {
+        return employeeRepository.findById(id)
+                .orElseThrow(() -> new BusinessException("员工账号不存在"));
+    }
+}

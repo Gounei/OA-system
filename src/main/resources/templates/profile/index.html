@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('个人中心')}"></head>
+<body>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('profile')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+
+            <div class="page-head">
+                <div>
+                    <div class="eyebrow">My account</div>
+                    <h1 class="page-title">个人中心</h1>
+                    <p class="page-subtitle">查看您的账号与组织信息，定期更新登录密码，保障账号安全。</p>
+                </div>
+            </div>
+
+            <div class="profile-grid">
+                <section class="panel profile-card">
+                    <div class="profile-banner"></div>
+                    <div class="profile-head">
+                        <span class="avatar avatar-xl profile-avatar" th:text="${employee.fullName.substring(0, 1)}">陈</span>
+                        <h2 class="profile-name" th:text="${employee.fullName}">陈明远</h2>
+                        <span class="profile-role" th:text="${employee.role.label} + ' · ' + ${employee.department.name}">系统管理员 · 总经办</span>
+                    </div>
+                    <ul class="profile-facts">
+                        <li>
+                            <svg class="icon"><use href="/icons.svg#badge"></use></svg>
+                            <span>员工编号</span>
+                            <strong class="mono" th:text="${employee.employeeNo}">EMP0001</strong>
+                        </li>
+                        <li>
+                            <svg class="icon"><use href="/icons.svg#user"></use></svg>
+                            <span>登录账号</span>
+                            <strong th:text="${employee.username}">admin</strong>
+                        </li>
+                        <li>
+                            <svg class="icon"><use href="/icons.svg#building"></use></svg>
+                            <span>所属部门</span>
+                            <strong th:text="${employee.department.name}">总经办</strong>
+                        </li>
+                        <li>
+                            <svg class="icon"><use href="/icons.svg#briefcase"></use></svg>
+                            <span>岗位</span>
+                            <strong th:text="${employee.position}">系统管理员</strong>
+                        </li>
+                        <li>
+                            <svg class="icon"><use href="/icons.svg#mail"></use></svg>
+                            <span>邮箱</span>
+                            <strong th:text="${employee.email}">admin@flowoa.local</strong>
+                        </li>
+                        <li th:if="${employee.phone != null}">
+                            <svg class="icon"><use href="/icons.svg#phone"></use></svg>
+                            <span>手机号</span>
+                            <strong th:text="${employee.phone}">13800000001</strong>
+                        </li>
+                        <li>
+                            <svg class="icon"><use href="/icons.svg#clock"></use></svg>
+                            <span>最近登录</span>
+                            <strong th:text="${employee.lastLoginAt != null ? @fmt.dateTime(employee.lastLoginAt) : '尚未记录'}">2026-12-25 14:20</strong>
+                        </li>
+                    </ul>
+                </section>
+
+                <section class="panel profile-form">
+                    <div class="detail-section-head">
+                        <svg class="icon"><use href="/icons.svg#lock"></use></svg>
+                        <h2>修改登录密码</h2>
+                        <small>密码修改后立即生效</small>
+                    </div>
+
+                    <div class="section-note danger" th:if="${passwordError != null}" style="margin-bottom: 18px;">
+                        <svg class="icon"><use href="/icons.svg#alert-triangle"></use></svg>
+                        <span th:text="${passwordError}">密码修改失败</span>
+                    </div>
+
+                    <form th:action="@{/profile/password}" method="post" th:object="${passwordForm}" autocomplete="off">
+                        <div class="form-field">
+                            <label for="currentPassword">当前密码 <span class="required-mark">*</span></label>
+                            <input type="password" id="currentPassword" name="currentPassword" required
+                                   autocomplete="current-password" maxlength="64" placeholder="请输入当前登录密码"
+                                   th:errorclass="${#fields.hasErrors('currentPassword')} ? 'is-invalid' : ''">
+                            <p class="field-error" th:if="${#fields.hasErrors('currentPassword')}" th:errors="*{currentPassword}">当前密码有误</p>
+                        </div>
+                        <div class="form-grid">
+                            <div class="form-field">
+                                <label for="newPassword">新密码 <span class="required-mark">*</span></label>
+                                <input type="password" id="newPassword" name="newPassword" required minlength="6" maxlength="64"
+                                       autocomplete="new-password" placeholder="6-64 位新密码"
+                                       th:errorclass="${#fields.hasErrors('newPassword')} ? 'is-invalid' : ''">
+                                <p class="field-error" th:if="${#fields.hasErrors('newPassword')}" th:errors="*{newPassword}">新密码有误</p>
+                                <p class="field-hint">建议使用字母、数字与符号组合，不要与其他网站使用相同密码。</p>
+                            </div>
+                            <div class="form-field">
+                                <label for="confirmPassword">确认新密码 <span class="required-mark">*</span></label>
+                                <input type="password" id="confirmPassword" name="confirmPassword" required minlength="6" maxlength="64"
+                                       autocomplete="new-password" placeholder="请再次输入新密码"
+                                       th:errorclass="${#fields.hasErrors('confirmPassword')} ? 'is-invalid' : ''">
+                                <p class="field-error" th:if="${#fields.hasErrors('confirmPassword')}" th:errors="*{confirmPassword}">确认密码有误</p>
+                            </div>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary">
+                                <svg class="icon"><use href="/icons.svg#key"></use></svg>
+                                更新登录密码
+                            </button>
+                            <span class="field-hint">新密码不能与当前密码相同</span>
+                        </div>
+                    </form>
+
+                    <div class="profile-security-note">
+                        <svg class="icon"><use href="/icons.svg#shield"></use></svg>
+                        <span>密码使用 BCrypt 加盐哈希存储，系统不会保存或展示密码明文。请勿将账号借给他人使用；如发现异常登录或权限变化，请立即修改密码并联系系统管理员。</span>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>
