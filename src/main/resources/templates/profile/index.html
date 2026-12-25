@@ -5,13 +5,12 @@
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('profile')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <header th:replace="~{fragments/layout :: topbar('个人中心')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
             <div class="page-head">
                 <div>
-                    <div class="eyebrow">My account</div>
                     <h1 class="page-title">个人中心</h1>
                     <p class="page-subtitle">查看您的账号与组织信息，定期更新登录密码，保障账号安全。</p>
                 </div>

@@ -1,19 +1,18 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{fragments/layout :: head('审计日志')}"></head>
-<body>
+<body class="records">
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('audit')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <header th:replace="~{fragments/layout :: topbar('审计日志')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
             <div class="page-head">
                 <div>
-                    <div class="eyebrow">Audit trail</div>
                     <h1 class="page-title">审计日志</h1>
-                    <p class="page-subtitle">登录、申请流转、组织调整与缓存治理等关键操作全程留痕，便于安全审计与问题追溯。</p>
+                    <p class="page-subtitle">查询登录、申请流转、组织调整和缓存管理记录。</p>
                 </div>
                 <div class="page-actions">
                     <a class="btn btn-secondary" th:href="@{/audit}">
@@ -51,7 +50,7 @@
                 </div>
 
                 <div class="table-wrap">
-                    <table class="data-table">
+                    <table class="data-table record-table">
                         <thead>
                         <tr>
                             <th>时间</th>
@@ -70,7 +69,7 @@
                                     <small th:text="${@fmt.relative(log.createdAt)}">2 分钟前</small>
                                 </div>
                             </td>
-                            <td>
+                            <td data-label="操作人">
                                 <div class="audit-actor" th:if="${log.actor != null}">
                                     <span class="avatar avatar-sm" th:text="${@fmt.initials(log.actor.fullName)}">陈</span>
                                     <div class="person-meta">
@@ -80,16 +79,16 @@
                                 </div>
                                 <span class="text-muted" th:if="${log.actor == null}">系统任务</span>
                             </td>
-                            <td>
+                            <td data-label="操作">
                                 <span th:class="${log.action == '审批驳回' or log.action == '停用账号' or log.action == '删除部门'} ? 'badge badge-red' : (${log.action == '审批通过' or log.action == '提交申请' or log.action == '登录'} ? 'badge badge-green' : (${log.action == '清空缓存'} ? 'badge badge-amber' : 'badge badge-gray'))"
                                       th:text="${log.action}">登录</span>
                             </td>
-                            <td>
+                            <td data-label="对象">
                                 <span class="info-value" th:text="${log.targetType != null ? log.targetType : '—'}">申请</span>
                                 <span class="cell-meta mono" th:if="${log.targetId != null}" th:text="'#' + ${log.targetId}">#12</span>
                             </td>
-                            <td><div class="audit-detail" th:text="${log.detail}">操作详情</div></td>
-                            <td><span class="ip-text" th:text="${log.ipAddress != null ? log.ipAddress : '—'}">127.0.0.1</span></td>
+                            <td data-label="操作详情"><div class="audit-detail" th:text="${log.detail}">操作详情</div></td>
+                            <td data-label="IP 地址"><span class="ip-text" th:text="${log.ipAddress != null ? log.ipAddress : '—'}">127.0.0.1</span></td>
                         </tr>
                         <tr th:if="${logs.totalElements == 0}">
                             <td colspan="6" class="table-empty">

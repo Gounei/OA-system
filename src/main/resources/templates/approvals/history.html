@@ -1,17 +1,16 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{fragments/layout :: head('审批记录')}"></head>
-<body>
+<body class="records">
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('approvals')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <header th:replace="~{fragments/layout :: topbar('审批记录')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
             <div class="page-head">
                 <div>
-                    <div class="eyebrow">Approval history</div>
                     <h1 class="page-title">审批记录</h1>
                     <p class="page-subtitle">查看您已处理的审批任务、审批结果与当时的意见，历史记录不可修改。</p>
                 </div>
@@ -25,7 +24,7 @@
 
             <section class="panel">
                 <div class="table-wrap">
-                    <table class="data-table">
+                    <table class="data-table record-table">
                         <thead>
                         <tr>
                             <th>申请事项</th>
@@ -40,14 +39,14 @@
                         <tbody>
                         <tr th:each="task : ${tasks.content}" th:with="app=${task.application}">
                             <td>
-                                <a class="cell-title" th:href="@{/applications/{id}(id=${app.id})}" th:text="${app.title}">客户现场差旅报销</a>
+                                <a class="cell-title" th:href="@{/applications/{id}(id=${app.id})}" th:text="${app.title}" th:title="${app.title}">客户现场差旅报销</a>
                                 <div class="cell-meta">
                                     <span th:text="${app.type.label}">费用报销</span>
                                     <span>·</span>
                                     <span class="mono" th:text="${app.applicationNo}">OA2026122500002</span>
                                 </div>
                             </td>
-                            <td>
+                            <td data-label="申请人">
                                 <div class="person-cell">
                                     <span class="avatar avatar-sm" th:text="${@fmt.initials(app.applicant.fullName)}">张</span>
                                     <span class="person-meta">
@@ -56,17 +55,17 @@
                                     </span>
                                 </div>
                             </td>
-                            <td class="nowrap">
+                            <td data-label="审批节点" class="nowrap">
                                 <span class="info-value" th:text="${task.stepName}">部门经理审批</span>
                                 <span class="cell-meta" th:text="'第 ' + ${task.stepOrder} + ' / ' + ${app.totalSteps} + ' 级'">第 1 / 2 级</span>
                             </td>
-                            <td><span th:class="${task.status.badgeClass}" th:text="${task.status.label}">已通过</span></td>
-                            <td class="nowrap text-muted" th:text="${@fmt.dateTime(task.handledAt)}">2026-12-24 09:30</td>
-                            <td>
+                            <td data-label="结果"><span class="status-label" th:classappend="${task.status.badgeClass}" th:text="${task.status.label}">已通过</span></td>
+                            <td data-label="处理时间" class="nowrap text-muted" th:text="${@fmt.dateTime(task.handledAt)}">2026-12-24 09:30</td>
+                            <td data-label="审批意见">
                                 <div class="history-comment" th:if="${task.comment != null and task.comment != ''}" th:text="${task.comment}">同意。</div>
                                 <div class="history-comment empty" th:if="${task.comment == null or task.comment == ''}">未填写审批意见</div>
                             </td>
-                            <td>
+                            <td class="record-link">
                                 <div class="table-actions">
                                     <a class="btn btn-secondary btn-sm" th:href="@{/applications/{id}(id=${app.id})}">查看</a>
                                 </div>

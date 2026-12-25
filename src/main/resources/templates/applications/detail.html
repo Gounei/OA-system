@@ -1,18 +1,21 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{fragments/layout :: head('申请详情')}"></head>
-<body>
+<body class="detail-page">
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('applications')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <header th:replace="~{fragments/layout :: topbar('申请详情')}"></header>
         <main class="page-content" th:with="app=${view.application}">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
-            <a class="back-link" th:href="@{/applications}">
-                <svg class="icon"><use href="/icons.svg#arrow-left"></use></svg>
-                返回申请列表
-            </a>
+            <div class="detail-tools">
+                <a class="back-link" th:href="@{/applications}">
+                    <svg class="icon"><use href="/icons.svg#arrow-left"></use></svg>
+                    返回申请列表
+                </a>
+                <a th:if="${view.actionableTaskId != null}" class="panel-link decision-link" href="#decision">去审批 <svg class="icon-sm"><use href="/icons.svg#arrow-right"></use></svg></a>
+            </div>
 
             <div class="section-note danger" th:if="${view.rejectedTask != null}" style="margin-bottom: 16px;">
                 <svg class="icon"><use href="/icons.svg#alert-triangle"></use></svg>
@@ -20,34 +23,23 @@
             </div>
 
             <div class="detail-layout">
-                <div class="dash-stack">
+                <div class="detail-content">
                     <section class="panel detail-hero">
-                        <div class="detail-hero-head">
-                            <span class="type-icon lg" th:classappend="' type-icon-' + ${app.type.toneClass}">
-                                <svg class="icon"><use th:href="@{'/icons.svg#' + ${app.type.icon}}"></use></svg>
-                            </span>
-                            <div class="detail-hero-main">
-                                <div class="detail-title-row">
-                                    <h1 th:text="${app.title}">客户现场差旅报销</h1>
-                                    <span th:class="${app.status.badgeClass}" th:text="${app.status.label}">审批中</span>
-                                    <span class="badge badge-amber" th:if="${app.priority.name() == 'URGENT'}">加急</span>
-                                </div>
-                                <div class="detail-no">申请编号 <span class="mono" th:text="${app.applicationNo}">OA2026122500002</span></div>
-                                <div class="detail-meta-row">
-                                    <span class="detail-meta-item">
-                                        <svg class="icon"><use href="/icons.svg#user"></use></svg>
-                                        <span th:text="${app.applicant.fullName} + ' · ' + ${app.applicant.department.name}">张伟 · 技术部</span>
-                                    </span>
-                                    <span class="detail-meta-item">
-                                        <svg class="icon"><use href="/icons.svg#clock"></use></svg>
-                                        <span th:text="'提交于 ' + ${@fmt.smartTime(app.createdAt)}">提交于 今天 10:20</span>
-                                    </span>
-                                    <span class="detail-meta-item">
-                                        <svg class="icon"><use href="/icons.svg#workflow"></use></svg>
-                                        <span th:text="'共 ' + ${app.totalSteps} + ' 级审批'">共 2 级审批</span>
-                                    </span>
-                                </div>
+                        <div class="detail-no">
+                            <span th:text="${app.type.label}">出差申请</span>
+                            <span>申请编号 <span class="mono" th:text="${app.applicationNo}">OA2026122500005</span></span>
+                        </div>
+                        <div class="detail-title-row">
+                            <h1 th:text="${app.title}">上海客户需求调研</h1>
+                            <div class="detail-status">
+                                <span class="badge badge-amber" th:if="${app.priority.name() == 'URGENT'}">加急</span>
+                                <span class="status-label" th:classappend="${app.status.badgeClass}" th:text="${app.status.label}">审批中</span>
                             </div>
+                        </div>
+                        <div class="detail-meta-row">
+                            <span th:text="${app.applicant.fullName} + ' · ' + ${app.applicant.department.name}">王芳 · 产品部</span>
+                            <span th:text="${@fmt.smartTime(app.createdAt)} + ' 提交'">今天 10:20 提交</span>
+                            <span th:text="'共 ' + ${app.totalSteps} + ' 级审批'">共 2 级审批</span>
                         </div>
                         <div class="detail-hero-amount" th:if="${app.amount != null}">
                             <span>申请金额</span>
@@ -62,7 +54,12 @@
                     <section class="panel">
                         <div class="detail-section">
                             <div class="detail-section-head">
-                                <svg class="icon"><use href="/icons.svg#info"></use></svg>
+                                <h2>申请事由</h2>
+                            </div>
+                            <div class="reason-box" th:text="${app.reason}">申请事由正文</div>
+                        </div>
+                        <div class="detail-section">
+                            <div class="detail-section-head">
                                 <h2>申请信息</h2>
                             </div>
                             <div class="info-grid">
@@ -91,7 +88,7 @@
                                     <span class="info-value" th:text="${@fmt.dateTime(app.createdAt)}">2026-12-23 10:20</span>
                                 </div>
                             </div>
-                            <div class="info-grid" th:if="${app.startDate != null}" style="margin-top: 18px; padding-top: 17px; border-top: 1px dashed var(--line-strong);">
+                            <div class="info-grid" th:if="${app.startDate != null}">
                                 <div class="info-item">
                                     <span class="info-label">开始日期</span>
                                     <span class="info-value" th:text="${@fmt.date(app.startDate)}">2027-01-01</span>
@@ -106,32 +103,18 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="detail-section">
-                            <div class="reason-label">
-                                <svg class="icon"><use href="/icons.svg#message-circle"></use></svg>
-                                申请事由
-                            </div>
-                            <div class="reason-box" th:text="${app.reason}">申请事由正文</div>
-                        </div>
                     </section>
 
                     <section class="panel">
                         <div class="detail-section">
                             <div class="detail-section-head">
-                                <svg class="icon"><use href="/icons.svg#workflow"></use></svg>
                                 <h2>审批进度</h2>
                                 <small th:text="${app.status.name() == 'PENDING' ? '当前第 ' + app.currentStep + ' / ' + app.totalSteps + ' 级' : '共 ' + app.totalSteps + ' 级审批'}">当前第 1 / 2 级</small>
                             </div>
                             <ol class="timeline">
                                 <li class="timeline-item" th:each="task : ${view.tasks}"
                                     th:classappend="${task.status.name() == 'APPROVED'} ? ' done' : (${task.status.name() == 'REJECTED'} ? ' rejected' : (${task.status.name() == 'PENDING'} ? ' current' : ''))">
-                                    <span class="timeline-dot">
-                                        <svg class="icon" th:if="${task.status.name() == 'APPROVED'}"><use href="/icons.svg#check"></use></svg>
-                                        <svg class="icon" th:if="${task.status.name() == 'REJECTED'}"><use href="/icons.svg#x"></use></svg>
-                                        <svg class="icon" th:if="${task.status.name() == 'PENDING'}"><use href="/icons.svg#clock"></use></svg>
-                                        <svg class="icon" th:if="${task.status.name() == 'WAITING'}"><use href="/icons.svg#clock"></use></svg>
-                                        <svg class="icon" th:if="${task.status.name() == 'CANCELLED'}"><use href="/icons.svg#x"></use></svg>
-                                    </span>
+                                    <span class="timeline-dot" aria-hidden="true"></span>
                                     <div class="timeline-body">
                                         <div class="timeline-head">
                                             <h3 th:text="${task.stepName}">部门经理审批</h3>
@@ -139,19 +122,15 @@
                                         </div>
                                         <div class="timeline-meta">
                                             <span>
-                                                <svg class="icon"><use href="/icons.svg#shield"></use></svg>
                                                 审批角色：<strong th:text="${task.approverRole.label}">部门经理</strong>
                                             </span>
                                             <span th:if="${task.approver != null}">
-                                                <svg class="icon"><use href="/icons.svg#user"></use></svg>
                                                 审批人：<strong th:text="${task.approver.fullName}">周启航</strong>
                                             </span>
                                             <span th:if="${task.approver == null and task.status.name() == 'PENDING'}">
-                                                <svg class="icon"><use href="/icons.svg#users"></use></svg>
                                                 候选人：<strong th:text="${task.approverRole.label}">财务专员</strong>
                                             </span>
                                             <span th:if="${task.handledAt != null}">
-                                                <svg class="icon"><use href="/icons.svg#clock"></use></svg>
                                                 <span th:text="${@fmt.dateTime(task.handledAt)}">2026-12-24 09:30</span>
                                             </span>
                                         </div>
@@ -171,13 +150,10 @@
                 </div>
 
                 <aside class="side-stack">
-                    <div class="action-card" th:if="${view.actionableTaskId != null}">
+                    <div class="action-card" id="decision" th:if="${view.actionableTaskId != null}">
                         <div class="action-card-head">
-                            <span class="action-card-icon"><svg class="icon"><use href="/icons.svg#check-square"></use></svg></span>
-                            <div>
-                                <h3>待您审批</h3>
-                                <p>您的处理将推动流程进入下一节点</p>
-                            </div>
+                            <h3>待您审批</h3>
+                            <p>请核对申请信息后处理</p>
                         </div>
                         <form th:action="@{/approvals/tasks/{id}/decide(id=${view.actionableTaskId})}" method="post" data-decision-form>
                             <label for="comment">审批意见</label>
@@ -194,19 +170,15 @@
                                 </button>
                             </div>
                         </form>
-                        <p class="action-card-foot">驳回时必须填写审批意见；处理结果会通过站内消息通知申请人，审批记录全程留痕。</p>
+                        <p class="action-card-foot">驳回时请填写原因。系统会记录审批意见并通知申请人。</p>
                     </div>
 
                     <div class="section-note" th:if="${view.actionableTaskId == null and app.status.name() == 'PENDING' and app.applicant.id == loginUser.id}">
-                        <svg class="icon"><use href="/icons.svg#clock"></use></svg>
                         <span th:text="'申请正在等待第 ' + ${app.currentStep} + ' / ' + ${app.totalSteps} + ' 级审批人处理，进度更新会第一时间通知您。'">等待审批</span>
                     </div>
 
                     <div class="side-card">
-                        <div class="side-card-title">
-                            <svg class="icon"><use href="/icons.svg#user"></use></svg>
-                            申请人信息
-                        </div>
+                        <h3 class="side-card-title">申请人信息</h3>
                         <div class="side-person">
                             <span class="avatar" th:text="${@fmt.initials(app.applicant.fullName)}">张</span>
                             <div>
@@ -216,20 +188,16 @@
                         </div>
                         <ul class="side-info-list">
                             <li>
-                                <svg class="icon"><use href="/icons.svg#building"></use></svg>
-                                <span>所属部门：<strong th:text="${app.applicant.department.name}">技术部</strong></span>
+                                <span>所属部门</span><strong th:text="${app.applicant.department.name}">技术部</strong>
                             </li>
                             <li>
-                                <svg class="icon"><use href="/icons.svg#mail"></use></svg>
-                                <span>邮箱：<strong th:text="${app.applicant.email}">zhangwei@flowoa.local</strong></span>
+                                <span>邮箱</span><strong th:text="${app.applicant.email}">zhangwei@flowoa.local</strong>
                             </li>
                             <li th:if="${app.applicant.phone != null}">
-                                <svg class="icon"><use href="/icons.svg#phone"></use></svg>
-                                <span>电话：<strong th:text="${app.applicant.phone}">13800000006</strong></span>
+                                <span>电话</span><strong th:text="${app.applicant.phone}">13800000006</strong>
                             </li>
                             <li>
-                                <svg class="icon"><use href="/icons.svg#badge"></use></svg>
-                                <span>员工编号：<strong th:text="${app.applicant.employeeNo}">EMP0006</strong></span>
+                                <span>员工编号</span><strong th:text="${app.applicant.employeeNo}">EMP0006</strong>
                             </li>
                         </ul>
                         <div class="withdraw-box" th:if="${view.canWithdraw}">
@@ -245,10 +213,7 @@
                     </div>
 
                     <div class="side-card">
-                        <div class="side-card-title">
-                            <svg class="icon"><use href="/icons.svg#shield"></use></svg>
-                            审批说明
-                        </div>
+                        <h3 class="side-card-title">审批说明</h3>
                         <p class="side-note" style="margin-top: 0; padding-top: 0; border-top: 0;">
                             审批任务按流程节点配置的角色自动匹配。部门经理节点优先由申请人所在部门负责人审批，其他部门经理作为备选；角色池节点由符合角色且非申请人的成员处理。<br><br>
                             系统禁止审批本人提交的申请，同一任务仅能被成功处理一次，审批结果不可撤销。

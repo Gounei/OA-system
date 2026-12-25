@@ -5,7 +5,7 @@
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('departments')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <header th:replace="~{fragments/layout :: topbar('部门档案')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
@@ -15,7 +15,6 @@
             </a>
             <div class="page-head">
                 <div>
-                    <div class="eyebrow">Department profile</div>
                     <h1 class="page-title" th:text="${editingId == null ? '新增部门' : '编辑部门'}">新增部门</h1>
                     <p class="page-subtitle" th:text="${editingId == null ? '填写部门基础信息并指定负责人，创建后即可在员工档案与审批流中使用。' : '更新部门基础信息、简介与负责人。'}">部门信息</p>
                 </div>
@@ -32,7 +31,6 @@
 
                         <div class="form-section">
                             <div class="form-section-head">
-                                <span class="form-section-icon"><svg class="icon"><use href="/icons.svg#building"></use></svg></span>
                                 <div>
                                     <h3>部门信息</h3>
                                     <p>部门编码与名称在系统内保持唯一</p>

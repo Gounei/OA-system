@@ -1,19 +1,18 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{fragments/layout :: head('审批流程')}"></head>
-<body>
+<body class="records">
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('workflow')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <header th:replace="~{fragments/layout :: topbar('审批流程')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
             <div class="page-head">
                 <div>
-                    <div class="eyebrow">Workflow designer</div>
                     <h1 class="page-title">审批流程</h1>
-                    <p class="page-subtitle">按申请类型配置审批节点与审批角色，让每一类申请都沿着清晰、可追溯的路径流转。</p>
+                    <p class="page-subtitle">为各类申请设置审批顺序、审批角色和启用状态。</p>
                 </div>
                 <div class="page-actions">
                     <span class="badge badge-teal" th:text="'共 ' + ${flows.size()} + ' 类流程'">共 5 类流程</span>
@@ -22,7 +21,7 @@
 
             <div class="section-note" style="margin-bottom: 18px;">
                 <svg class="icon"><use href="/icons.svg#shield"></use></svg>
-                <span>流程修改仅对之后新提交的申请生效，已在审批中的申请仍按提交时生成的节点流转。停用某类流程后，该类新申请将不能提交；已提交的申请仍可正常审批完成。每个流程支持 1-6 个节点。</span>
+                <span>每条流程支持 1 至 6 个节点。配置变更仅影响新申请。停用后无法再提交该类申请，已提交的申请继续按原流程审批。</span>
             </div>
 
             <div class="flow-grid">
@@ -30,20 +29,16 @@
                          th:classappend="${!flow.enabled} ? ' disabled' : ''">
                     <div class="flow-head">
                         <div class="flow-heading">
-                            <span class="type-icon" th:classappend="' type-icon-' + ${flow.type.toneClass}">
-                                <svg class="icon"><use th:href="@{'/icons.svg#' + ${flow.type.icon}}"></use></svg>
-                            </span>
-                            <div>
-                                <h2 th:text="${flow.name}">费用报销审批流</h2>
-                                <small th:text="${flow.type.label} + ' · 共 ' + ${steps.size()} + ' 级审批'">费用报销 · 共 2 级审批</small>
-                            </div>
+                            <h2 th:text="${flow.name}">费用报销审批流</h2>
+                            <small th:text="${flow.type.label} + ' · 共 ' + ${steps.size()} + ' 级审批'">费用报销 · 共 2 级审批</small>
                         </div>
                         <span class="badge badge-green" th:if="${flow.enabled}">已启用</span>
                         <span class="badge badge-gray" th:if="${!flow.enabled}">已停用</span>
                     </div>
-                    <p class="flow-desc" th:text="${flow.description != null ? flow.description : '暂无流程说明'}">流程说明</p>
+
                     <div class="flow-steps">
                         <div class="flow-step" th:each="step, iter : ${steps}">
+                            <svg class="icon-sm" th:unless="${iter.first}" aria-hidden="true"><use href="/icons.svg#arrow-right"></use></svg>
                             <span class="flow-step-num" th:text="${iter.count}">1</span>
                             <span class="flow-step-body">
                                 <span class="flow-step-name" th:text="${step.stepName}">部门经理审批</span>
@@ -56,6 +51,7 @@
                         </div>
                     </div>
                     <div class="flow-foot">
+                        <p class="flow-desc" th:text="${flow.description != null ? flow.description : '暂无流程说明'}">流程说明</p>
                         <span class="flow-updated">最近更新 <span th:text="${@fmt.smartTime(flow.updatedAt)}">今天 10:20</span></span>
                         <a class="btn btn-secondary btn-sm" th:href="@{/workflow/{type}/edit(type=${flow.type.name()})}">
                             <svg class="icon-sm"><use href="/icons.svg#edit"></use></svg>

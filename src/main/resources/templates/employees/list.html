@@ -1,19 +1,18 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{fragments/layout :: head('员工管理')}"></head>
-<body>
+<body class="records">
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('employees')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <header th:replace="~{fragments/layout :: topbar('员工管理')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
             <div class="page-head">
                 <div>
-                    <div class="eyebrow">People &amp; access</div>
                     <h1 class="page-title">员工管理</h1>
-                    <p class="page-subtitle">维护员工档案、组织归属与系统角色，账号的启用状态和角色变更会立即影响登录与审批权限。</p>
+                    <p class="page-subtitle">账号状态和角色变更会立即影响登录与审批权限。</p>
                 </div>
                 <div class="page-actions">
                     <a class="btn btn-primary" th:href="@{/employees/new}">
@@ -67,7 +66,7 @@
                 </div>
 
                 <div class="table-wrap">
-                    <table class="data-table">
+                    <table class="data-table record-table">
                         <thead>
                         <tr>
                             <th>员工</th>
@@ -90,20 +89,20 @@
                                     </span>
                                 </div>
                             </td>
-                            <td><span class="mono text-muted" th:text="${emp.employeeNo}">EMP0006</span></td>
-                            <td>
+                            <td data-label="工号"><span class="mono text-muted" th:text="${emp.employeeNo}">EMP0006</span></td>
+                            <td data-label="部门 / 岗位">
                                 <span class="info-value" th:text="${emp.department.name}">技术部</span>
                                 <span class="cell-meta" th:text="${emp.position}">Java 开发工程师</span>
                             </td>
-                            <td>
+                            <td data-label="系统角色">
                                 <span th:class="${emp.role.name() == 'ADMIN'} ? 'badge badge-purple' : (${emp.role.name() == 'HR'} ? 'badge badge-teal' : (${emp.role.name() == 'MANAGER'} ? 'badge badge-blue' : (${emp.role.name() == 'FINANCE'} ? 'badge badge-amber' : 'badge badge-gray')))"
                                       th:text="${emp.role.label}">普通员工</span>
                             </td>
-                            <td>
+                            <td data-label="账号状态">
                                 <span class="badge badge-green" th:if="${emp.enabled}">启用</span>
                                 <span class="badge badge-gray" th:if="${!emp.enabled}">已停用</span>
                             </td>
-                            <td>
+                            <td data-label="最近登录">
                                 <span class="text-muted" th:if="${emp.lastLoginAt != null}" th:text="${@fmt.smartTime(emp.lastLoginAt)}">今天 10:20</span>
                                 <span class="text-muted" th:if="${emp.lastLoginAt == null}">从未登录</span>
                             </td>

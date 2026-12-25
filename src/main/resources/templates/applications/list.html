@@ -1,22 +1,21 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{fragments/layout :: head('申请管理')}"></head>
-<body>
+<body class="records">
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('applications')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <header th:replace="~{fragments/layout :: topbar('申请管理')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
             <div class="page-head">
                 <div>
-                    <div class="eyebrow">Applications</div>
                     <h1 class="page-title" th:text="${canViewAll ? (scope == 'all' ? '全部申请' : '我的申请') : '我的申请'}">我的申请</h1>
-                    <p class="page-subtitle" th:text="${scope == 'all' ? '查看企业全部申请，按状态、类型与关键词快速筛选。' : '跟踪您提交的每一份申请，查看当前审批节点与历史记录。'}">跟踪您提交的每一份申请。</p>
+                    <p class="page-subtitle" th:text="'共 ' + ${applications.totalElements} + ' 份申请'">申请总数</p>
                 </div>
                 <div class="page-actions">
-                    <a class="btn btn-primary" th:href="@{/applications/new}">
+                    <a class="btn btn-secondary" th:href="@{/applications/new}">
                         <svg class="icon"><use href="/icons.svg#plus"></use></svg>
                         发起申请
                     </a>
@@ -31,7 +30,7 @@
                         <a th:href="@{/applications(scope='all', status=${selectedStatus}, type=${selectedType}, keyword=${keyword})}"
                            th:classappend="${scope == 'all'} ? ' active' : ''">全部申请</a>
                     </div>
-                    <span class="badge badge-gray" th:if="${!canViewAll}">仅展示本人发起的申请</span>
+
 
                     <form class="filter-form" method="get" th:action="@{/applications}">
                         <input type="hidden" name="scope" th:value="${scope}">
@@ -67,7 +66,7 @@
                 </div>
 
                 <div class="table-wrap">
-                    <table class="data-table">
+                    <table class="data-table record-table">
                         <thead>
                         <tr>
                             <th>申请事项</th>
@@ -83,21 +82,14 @@
                         <tbody>
                         <tr th:each="app : ${applications.content}">
                             <td>
-                                <a class="cell-title" th:href="@{/applications/{id}(id=${app.id})}" th:text="${app.title}">客户现场差旅报销</a>
+                                <a class="cell-title" th:href="@{/applications/{id}(id=${app.id})}" th:text="${app.title}" th:title="${app.title}">客户现场差旅报销</a>
                                 <div class="cell-meta">
                                     <span class="mono" th:text="${app.applicationNo}">OA2026122500001</span>
                                     <span class="badge badge-amber" th:if="${app.priority.name() == 'URGENT'}">加急</span>
                                 </div>
                             </td>
-                            <td>
-                                <span class="flex gap-8 nowrap">
-                                    <span class="type-icon sm" th:classappend="' type-icon-' + ${app.type.toneClass}">
-                                        <svg class="icon"><use th:href="@{'/icons.svg#' + ${app.type.icon}}"></use></svg>
-                                    </span>
-                                    <span th:text="${app.type.label}">费用报销</span>
-                                </span>
-                            </td>
-                            <td>
+                            <td data-label="类型"><span class="nowrap" th:text="${app.type.label}">费用报销</span></td>
+                            <td data-label="申请人">
                                 <div class="person-cell">
                                     <span class="avatar avatar-sm" th:text="${@fmt.initials(app.applicant.fullName)}">张</span>
                                     <span class="person-meta">
@@ -106,7 +98,7 @@
                                     </span>
                                 </div>
                             </td>
-                            <td class="nowrap">
+                            <td data-label="金额 / 周期" class="nowrap">
                                 <div th:if="${app.amount != null}">
                                     <span class="amount-cell">¥ <span th:text="${@fmt.money(app.amount)}">1,860.50</span></span>
                                 </div>
@@ -116,15 +108,15 @@
                                 </div>
                                 <span class="text-muted" th:if="${app.amount == null and app.startDate == null}">—</span>
                             </td>
-                            <td>
-                                <span class="badge badge-blue" th:if="${app.status.name() == 'PENDING'}"
+                            <td data-label="审批进度">
+                                <span class="stage-label" th:if="${app.status.name() == 'PENDING'}"
                                       th:text="'第 ' + ${app.currentStep} + ' / ' + ${app.totalSteps} + ' 级'">第 1 / 2 级</span>
                                 <span class="text-muted" th:if="${app.status.name() != 'PENDING'}"
                                       th:text="'共 ' + ${app.totalSteps} + ' 级审批'">共 2 级审批</span>
                             </td>
-                            <td><span th:class="${app.status.badgeClass}" th:text="${app.status.label}">审批中</span></td>
-                            <td class="nowrap text-muted" th:text="${@fmt.smartTime(app.createdAt)}">今天 10:20</td>
-                            <td>
+                            <td data-label="状态"><span class="status-label" th:classappend="${app.status.badgeClass}" th:text="${app.status.label}">审批中</span></td>
+                            <td data-label="提交时间" class="nowrap text-muted" th:text="${@fmt.smartTime(app.createdAt)}">今天 10:20</td>
+                            <td class="record-link">
                                 <div class="table-actions">
                                     <a class="btn btn-secondary btn-sm" th:href="@{/applications/{id}(id=${app.id})}">
                                         查看

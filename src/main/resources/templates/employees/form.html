@@ -5,7 +5,7 @@
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('employees')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar}"></header>
+        <header th:replace="~{fragments/layout :: topbar('员工档案')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
@@ -15,7 +15,6 @@
             </a>
             <div class="page-head">
                 <div>
-                    <div class="eyebrow">Employee profile</div>
                     <h1 class="page-title" th:text="${editingId == null ? '新增员工' : '编辑员工'}">新增员工</h1>
                     <p class="page-subtitle" th:text="${editingId == null ? '创建员工账号并设置所属部门与系统角色，创建后即可使用账号登录。' : '更新员工档案、组织归属与系统权限，保存后立即生效。'}">创建员工账号。</p>
                 </div>
@@ -32,7 +31,6 @@
 
                         <div class="form-section">
                             <div class="form-section-head">
-                                <span class="form-section-icon"><svg class="icon"><use href="/icons.svg#user"></use></svg></span>
                                 <div>
                                     <h3>账号与基本信息</h3>
                                     <p>用于登录、身份展示与日常联系</p>
@@ -77,7 +75,6 @@
 
                         <div class="form-section">
                             <div class="form-section-head">
-                                <span class="form-section-icon"><svg class="icon"><use href="/icons.svg#lock"></use></svg></span>
                                 <div>
                                     <h3 th:text="${editingId == null ? '设置登录密码' : '重置登录密码'}">设置登录密码</h3>
                                     <p th:text="${editingId == null ? '为新员工设置初始密码，密码经 BCrypt 加密后保存' : '如不修改密码，请保持以下两项为空'}">密码说明</p>
@@ -106,7 +103,6 @@
 
                         <div class="form-section">
                             <div class="form-section-head">
-                                <span class="form-section-icon"><svg class="icon"><use href="/icons.svg#shield"></use></svg></span>
                                 <div>
                                     <h3>组织与权限</h3>
                                     <p>所属部门影响部门经理审批人的匹配，系统角色决定菜单与操作权限</p>
