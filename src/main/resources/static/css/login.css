@@ -43,8 +43,6 @@
 .password-toggle:hover { color: var(--primary); }
 .password-toggle .icon { width: 18px; height: 18px; }
 .login-submit { margin-top: 6px; min-height: 48px; }
-.login-security { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 18px 0 0; color: var(--muted); font-size: 12px; }
-.login-security .icon { width: 15px; height: 15px; }
 .login-footnote { grid-row: -2; align-self: end; margin: 0; text-align: center; color: var(--muted-2); font-size: 12px; }
 @media (max-height: 820px) {
     .login-card-head { margin-bottom: 21px; }
