@@ -51,6 +51,10 @@
         </main>
     </div>
 </div>
+<th:block th:if="${form.type.requiresPeriod()}">
+    <script th:src="@{/webjars/imask/7.6.1/dist/imask.min.js}"></script>
+    <script th:src="@{/js/date-range.js}"></script>
+</th:block>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
 </body>
 </html>

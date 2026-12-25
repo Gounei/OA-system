@@ -65,6 +65,8 @@ class ApplicationPageTests {
                 .doesNotContain("type=\"radio\"");
         assertThat(html.contains("name=\"startDate\"")).isEqualTo(type.requiresPeriod());
         assertThat(html.contains("name=\"endDate\"")).isEqualTo(type.requiresPeriod());
+        assertThat(html.contains("/webjars/imask/")).isEqualTo(type.requiresPeriod());
+        assertThat(html.contains("/js/date-range.js")).isEqualTo(type.requiresPeriod());
         assertThat(html.contains("name=\"amount\"")).isEqualTo(type.requiresAmount());
     }
 
@@ -81,11 +83,13 @@ class ApplicationPageTests {
 
     @Test
     void invalidDateRangeKeepsTripPage() throws Exception {
-        mvc.perform(post(CENTER + "/trip").with(csrf()).param("type", "TRIP")
+        String html = mvc.perform(post(CENTER + "/trip").with(csrf()).param("type", "TRIP")
                         .param("title", "出差申请").param("reason", "客户现场调研")
                         .param("startDate", "2027-02-03").param("endDate", "2027-02-01"))
                 .andExpect(view().name("applications/trip"))
-                .andExpect(model().attribute("formError", "结束日期不能早于开始日期"));
+                .andExpect(model().attribute("formError", "结束日期不能早于开始日期"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("value=\"2027-02-03\"", "value=\"2027-02-01\"");
     }
 
     @Test

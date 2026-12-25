@@ -447,6 +447,37 @@
 .request-page .form-field { min-width: 0; }
 .request-page .request-period .form-field { margin-bottom: 0; }
 .request-page #duration { margin: 6px 0 18px; }
+.request-page #duration.text-danger { color: var(--red); }
+.date-control { position: relative; }
+.date-control > input[type="text"] { padding-right: 42px; font-variant-numeric: tabular-nums; }
+.date-picker:not([hidden]) {
+    position: absolute;
+    inset: 1px 1px 1px auto;
+    width: 40px;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    border-radius: 5px;
+}
+.date-picker:hover, .date-picker:focus-within { color: var(--primary); background: var(--primary-soft); }
+.date-picker input[type="date"] {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    min-width: 0;
+    padding: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+.date-picker input::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    cursor: pointer;
+}
 .request-page #reasonHint { display: flex; justify-content: space-between; gap: 8px; }
 .request-page #reasonCount { font-variant-numeric: tabular-nums; }
 .request-page .form-actions { margin: 0; }
@@ -489,7 +520,9 @@
 @media (min-width: 390px) and (max-width: 720px) {
     .request-page .title-priority { grid-template-columns: minmax(0,1fr) 105px; column-gap: 12px; }
     .request-page .request-period { grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 12px; }
-    .request-page .request-period input { min-width: 0; padding-inline: 7px; }
+    .request-page .date-control > input { min-width: 0; padding-left: 8px; }
+    .request-page .date-control > input[type="text"] { padding-right: 36px; }
+    .date-picker:not([hidden]) { width: 35px; }
     .request-page #duration { grid-column: 1 / -1; }
 }
 

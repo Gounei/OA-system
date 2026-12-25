@@ -132,21 +132,13 @@
         const form = document.querySelector('.request-page form[data-application]');
         if (!form) return;
 
-        const { startDate, endDate, reason, priority } = form.elements;
-        const duration = document.getElementById('duration');
+        const { reason, priority } = form.elements;
         const counter = document.getElementById('reasonCount');
         const priorityTip = document.getElementById('priorityTip');
 
         function updateHints() {
             counter.textContent = reason.value.length + ' / ' + reason.maxLength;
             priorityTip.hidden = priority.value !== 'URGENT';
-            if (!startDate || !endDate) return;
-
-            endDate.min = startDate.value;
-            const days = (endDate.valueAsNumber - startDate.valueAsNumber) / 86400000 + 1;
-            duration.textContent = !Number.isFinite(days)
-                ? '按自然日计算，包含起止当天。'
-                : days > 0 ? '共 ' + days + ' 天（含起止当天）' : '结束日期不能早于开始日期';
         }
 
         form.addEventListener('input', updateHints);

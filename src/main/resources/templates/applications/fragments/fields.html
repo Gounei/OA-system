@@ -18,17 +18,21 @@
     </div>
 </div>
 
+<div th:fragment="dateField(key, caption)" class="form-field">
+    <label th:for="${key}"><span th:text="${caption}">开始日期</span> <span class="required-mark">*</span></label>
+    <div class="date-control">
+        <input type="date" th:field="*{__${key}__}" th:errorclass="is-invalid" required aria-describedby="duration">
+        <span class="date-picker" hidden>
+            <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#calendar"></use></svg>
+            <input type="date" tabindex="-1" th:aria-label="|选择${caption}|">
+        </span>
+    </div>
+    <p class="field-error" th:errors="*{__${key}__}"></p>
+</div>
+
 <div th:fragment="period(startLabel, endLabel)" class="form-grid request-period">
-    <div class="form-field">
-        <label for="startDate"><span th:text="${startLabel}">开始日期</span> <span class="required-mark">*</span></label>
-        <input type="date" id="startDate" th:field="*{startDate}" th:errorclass="is-invalid" required>
-        <p class="field-error" th:errors="*{startDate}"></p>
-    </div>
-    <div class="form-field">
-        <label for="endDate"><span th:text="${endLabel}">结束日期</span> <span class="required-mark">*</span></label>
-        <input type="date" id="endDate" th:field="*{endDate}" th:errorclass="is-invalid" required>
-        <p class="field-error" th:errors="*{endDate}"></p>
-    </div>
+    <div th:replace="~{:: dateField('startDate', ${startLabel})}"></div>
+    <div th:replace="~{:: dateField('endDate', ${endLabel})}"></div>
     <p class="field-hint span-3" id="duration" aria-live="polite">按自然日计算，包含起止当天。</p>
 </div>
 
