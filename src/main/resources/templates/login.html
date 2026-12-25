@@ -9,8 +9,8 @@
     <link rel="stylesheet" th:href="@{/css/login.css}">
 </head>
 <body class="login-body">
-<div class="login-shell">
-    <section class="login-hero">
+<div class="login-page">
+    <header class="login-topbar">
         <a class="login-brand" th:href="@{/login}">
             <span class="brand-mark">
                 <svg class="icon"><use href="/icons.svg#logo"></use></svg>
@@ -20,66 +20,19 @@
                 <small>企业员工 OA 审批管理系统</small>
             </span>
         </a>
-        <div class="login-hero-copy">
-            <span class="login-kicker">
-                <svg class="icon"><use href="/icons.svg#sparkles"></use></svg>
-                一站式企业协同审批平台
-            </span>
-            <h1>让每一份申请<span>清晰流转，高效抵达。</span></h1>
-            <p>从提交、流转到归档，将请假、报销、出差、采购与用印统一到一条透明的审批链路上，让团队协作更有秩序。</p>
-            <ul class="login-feature-list">
-                <li class="login-feature">
-                    <span class="login-feature-icon"><svg class="icon"><use href="/icons.svg#workflow"></use></svg></span>
-                    <span>
-                        <strong>灵活的多级审批流程</strong>
-                        <small>按申请类型配置审批节点，角色池与部门经理自动匹配审批人。</small>
-                    </span>
-                </li>
-                <li class="login-feature">
-                    <span class="login-feature-icon"><svg class="icon"><use href="/icons.svg#shield"></use></svg></span>
-                    <span>
-                        <strong>细致的权限与审计</strong>
-                        <small>五类岗位角色、细粒度操作权限与完整审计日志，关键动作全程留痕。</small>
-                    </span>
-                </li>
-                <li class="login-feature">
-                    <span class="login-feature-icon"><svg class="icon"><use href="/icons.svg#database"></use></svg></span>
-                    <span>
-                        <strong>可靠的数据与缓存治理</strong>
-                        <small>Spring Data JPA 持久化业务数据，Redis 缓存热点统计与待办计数。</small>
-                    </span>
-                </li>
-            </ul>
-        </div>
-        <div class="login-proof">
-            <div class="login-proof-stack" aria-hidden="true">
-                <span class="avatar">管</span>
-                <span class="avatar">人</span>
-                <span class="avatar">技</span>
-                <span class="avatar">财</span>
-            </div>
-            <div class="login-proof-text">
-                <strong>已为 6 个部门、11 位成员预置演示数据</strong>
-                <small>登录后即可体验完整的多级审批流程与待办消息</small>
-            </div>
-        </div>
-    </section>
+    </header>
 
-    <section class="login-panel">
-        <div class="login-card">
-            <div class="login-mobile-brand">
-                <span class="brand-mark"><svg class="icon"><use href="/icons.svg#logo"></use></svg></span>
-                <span>FlowOA</span>
-            </div>
+    <main class="login-main">
+        <section class="login-card">
             <div class="login-card-head">
-                <div class="eyebrow">Welcome back</div>
+                <div class="eyebrow">账户登录</div>
                 <h2>登录企业审批工作台</h2>
-                <p>使用您的员工账号登录，查看待办审批、发起申请并跟踪流转进度。</p>
+                <p>请输入员工账号与密码，进入您的审批工作台。</p>
             </div>
 
             <div class="login-alert error" th:if="${param.error != null}" role="alert">
                 <svg class="icon"><use href="/icons.svg#alert-triangle"></use></svg>
-                <span>账号或密码不正确。请检查后重试，或选择下方演示账号快速登录。</span>
+                <span>账号或密码不正确，请检查后重试。</span>
             </div>
             <div class="login-alert success" th:if="${param.logout != null}" role="status">
                 <svg class="icon"><use href="/icons.svg#check"></use></svg>
@@ -110,52 +63,19 @@
                         </button>
                     </div>
                 </div>
-                <div class="login-options">
-                    <span><svg class="icon"><use href="/icons.svg#shield"></use></svg> 会话与角色安全校验已启用</span>
-                    <span>演示环境</span>
-                </div>
                 <button type="submit" class="btn btn-primary btn-lg btn-block login-submit">
                     进入工作台
                     <svg class="icon"><use href="/icons.svg#arrow-up-right"></use></svg>
                 </button>
+                <p class="login-security">
+                    <svg class="icon"><use href="/icons.svg#shield"></use></svg>
+                    登录状态将实时校验账号与角色权限
+                </p>
             </form>
+        </section>
 
-            <div class="login-demo">
-                <div class="login-demo-head">
-                    <strong><svg class="icon"><use href="/icons.svg#sparkles"></use></svg> 演示账号</strong>
-                    <small>点击账号即可自动填充</small>
-                </div>
-                <div class="demo-grid">
-                    <button type="button" class="demo-account" data-demo-username="admin" data-demo-password="admin123">
-                        <span class="avatar avatar-red">管</span>
-                        <span><strong>系统管理员</strong><small>admin / admin123</small></span>
-                    </button>
-                    <button type="button" class="demo-account" data-demo-username="hr" data-demo-password="hr123">
-                        <span class="avatar avatar-teal">人</span>
-                        <span><strong>人事专员</strong><small>hr / hr123</small></span>
-                    </button>
-                    <button type="button" class="demo-account" data-demo-username="manager" data-demo-password="manager123">
-                        <span class="avatar avatar-amber">经</span>
-                        <span><strong>部门经理</strong><small>manager / manager123</small></span>
-                    </button>
-                    <button type="button" class="demo-account" data-demo-username="finance" data-demo-password="finance123">
-                        <span class="avatar avatar-purple">财</span>
-                        <span><strong>财务专员</strong><small>finance / finance123</small></span>
-                    </button>
-                    <button type="button" class="demo-account" data-demo-username="zhangwei" data-demo-password="123456">
-                        <span class="avatar">张</span>
-                        <span><strong>普通员工</strong><small>zhangwei / 123456</small></span>
-                    </button>
-                    <button type="button" class="demo-account" data-demo-username="lina" data-demo-password="123456">
-                        <span class="avatar avatar-gray">李</span>
-                        <span><strong>普通员工</strong><small>lina / 123456</small></span>
-                    </button>
-                </div>
-            </div>
-
-            <p class="login-footnote">© 2026 FlowOA · 企业员工 OA 审批管理系统<br>基于 Spring Boot · Spring Security · JPA · Thymeleaf · Redis</p>
-        </div>
-    </section>
+        <p class="login-footnote">© 2026 FlowOA · 企业员工 OA 审批管理系统</p>
+    </main>
 </div>
 <script th:src="@{/js/app.js}"></script>
 </body>
