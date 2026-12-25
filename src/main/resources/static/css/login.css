@@ -7,7 +7,7 @@
     position: relative;
     overflow: hidden;
 }
-.login-brand { position: relative; font-size: 27px; color: #152442; }
+.login-brand { position: relative; width: fit-content; font-size: 27px; color: #152442; }
 .login-brand .brand-mark, .login-brand .icon { height: 39px; width: 39px; }
 .login-copy { position: absolute; top: 23%; padding-right: 30px; }
 .login-copy h1 { font-size: clamp(32px, 3vw, 56px); line-height: 1.3; font-weight: 700; margin: 0 0 15px; letter-spacing: -.02em; }
@@ -26,8 +26,8 @@
     .login-scene img { animation: glide .75s cubic-bezier(.2,.75,.24,1) both; }
     @keyframes glide { from { opacity: 0; transform: translate(-40px,25px); } }
 }
-.login-panel { display: grid; place-items: center; padding: 30px clamp(22px, 4.4vw, 94px); }
-.login-card { width: min(100%, 406px); }
+.login-panel { display: grid; grid-template-rows: 1fr auto 1fr; place-items: center; row-gap: 28px; padding: 30px clamp(22px, 4.4vw, 94px); }
+.login-card { grid-row: 2; width: min(100%, 406px); }
 .login-card-head { margin-bottom: 30px; }
 .login-card-head h2 { font-size: 29px; letter-spacing: -.035em; font-weight: 700; line-height: 1.3; margin: 0 0 9px; }
 .login-card-head p { color: var(--muted); margin: 0; font-size: 15px; }
@@ -43,35 +43,12 @@
 .password-toggle:hover { color: var(--primary); }
 .password-toggle .icon { width: 18px; height: 18px; }
 .login-submit { margin-top: 6px; min-height: 48px; }
-.login-demo { margin-top: 31px; border-top: 1px solid var(--line); padding-top: 23px; }
-.login-demo-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-.login-demo-head strong { font-size: 13px; font-weight: 600; }
-.login-demo-head small { color: var(--muted); font-size: 12px; }
-.demo-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
-.demo-account {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 9px 12px;
-    text-align: left;
-    color: var(--ink-2);
-    background: #fff;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    transition: border-color .15s, background .15s;
-}
-.demo-account:hover, .demo-account[aria-pressed=true] { border-color: #99b6f6; background: #f0f5ff; }
-.demo-account .icon { width: 18px; height: 18px; color: var(--muted); }
-.demo-account[aria-pressed=true] .icon { color: var(--primary); }
-.demo-account strong, .demo-account small { display: block; }
-.demo-account strong { font-size: 13px; font-weight: 550; }
-.demo-account small { color: var(--muted); font-size: 12px; }
-.login-footnote { margin: 20px 0 0; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--muted-2); font-size: 12px; }
+.login-security { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 18px 0 0; color: var(--muted); font-size: 12px; }
+.login-security .icon { width: 15px; height: 15px; }
+.login-footnote { grid-row: -2; align-self: end; margin: 0; text-align: center; color: var(--muted-2); font-size: 12px; }
 @media (max-height: 820px) {
     .login-card-head { margin-bottom: 21px; }
-    .login-demo { margin-top: 24px; padding-top: 17px; }
     .login-panel { padding-block: 18px; }
-    .login-footnote { margin-top: 17px; }
 }
 @media (max-aspect-ratio: 6/5) { .login-shell { grid-template-columns: 1fr 1.2fr; } .login-panel { padding-inline: 32px; } }
 @media (min-aspect-ratio: 19/10) {
@@ -89,17 +66,13 @@
     .login-copy { position: relative; top: auto; margin-top: 10px; }
     .login-copy h1 { font-size: 16px; margin: 0; font-weight: 550; }
     .login-copy p { display: none; }
-    .login-panel { padding: 32px 24px; }
+    .login-panel { grid-template-rows: auto 1fr; min-height: calc(100dvh - clamp(123px, 27vw, 175px)); padding: 40px 24px 24px; }
+    .login-card { grid-row: 1; }
     .login-card-head h2 { font-size: 25px; }
     .login-card-head p { font-size: 14px; }
     .login-input input:is([type="text"],[type="password"]) { font-size: 16px; }
 }
 @media (max-width: 440px) {
-    .login-panel { padding: 24px 20px; }
-    .login-demo { margin-top: 24px; padding-top: 18px; }
-    .demo-account { gap: 7px; padding: 9px 7px; }
-    .demo-grid { gap: 7px; }
-    .demo-account small { font-size: 11px; }
+    .login-panel { padding: 32px 20px 24px; }
     .login-card-head { margin-bottom: 19px; }
 }
-@media (max-width: 380px) { .demo-account .icon { display: none; } }

@@ -14,7 +14,6 @@
         initFlashMessages();
         initConfirmForms();
         initPasswordToggles();
-        initDemoAccounts();
         initApplicationForm();
         initDecisionForms();
         initQueueLinks();
@@ -125,36 +124,6 @@
                 if (use) {
                     use.setAttribute('href', showing ? '/icons.svg#eye' : '/icons.svg#eye-off');
                 }
-            });
-        });
-    }
-
-    function initDemoAccounts() {
-        var buttons = document.querySelectorAll('[data-demo-username]');
-        if (!buttons.length) {
-            return;
-        }
-        function selectAccount(selected) {
-            buttons.forEach(function (item) {
-                item.setAttribute('aria-pressed', String(item === selected));
-            });
-        }
-        document.getElementById('loginForm').addEventListener('input', function () {
-            selectAccount(null);
-        });
-        buttons.forEach(function (button) {
-            button.addEventListener('click', function () {
-                selectAccount(button);
-                var username = document.getElementById('username');
-                var password = document.getElementById('password');
-                if (!username || !password) {
-                    return;
-                }
-                username.value = button.getAttribute('data-demo-username') || '';
-                password.value = button.getAttribute('data-demo-password') || '';
-                username.classList.remove('is-invalid');
-                password.classList.remove('is-invalid');
-                password.focus();
             });
         });
     }

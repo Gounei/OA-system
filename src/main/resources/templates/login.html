@@ -11,10 +11,10 @@
 <body class="login-body">
 <div class="login-shell">
     <section class="login-hero" aria-label="FlowOA 企业审批工作台">
-        <div class="login-brand">
+        <a class="login-brand" th:href="@{/login}">
             <span class="brand-mark"><svg class="icon"><use href="/icons.svg#logo"></use></svg></span>
             <strong>FlowOA</strong>
-        </div>
+        </a>
         <div class="login-scene" aria-hidden="true">
             <div class="login-flight"></div>
             <img src="/img/plane.svg" alt="">
@@ -24,7 +24,7 @@
             <p>从发起申请到完成审批，随时掌握每一步进展。</p>
         </div>
     </section>
-    <section class="login-panel">
+    <main class="login-panel">
         <div class="login-card">
             <div class="login-card-head">
                 <h2>登录 FlowOA</h2>
@@ -33,7 +33,7 @@
 
             <div class="login-alert error" th:if="${param.error != null}" role="alert">
                 <svg class="icon"><use href="/icons.svg#alert-triangle"></use></svg>
-                <span>账号或密码不正确。请检查后重试，或选择下方演示账号快速登录。</span>
+                <span>账号或密码不正确，请检查后重试。</span>
             </div>
             <div class="login-alert success" th:if="${param.logout != null}" role="status">
                 <svg class="icon"><use href="/icons.svg#check"></use></svg>
@@ -65,47 +65,18 @@
                     </div>
                 </div>
                 <button type="submit" class="btn btn-primary btn-lg btn-block login-submit">
-                    登录
-                    <svg class="icon"><use href="/icons.svg#arrow-right"></use></svg>
+                    进入工作台
+                    <svg class="icon"><use href="/icons.svg#arrow-up-right"></use></svg>
                 </button>
+                <p class="login-security">
+                    <svg class="icon"><use href="/icons.svg#shield"></use></svg>
+                    登录状态将实时校验账号与角色权限
+                </p>
             </form>
-
-            <div class="login-demo" aria-label="演示账号">
-                <div class="login-demo-head">
-                    <strong>演示账号</strong>
-                    <small>选择角色，自动填入账号和密码</small>
-                </div>
-                <div class="demo-grid">
-                    <button type="button" class="demo-account" data-demo-username="admin" data-demo-password="admin123" title="admin / admin123" aria-pressed="false">
-                        <svg class="icon"><use href="/icons.svg#shield"></use></svg>
-                        <span><strong>系统管理员</strong><small>admin</small></span>
-                    </button>
-                    <button type="button" class="demo-account" data-demo-username="hr" data-demo-password="hr123" title="hr / hr123" aria-pressed="false">
-                        <svg class="icon"><use href="/icons.svg#users"></use></svg>
-                        <span><strong>人事专员</strong><small>hr</small></span>
-                    </button>
-                    <button type="button" class="demo-account" data-demo-username="manager" data-demo-password="manager123" title="manager / manager123" aria-pressed="false">
-                        <svg class="icon"><use href="/icons.svg#briefcase"></use></svg>
-                        <span><strong>部门经理</strong><small>manager</small></span>
-                    </button>
-                    <button type="button" class="demo-account" data-demo-username="finance" data-demo-password="finance123" title="finance / finance123" aria-pressed="false">
-                        <svg class="icon"><use href="/icons.svg#wallet"></use></svg>
-                        <span><strong>财务专员</strong><small>finance</small></span>
-                    </button>
-                    <button type="button" class="demo-account" data-demo-username="zhangwei" data-demo-password="123456" title="zhangwei / 123456" aria-pressed="false">
-                        <svg class="icon"><use href="/icons.svg#user"></use></svg>
-                        <span><strong>普通员工 · 张伟</strong><small>zhangwei</small></span>
-                    </button>
-                    <button type="button" class="demo-account" data-demo-username="lina" data-demo-password="123456" title="lina / 123456" aria-pressed="false">
-                        <svg class="icon"><use href="/icons.svg#user"></use></svg>
-                        <span><strong>普通员工 · 李娜</strong><small>lina</small></span>
-                    </button>
-                </div>
-            </div>
-
-            <p class="login-footnote"><svg class="icon-sm"><use href="/icons.svg#shield"></use></svg>演示环境</p>
         </div>
-    </section>
+
+        <p class="login-footnote">© 2026 FlowOA · 企业员工 OA 审批管理系统</p>
+    </main>
 </div>
 <script th:src="@{/js/app.js}"></script>
 </body>
