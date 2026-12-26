@@ -78,8 +78,11 @@ public class DataInitializer implements CommandLineRunner {
 
         Map<String, Department> departments = seedDepartments();
         Map<String, Employee> employees = seedEmployees(departments);
-        departments.get("TECH").setManager(employees.get("manager"));
-        departments.get("MKT").setManager(employees.get("manager2"));
+        for (Department department : departments.values()) {
+            boolean market = "MKT".equals(department.getCode());
+            department.setManager(employees.get(market ? "manager2" : "manager"));
+            department.setDelegate(employees.get(market ? "manager" : "manager2"));
+        }
         departmentRepository.saveAll(departments.values());
 
         seedFlows();

@@ -9,7 +9,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -20,6 +19,9 @@ import com.example.flowoa.domain.TaskStatus;
 import jakarta.persistence.LockModeType;
 
 public interface ApprovalTaskRepository extends JpaRepository<ApprovalTask, Long> {
+
+    boolean existsByApplicationApplicantDepartmentIdAndApproverRoleAndStatusIn(
+            Long departmentId, Role role, Collection<TaskStatus> statuses);
 
     @Query("select t.application.id from ApprovalTask t where t.id = :taskId")
     Optional<Long> findApplicationIdByTaskId(@Param("taskId") Long taskId);
@@ -33,57 +35,35 @@ public interface ApprovalTaskRepository extends JpaRepository<ApprovalTask, Long
 
     Optional<ApprovalTask> findByApplicationIdAndStepOrder(Long applicationId, int stepOrder);
 
+    String ELIGIBLE = """
+            from ApprovalTask t where t.status = :status
+              and t.application.applicant.id <> :employeeId
+              and (t.approver.id = :employeeId or (t.approver is null and t.approverRole = :role
+                   and t.approverRole <> com.example.flowoa.domain.Role.MANAGER))
+              and not exists (select prev.id from ApprovalTask prev
+                  where prev.application = t.application and prev.approver.id = :employeeId
+                    and prev.status = com.example.flowoa.domain.TaskStatus.APPROVED)
+            """;
+
     @EntityGraph(attributePaths = { "application", "application.applicant",
             "application.applicant.department", "approver" })
-    @Query(value = """
-            select t from ApprovalTask t
-            where t.status = :status
-              and (
-                    t.approver.id = :employeeId
-                    or (t.approver is null and t.approverRole = :role
-                        and t.application.applicant.id <> :employeeId)
-              )
-            order by t.application.priority desc, t.createdAt asc
-            """,
-            countQuery = """
-            select count(t) from ApprovalTask t
-            where t.status = :status
-              and (
-                    t.approver.id = :employeeId
-                    or (t.approver is null and t.approverRole = :role
-                        and t.application.applicant.id <> :employeeId)
-              )
-            """)
-    Page<ApprovalTask> findPendingForUser(@Param("status") TaskStatus status,
-                                          @Param("employeeId") Long employeeId,
-                                          @Param("role") Role role,
-                                          Pageable pageable);
+    @Query(value = "select t " + ELIGIBLE + " order by t.application.priority desc, t.createdAt asc",
+            countQuery = "select count(t) " + ELIGIBLE)
+    Page<ApprovalTask> findPendingForUser(TaskStatus status, Long employeeId, Role role, Pageable pageable);
 
-    @Query("""
-            select count(t) from ApprovalTask t
-            where t.status = :status
-              and (
-                    t.approver.id = :employeeId
-                    or (t.approver is null and t.approverRole = :role
-                        and t.application.applicant.id <> :employeeId)
-              )
-            """)
-    long countPendingForUser(@Param("status") TaskStatus status,
-                             @Param("employeeId") Long employeeId,
-                             @Param("role") Role role);
+    @Query("select count(t) " + ELIGIBLE)
+    long countPendingForUser(TaskStatus status, Long employeeId, Role role);
+
+    @Query("select t.approver.id from ApprovalTask t where t.application.id = :applicationId "
+            + "and t.status = com.example.flowoa.domain.TaskStatus.APPROVED")
+    List<Long> previousApprovers(Long applicationId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<ApprovalTask> findByStatusAndApproverRoleOrderById(TaskStatus status, Role role);
 
     @EntityGraph(attributePaths = { "application", "application.applicant",
             "application.applicant.department", "approver" })
     Page<ApprovalTask> findByApproverIdAndStatusIn(Long approverId,
                                                    Collection<TaskStatus> statuses,
                                                    Pageable pageable);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("""
-            update ApprovalTask t
-               set t.approver = null
-             where t.approver.id = :employeeId
-               and t.status = :status
-            """)
-    int releasePendingTasks(@Param("employeeId") Long employeeId, @Param("status") TaskStatus status);
 }

@@ -12,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.flowoa.domain.ApplicationType;
 import com.example.flowoa.domain.ApprovalFlow;
 import com.example.flowoa.domain.ApprovalFlowStep;
-import com.example.flowoa.domain.ApprovalTask;
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.Role;
 import com.example.flowoa.dto.FlowEditForm;
@@ -85,48 +84,6 @@ public class WorkflowService {
             throw new BusinessException("「" + type.getLabel() + "」流程尚未配置审批步骤");
         }
         return steps;
-    }
-
-    /**
-     * 解析部门经理审批人：优先申请人所在部门负责人，其次选择其他启用中的部门经理。
-     */
-    @Transactional(readOnly = true)
-    public Employee resolveManagerApprover(Employee applicant) {
-        if (applicant.getDepartment() != null) {
-            Employee departmentManager = applicant.getDepartment().getManager();
-            if (departmentManager != null && departmentManager.isEnabled()
-                    && departmentManager.getRole() == Role.MANAGER
-                    && !departmentManager.getId().equals(applicant.getId())) {
-                return departmentManager;
-            }
-        }
-        return employeeRepository.findByRoleAndEnabledTrueAndIdNotOrderByIdAsc(Role.MANAGER, applicant.getId())
-                .stream().findFirst().orElse(null);
-    }
-
-    /**
-     * 判断某个审批角色是否存在申请人以外的可用审批人，避免申请提交后无人可审。
-     */
-    @Transactional(readOnly = true)
-    public boolean hasEligibleApprover(Role role, Employee applicant) {
-        if (role == Role.MANAGER) {
-            return resolveManagerApprover(applicant) != null;
-        }
-        return employeeRepository.findByRoleAndEnabledTrueOrderByIdAsc(role).stream()
-                .anyMatch(employee -> !employee.getId().equals(applicant.getId()));
-    }
-
-    /**
-     * 激活审批任务时，为部门经理节点分配具体审批人；其他角色节点保持角色池。
-     */
-    public void prepareTaskApprover(ApprovalTask task, Employee applicant) {
-        if (task.getApproverRole() == Role.MANAGER) {
-            Employee manager = resolveManagerApprover(applicant);
-            if (manager == null) {
-                throw new BusinessException("流程节点「" + task.getStepName() + "」暂无可用审批人");
-            }
-            task.setApprover(manager);
-        }
     }
 
     public FlowEditForm toForm(ApplicationType type) {

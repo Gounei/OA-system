@@ -30,6 +30,7 @@ CREATE TABLE `departments` (
     `code` VARCHAR(30) NOT NULL COMMENT '部门编码',
     `name` VARCHAR(80) NOT NULL COMMENT '部门名称',
     `description` VARCHAR(300) NULL COMMENT '部门简介',
+    `delegate_id` BIGINT NULL COMMENT '指定代理经理',
     `manager_id` BIGINT NULL COMMENT '部门负责人（员工 ID）',
     `created_at` DATETIME(6) NOT NULL COMMENT '创建时间',
     `updated_at` DATETIME(6) NULL COMMENT '更新时间',
@@ -66,6 +67,8 @@ CREATE TABLE `employees` (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '员工账号';
 
 ALTER TABLE `departments`
+    ADD CONSTRAINT `fk_department_delegate`
+        FOREIGN KEY (`delegate_id`) REFERENCES `employees` (`id`) ON DELETE SET NULL,
     ADD CONSTRAINT `fk_department_manager`
         FOREIGN KEY (`manager_id`) REFERENCES `employees` (`id`) ON DELETE SET NULL;
 

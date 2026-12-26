@@ -11,23 +11,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.flowoa.domain.ApprovalApplication;
-import com.example.flowoa.domain.ApprovalTask;
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.Notification;
 import com.example.flowoa.domain.NotificationType;
 import com.example.flowoa.exception.BusinessException;
-import com.example.flowoa.repository.EmployeeRepository;
 import com.example.flowoa.repository.NotificationRepository;
 
 @Service
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
-    private final EmployeeRepository employeeRepository;
 
-    public NotificationService(NotificationRepository notificationRepository, EmployeeRepository employeeRepository) {
+    public NotificationService(NotificationRepository notificationRepository) {
         this.notificationRepository = notificationRepository;
-        this.employeeRepository = employeeRepository;
     }
 
     @Transactional(readOnly = true)
@@ -96,24 +92,11 @@ public class NotificationService {
         notificationRepository.save(notification);
     }
 
-    /**
-     * 通知某个审批任务的所有候选人：指定审批人只通知本人，角色池通知该角色下全部启用员工。
-     */
     @Transactional
-    public void notifyTaskCandidates(ApprovalTask task, String title, String content,
+    public void notifyTaskCandidates(List<Employee> recipients, String title, String content,
                                      NotificationType type, String link) {
-        Long applicantId = task.getApplication().getApplicant().getId();
-        if (task.getApprover() != null) {
-            if (!task.getApprover().getId().equals(applicantId)) {
-                notifyEmployee(task.getApprover(), title, content, type, link);
-            }
-            return;
-        }
-        List<Employee> candidates = employeeRepository.findByRoleAndEnabledTrueOrderByIdAsc(task.getApproverRole());
-        for (Employee candidate : candidates) {
-            if (!candidate.getId().equals(applicantId)) {
-                notifyEmployee(candidate, title, content, type, link);
-            }
+        for (Employee recipient : recipients) {
+            notifyEmployee(recipient, title, content, type, link);
         }
     }
 

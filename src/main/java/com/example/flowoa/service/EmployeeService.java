@@ -17,11 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.flowoa.domain.Department;
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.Role;
-import com.example.flowoa.domain.TaskStatus;
 import com.example.flowoa.dto.ChangePasswordForm;
 import com.example.flowoa.dto.EmployeeForm;
 import com.example.flowoa.exception.BusinessException;
-import com.example.flowoa.repository.ApprovalTaskRepository;
 import com.example.flowoa.repository.DepartmentRepository;
 import com.example.flowoa.repository.EmployeeRepository;
 
@@ -34,16 +32,16 @@ public class EmployeeService {
 
     private final EmployeeRepository employeeRepository;
     private final DepartmentRepository departmentRepository;
-    private final ApprovalTaskRepository approvalTaskRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ApprovalRouting routing;
     private final AuditService auditService;
 
     public EmployeeService(EmployeeRepository employeeRepository, DepartmentRepository departmentRepository,
-                           ApprovalTaskRepository approvalTaskRepository, PasswordEncoder passwordEncoder,
-                           AuditService auditService) {
+                           PasswordEncoder passwordEncoder,
+                           AuditService auditService, ApprovalRouting routing) {
+        this.routing = routing;
         this.employeeRepository = employeeRepository;
         this.departmentRepository = departmentRepository;
-        this.approvalTaskRepository = approvalTaskRepository;
         this.passwordEncoder = passwordEncoder;
         this.auditService = auditService;
     }
@@ -106,6 +104,7 @@ public class EmployeeService {
     @Caching(evict = {
             @CacheEvict(cacheNames = CacheNames.DASHBOARD, allEntries = true),
             @CacheEvict(cacheNames = CacheNames.DEPARTMENTS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true),
             @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true)
     })
     public Long create(EmployeeForm form, Long actorId) {
@@ -141,6 +140,7 @@ public class EmployeeService {
     @Caching(evict = {
             @CacheEvict(cacheNames = CacheNames.DASHBOARD, allEntries = true),
             @CacheEvict(cacheNames = CacheNames.DEPARTMENTS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true),
             @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true)
     })
     public void update(Long id, EmployeeForm form, Long actorId) {
@@ -173,10 +173,8 @@ public class EmployeeService {
         }
         employeeRepository.save(target);
 
-        boolean accessChanged = !wasEnabled || !form.isEnabled() || previousRole != form.getRole();
-        if (accessChanged) {
-            // 被停用或不再担任审批角色的员工，其待办释放回角色池，避免审批卡住。
-            approvalTaskRepository.releasePendingTasks(target.getId(), TaskStatus.PENDING);
+        if (wasEnabled && (!form.isEnabled() || previousRole != form.getRole())) {
+            routing.onAccessRemoved(target, previousRole);
         }
         auditService.record(actor, "编辑员工", "员工", target.getId(),
                 "更新员工「" + target.getFullName() + "」档案，角色：" + target.getRole().getLabel()
@@ -188,6 +186,7 @@ public class EmployeeService {
     @Caching(evict = {
             @CacheEvict(cacheNames = CacheNames.DASHBOARD, allEntries = true),
             @CacheEvict(cacheNames = CacheNames.DEPARTMENTS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true),
             @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true)
     })
     public boolean toggleEnabled(Long id, Long actorId) {
@@ -204,7 +203,7 @@ public class EmployeeService {
         target.setEnabled(!target.isEnabled());
         employeeRepository.save(target);
         if (!target.isEnabled()) {
-            approvalTaskRepository.releasePendingTasks(target.getId(), TaskStatus.PENDING);
+            routing.onAccessRemoved(target, target.getRole());
         }
         String action = target.isEnabled() ? "启用账号" : "停用账号";
         auditService.record(actor, action, "员工", target.getId(),

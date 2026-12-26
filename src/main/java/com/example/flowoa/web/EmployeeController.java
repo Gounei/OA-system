@@ -121,7 +121,7 @@ public class EmployeeController {
     public String toggle(@PathVariable Long id, @RequestParam(defaultValue = "0") int page,
                          @AuthenticationPrincipal OaUserDetails user, RedirectAttributes redirectAttributes) {
         boolean enabled = employeeService.toggleEnabled(id, user.getId());
-        redirectAttributes.addFlashAttribute("success", enabled ? "账号已启用" : "账号已停用，其待审批任务已释放回角色池");
+        redirectAttributes.addFlashAttribute("success", enabled ? "账号已启用" : "账号已停用，待办已重新分配");
         return "redirect:/employees?page=" + Math.max(page, 0);
     }
 

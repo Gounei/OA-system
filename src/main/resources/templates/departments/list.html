@@ -24,7 +24,7 @@
 
             <div class="section-note" style="margin-bottom: 18px;">
                 <svg class="icon"><use href="/icons.svg#info"></use></svg>
-                <span>经理审批优先分配给本部门负责人。若负责人是申请人本人或无法审批，系统会选择其他已启用的部门经理。</span>
+                <span>经理审批优先分配给本部门负责人。若负责人是申请人本人或无法审批，仅由本部门指定的代理经理接手。</span>
             </div>
 
             <div class="dept-grid" th:if="${!#lists.isEmpty(departments)}">
@@ -37,7 +37,7 @@
                     <div class="dept-facts">
                         <div class="dept-fact">
                             <small>部门负责人</small>
-                            <strong th:text="${dept.manager != null ? dept.manager.fullName : '暂未指定'}">周启航</strong>
+                            <strong th:text="${dept.managerLabel}">周启航</strong>
                         </div>
                         <div class="dept-fact">
                             <small>部门成员</small>
@@ -47,7 +47,7 @@
                     <div class="dept-foot">
                         <span class="dept-members">
                             <svg class="icon"><use href="/icons.svg#users"></use></svg>
-                            <span th:text="${dept.manager != null ? '经理审批优先匹配 ' + dept.manager.fullName : '经理节点将使用其他可用经理'}">审批人说明</span>
+                            <span th:text="${'代理经理 · ' + dept.delegateLabel}">审批人说明</span>
                         </span>
                         <div class="dept-actions">
                             <a class="btn btn-secondary btn-sm" th:href="@{/departments/{id}/edit(id=${dept.id})}">

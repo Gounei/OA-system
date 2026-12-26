@@ -49,6 +49,7 @@ public class ApplicationService {
     private final EmployeeRepository employeeRepository;
     private final WorkflowService workflowService;
     private final NotificationService notificationService;
+    private final ApprovalRouting routing;
     private final AuditService auditService;
 
     public ApplicationService(ApprovalApplicationRepository applicationRepository,
@@ -56,7 +57,8 @@ public class ApplicationService {
                               EmployeeRepository employeeRepository,
                               WorkflowService workflowService,
                               NotificationService notificationService,
-                              AuditService auditService) {
+                              AuditService auditService, ApprovalRouting routing) {
+        this.routing = routing;
         this.applicationRepository = applicationRepository;
         this.taskRepository = taskRepository;
         this.employeeRepository = employeeRepository;
@@ -104,12 +106,7 @@ public class ApplicationService {
         }
 
         List<ApprovalFlowStep> steps = workflowService.getEnabledSteps(form.getType());
-        for (int i = 0; i < steps.size(); i++) {
-            ApprovalFlowStep step = steps.get(i);
-            if (!workflowService.hasEligibleApprover(step.getApproverRole(), applicant)) {
-                throw new BusinessException("流程节点「" + step.getStepName() + "」暂无可用审批人，请联系管理员");
-            }
-        }
+        routing.validate(steps, applicant);
 
         ApprovalApplication application = new ApprovalApplication();
         application.setSubmissionId(submissionId);
@@ -140,18 +137,15 @@ public class ApplicationService {
             task.setStepName(step.getStepName());
             task.setApproverRole(step.getApproverRole());
             task.setStatus(i == 0 ? TaskStatus.PENDING : TaskStatus.WAITING);
-            if (i == 0) {
-                workflowService.prepareTaskApprover(task, applicant);
-            }
             tasks.add(task);
         }
-        taskRepository.saveAll(tasks);
-
         ApprovalTask firstTask = tasks.get(0);
+        List<Employee> recipients = routing.assign(firstTask);
+        taskRepository.saveAll(tasks);
         String title = "待办审批：" + applicant.getFullName() + "的" + application.getType().getLabel();
         String content = applicant.getFullName() + "（" + applicant.getDepartment().getName() + "）提交了「"
                 + application.getTitle() + "」，当前节点：" + firstTask.getStepName() + "，请及时处理。";
-        notificationService.notifyTaskCandidates(firstTask, title, content, NotificationType.TODO,
+        notificationService.notifyTaskCandidates(recipients, title, content, NotificationType.TODO,
                 "/applications/" + application.getId());
 
         auditService.record(applicant, "提交申请", "申请", application.getId(),
@@ -323,13 +317,11 @@ public class ApplicationService {
      * @param actionable 为 true 时，申请人本人不能审批自己的申请
      */
     public boolean isCandidate(ApprovalTask task, Employee actor, boolean actionable) {
-        if (actionable && task.getApplication().getApplicant().getId().equals(actor.getId())) {
-            return false;
-        }
+        if (actionable) return routing.mayAct(task, actor);
         if (task.getApprover() != null) {
             return task.getApprover().getId().equals(actor.getId());
         }
-        return task.getApproverRole() == actor.getRole();
+        return task.getApproverRole() != Role.MANAGER && task.getApproverRole() == actor.getRole();
     }
 
     private Employee getEmployee(Long id) {

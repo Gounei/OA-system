@@ -54,12 +54,21 @@
                                 <div class="form-field span-2">
                                     <label for="managerId">部门负责人</label>
                                     <select id="managerId" th:field="*{managerId}" th:errorclass="is-invalid">
-                                        <option value="">暂不指定（经理节点使用其他可用经理）</option>
+                                        <option value="">暂不指定</option>
                                         <option th:each="m : ${managers}" th:value="${m.id}"
                                                 th:text="${m.fullName} + ' · ' + ${m.position}">周启航 · 技术部经理</option>
                                     </select>
                                     <p class="field-error" th:if="${#fields.hasErrors('managerId')}" th:errors="*{managerId}">负责人有误</p>
                                     <p class="field-hint">仅可选择启用中的「部门经理」账号，保存后该负责人将优先审批本部门员工的申请。</p>
+                                </div>
+                                <div class="form-field span-2">
+                                    <label for="delegateId">代理经理</label>
+                                    <select id="delegateId" th:field="*{delegateId}">
+                                        <option value="">暂不指定</option>
+                                        <option th:each="m : ${managers}" th:value="${m.id}"
+                                                th:text="${m.fullName} + ' · ' + ${m.position}"></option>
+                                    </select>
+                                    <p class="field-hint">仅在负责人无法审批时接手，请选择另一位经理。</p>
                                 </div>
                                 <div class="form-field span-2">
                                     <label for="description">部门简介</label>
@@ -85,8 +94,8 @@
                             <h3><svg class="icon" style="color: var(--primary);"><use href="/icons.svg#workflow"></use></svg> 部门负责人如何生效</h3>
                             <ul class="tip-list">
                                 <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>员工提交申请进入「部门经理审批」节点时，系统优先匹配其所在部门的负责人。</span></li>
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>若申请人就是部门负责人，系统会自动选择其他启用中的部门经理。</span></li>
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>负责人被停用或不再担任部门经理时，系统会改由其他可用经理处理。</span></li>
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>负责人缺位、停用、本人申请或已审批过时，只由本部门指定的代理经理代审。</span></li>
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>两人都不可用时，请先调整负责人或代理经理，再重试。</span></li>
                             </ul>
                         </div>
                         <div class="tip-card">

@@ -23,10 +23,12 @@ public class DepartmentService {
 
     private final DepartmentRepository departmentRepository;
     private final EmployeeRepository employeeRepository;
+    private final ApprovalRouting routing;
     private final AuditService auditService;
 
     public DepartmentService(DepartmentRepository departmentRepository, EmployeeRepository employeeRepository,
-                             AuditService auditService) {
+                             AuditService auditService, ApprovalRouting routing) {
+        this.routing = routing;
         this.departmentRepository = departmentRepository;
         this.employeeRepository = employeeRepository;
         this.auditService = auditService;
@@ -72,6 +74,7 @@ public class DepartmentService {
         form.setCode(department.getCode());
         form.setName(department.getName());
         form.setDescription(department.getDescription());
+        form.setDelegateId(department.getDelegate() == null ? null : department.getDelegate().getId());
         form.setManagerId(department.getManager() == null ? null : department.getManager().getId());
         return form;
     }
@@ -96,7 +99,8 @@ public class DepartmentService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = { CacheNames.DEPARTMENTS, CacheNames.DASHBOARD }, allEntries = true)
+    @CacheEvict(cacheNames = { CacheNames.DEPARTMENTS, CacheNames.DASHBOARD,
+            CacheNames.PENDING_COUNTS, CacheNames.UNREAD_COUNTS }, allEntries = true)
     public void update(Long id, DepartmentForm form, Long actorId) {
         Department department = getById(id);
         String code = form.getCode().trim().toUpperCase(Locale.ROOT);
@@ -110,6 +114,7 @@ public class DepartmentService {
         apply(department, form, code, name);
         departmentRepository.save(department);
         Employee actor = employeeRepository.getReferenceById(actorId);
+        routing.onDepartmentChange(id);
         auditService.record(actor, "编辑部门", "部门", department.getId(), "更新部门「" + department.getName() + "」");
     }
 
@@ -117,6 +122,7 @@ public class DepartmentService {
     @CacheEvict(cacheNames = { CacheNames.DEPARTMENTS, CacheNames.DASHBOARD }, allEntries = true)
     public void delete(Long id, Long actorId) {
         Department department = getById(id);
+        routing.checkDepartmentRemoval(id);
         if (employeeRepository.countByDepartmentId(id) > 0) {
             throw new BusinessException("该部门下仍有员工，请先调整员工所属部门");
         }
@@ -131,15 +137,20 @@ public class DepartmentService {
         department.setName(name);
         String description = form.getDescription() == null ? null : form.getDescription().trim();
         department.setDescription(description == null || description.isEmpty() ? null : description);
-        if (form.getManagerId() == null) {
-            department.setManager(null);
-            return;
+        if (form.getManagerId() != null && form.getManagerId().equals(form.getDelegateId())) {
+            throw new BusinessException("部门负责人与代理经理不能为同一人");
         }
-        Employee manager = employeeRepository.findById(form.getManagerId())
+        department.setManager(requireManager(form.getManagerId()));
+        department.setDelegate(requireManager(form.getDelegateId()));
+    }
+
+    private Employee requireManager(Long id) {
+        if (id == null) return null;
+        Employee manager = employeeRepository.findById(id)
                 .orElseThrow(() -> new BusinessException("所选部门负责人不存在"));
         if (!manager.isEnabled() || manager.getRole() != Role.MANAGER) {
             throw new BusinessException("部门负责人必须为启用中的部门经理账号");
         }
-        department.setManager(manager);
+        return manager;
     }
 }

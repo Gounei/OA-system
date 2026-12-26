@@ -39,6 +39,21 @@ public class Department {
     @JoinColumn(name = "manager_id")
     private Employee manager;
 
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "delegate_id")
+    private Employee delegate;
+
+    public Employee getDelegate() { return delegate; }
+    public void setDelegate(Employee delegate) { this.delegate = delegate; }
+
+    public String getManagerLabel() { return managerLabel(manager); }
+    public String getDelegateLabel() { return managerLabel(delegate); }
+
+    private String managerLabel(Employee employee) {
+        if (employee == null) return "暂未指定";
+        return employee.getFullName() + (employee.isEnabled() && employee.getRole() == Role.MANAGER ? "" : "（不可用）");
+    }
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

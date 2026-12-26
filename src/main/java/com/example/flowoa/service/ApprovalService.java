@@ -30,20 +30,19 @@ public class ApprovalService {
     private final ApprovalApplicationRepository applicationRepository;
     private final ApprovalTaskRepository taskRepository;
     private final EmployeeRepository employeeRepository;
-    private final WorkflowService workflowService;
     private final NotificationService notificationService;
+    private final ApprovalRouting routing;
     private final AuditService auditService;
 
     public ApprovalService(ApprovalApplicationRepository applicationRepository,
                            ApprovalTaskRepository taskRepository,
                            EmployeeRepository employeeRepository,
-                           WorkflowService workflowService,
                            NotificationService notificationService,
-                           AuditService auditService) {
+                           AuditService auditService, ApprovalRouting routing) {
+        this.routing = routing;
         this.applicationRepository = applicationRepository;
         this.taskRepository = taskRepository;
         this.employeeRepository = employeeRepository;
-        this.workflowService = workflowService;
         this.notificationService = notificationService;
         this.auditService = auditService;
     }
@@ -100,9 +99,7 @@ public class ApprovalService {
         if (application.getApplicant().getId().equals(actorId)) {
             throw new BusinessException("不能审批本人提交的申请");
         }
-        boolean assignedToActor = task.getApprover() != null && task.getApprover().getId().equals(actorId);
-        boolean roleCandidate = task.getApprover() == null && task.getApproverRole() == actor.getRole();
-        if (!assignedToActor && !roleCandidate) {
+        if (!routing.mayAct(task, actor)) {
             throw new BusinessException("该审批任务不在您的待办范围内");
         }
 
@@ -141,7 +138,7 @@ public class ApprovalService {
         String applicantName = application.getApplicantName();
 
         if (nextTask != null) {
-            workflowService.prepareTaskApprover(nextTask, application.getApplicant());
+            List<Employee> recipients = routing.assign(nextTask);
             nextTask.setStatus(TaskStatus.PENDING);
             taskRepository.save(nextTask);
             application.setCurrentStep(nextTask.getStepOrder());
@@ -152,7 +149,7 @@ public class ApprovalService {
                     "您提交的「" + application.getTitle() + "」已通过「" + task.getStepName()
                             + "」审批，正在等待「" + nextTask.getStepName() + "」处理。",
                     NotificationType.APPROVAL, link);
-            notificationService.notifyTaskCandidates(nextTask,
+            notificationService.notifyTaskCandidates(recipients,
                     "待办审批：" + applicantName + "的" + application.getType().getLabel(),
                     applicantName + "的「" + application.getTitle() + "」已通过「" + task.getStepName()
                             + "」，当前节点：「" + nextTask.getStepName() + "」，请及时处理。",

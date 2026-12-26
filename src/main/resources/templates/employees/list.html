@@ -123,7 +123,7 @@
                                     <form th:if="${emp.id != loginUser.id}"
                                           th:action="@{/employees/{id}/toggle(id=${emp.id})}" method="post"
                                           th:data-action="${emp.enabled ? '停用账号' : '启用账号'}" th:data-safe="${!emp.enabled}"
-                                          th:attr="data-confirm=${emp.enabled ? '确认停用员工「' + emp.fullName + '」的账号吗？停用后该员工将无法登录，待审批任务会释放回角色池。' : '确认重新启用员工「' + emp.fullName + '」的账号吗？'}">
+                                          th:attr="data-confirm=${emp.enabled ? '确认停用员工「' + emp.fullName + '」的账号吗？停用后该员工将无法登录，系统将检查待办交接。' : '确认重新启用员工「' + emp.fullName + '」的账号吗？'}">
                                         <input type="hidden" name="page" th:value="${employees.number}">
                                         <button type="submit" class="btn-icon" th:classappend="${emp.enabled} ? ' danger' : ''"
                                                 th:data-tip="${emp.enabled ? '停用账号' : '启用账号'}"

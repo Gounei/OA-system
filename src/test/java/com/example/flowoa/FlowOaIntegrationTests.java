@@ -17,6 +17,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+import com.example.flowoa.service.WorkflowService;
 import org.springframework.test.context.ActiveProfiles;
 
 import com.example.flowoa.domain.ApplicationStatus;
@@ -169,7 +171,7 @@ class FlowOaIntegrationTests {
         List<ApprovalTask> tasks = taskRepository.findByApplicationIdOrderByStepOrderAsc(applicationId);
         assertEquals(2, tasks.size(), "请假申请仍应为两级审批");
         assertEquals(user("manager2").getId(), tasks.get(0).getApprover().getId(),
-                "申请人本人是部门经理时，应回退到其他启用中的部门经理");
+                "申请人本人是部门经理时，应由指定代理经理接手");
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> approvalService.decide(tasks.get(0).getId(), manager.getId(), "approve", "自批"));
@@ -221,7 +223,7 @@ class FlowOaIntegrationTests {
         List<ApprovalTask> tasks = taskRepository.findByApplicationIdOrderByStepOrderAsc(applicationId);
         assertEquals(2, tasks.size());
         assertEquals(manager.getId(), tasks.get(0).getApprover().getId(),
-                "人事专员所在部门未指定负责人时，应回退到其他启用中的部门经理");
+                "人事部已指定经理");
         assertNull(tasks.get(1).getApprover(), "人事复核节点应保持角色池，由 hr / hr2 共同候选");
 
         approvalService.decide(tasks.get(0).getId(), manager.getId(), "approve", "同意");
@@ -345,6 +347,92 @@ class FlowOaIntegrationTests {
         form.setSubmissionId(key);
         form.setAmount(new BigDecimal("356.00"));
         return form;
+    }
+
+    @Test
+    @Transactional
+    void managerHandoverClosesOldNoticeAndAlertsOnlyDesignatedDelegate() {
+        Employee manager = user("manager");
+        Employee delegate = user("manager2");
+        Long id = applicationService.submit(user("zhangwei").getId(), expense(UUID.randomUUID()));
+        long before = notificationService.unreadCount(delegate.getId());
+        employeeService.toggleEnabled(manager.getId(), user("admin").getId());
+        assertEquals(delegate.getId(), taskRepository.findByApplicationIdOrderByStepOrderAsc(id)
+                .get(0).getApprover().getId());
+        assertTrue(notificationService.unreadCount(delegate.getId()) > before);
+        assertTrue(notificationService.page(delegate.getId(), true, 0).stream()
+                .anyMatch(n -> ("/applications/" + id).equals(n.getLink())));
+        assertTrue(notificationService.page(manager.getId(), true, 0).stream()
+                .noneMatch(n -> ("/applications/" + id).equals(n.getLink())));
+        assertThrows(BusinessException.class, () -> employeeService.toggleEnabled(delegate.getId(), user("admin").getId()));
+    }
+
+    @Test
+    void unavailableNextRoleDoesNotAdvanceOrConsumeCurrentTodo() {
+        var form = baseForm(ApplicationType.LEAVE, "复核人中途停用");
+        form.setStartDate(LocalDate.now());
+        form.setEndDate(LocalDate.now());
+        Long id = applicationService.submit(user("zhangwei").getId(), form);
+        var first = taskRepository.findByApplicationIdOrderByStepOrderAsc(id).get(0);
+        Long admin = user("admin").getId();
+        Long manager = user("manager").getId();
+        Long hr = user("hr").getId();
+        Long backup = user("hr2").getId();
+        long before = notificationService.unreadCount(manager);
+        try {
+            employeeService.toggleEnabled(hr, admin);
+            employeeService.toggleEnabled(backup, admin);
+            assertThrows(BusinessException.class, () -> approvalService.decide(first.getId(), manager, "approve", ""));
+            assertEquals(before, notificationService.unreadCount(manager));
+            assertEquals(TaskStatus.PENDING, taskRepository.findById(first.getId()).orElseThrow().getStatus());
+            employeeService.toggleEnabled(hr, admin);
+            approvalService.decide(first.getId(), manager, "approve", "");
+            assertEquals(2, applicationRepository.findById(id).orElseThrow().getCurrentStep());
+        } finally {
+            if (!user("hr").isEnabled()) employeeService.toggleEnabled(hr, admin);
+            if (!user("hr2").isEnabled()) employeeService.toggleEnabled(backup, admin);
+            applicationService.withdraw(id, user("zhangwei").getId());
+        }
+    }
+
+    @Test
+    @Transactional
+    void repeatManagerStepUsesNamedDelegateAndRejectsSameActor(@Autowired WorkflowService flows) {
+        var config = flows.toForm(ApplicationType.SEAL);
+        config.setStepsText("初审|MANAGER\n复核|MANAGER");
+        flows.update(ApplicationType.SEAL, config, user("admin").getId());
+        Long id = applicationService.submit(user("zhangwei").getId(), baseForm(ApplicationType.SEAL, "连续审批"));
+        var steps = taskRepository.findByApplicationIdOrderByStepOrderAsc(id);
+        Long first = user("manager").getId();
+        approvalService.decide(steps.get(0).getId(), first, "approve", "");
+        assertEquals(user("manager2").getId(), steps.get(1).getApprover().getId());
+        assertThrows(BusinessException.class, () -> approvalService.decide(steps.get(1).getId(), first, "approve", ""));
+    }
+
+    @Test
+    @Transactional
+    void repeatRolePoolExcludesPreviousApproverFromCountListAndDecision(@Autowired WorkflowService flows) {
+        var config = flows.toForm(ApplicationType.SEAL);
+        config.setStepsText("初审|HR\n复核|HR");
+        flows.update(ApplicationType.SEAL, config, user("admin").getId());
+        Long hr = user("hr").getId();
+        long before = approvalService.pendingCount(hr);
+        Long id = applicationService.submit(user("zhangwei").getId(), baseForm(ApplicationType.SEAL, "人事复核"));
+        var steps = taskRepository.findByApplicationIdOrderByStepOrderAsc(id);
+        approvalService.decide(steps.get(0).getId(), hr, "approve", "");
+        assertEquals(before, approvalService.pendingCount(hr));
+        assertFalse(approvalService.pending(hr, 0).getContent().contains(steps.get(1)));
+        assertNull(applicationService.detail(id, hr).getActionableTaskId());
+        assertThrows(BusinessException.class, () -> approvalService.decide(steps.get(1).getId(), hr, "approve", ""));
+    }
+
+    @Test
+    @Transactional
+    void noUnrelatedManagerFallback() {
+        Employee applicant = user("zhangwei");
+        applicant.getDepartment().setManager(null);
+        applicant.getDepartment().setDelegate(null);
+        assertThrows(BusinessException.class, () -> applicationService.submit(applicant.getId(), expense(UUID.randomUUID())));
     }
 
     private Employee user(String username) {
