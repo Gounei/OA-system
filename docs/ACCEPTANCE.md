@@ -93,4 +93,4 @@
 - [页面与下载](../src/test/java/com/example/flowoa/ApplicationPageTests.java)验证权限拦截、表单回显和旧链接兼容。
 - [跨角色浏览器测试](../src/test/browser/approval.cjs)从员工提交走到财务登记，并检查日期选择、待办刷新、回退补正和移动端布局。
 - [H2 旧库状态迁移](../src/test/java/com/example/flowoa/ReturnStatusMigrationTests.java)验证保留原记录和重复执行。
-- [运行与升级说明](../README.md#配置说明)列出 MySQL 增量脚本、Redis 环境与自动化测试命令。
+- [开发与部署指南](DEVELOPMENT.md#配置说明)列出 MySQL 增量脚本、Redis 环境与自动化测试命令。

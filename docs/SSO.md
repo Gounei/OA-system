@@ -50,6 +50,8 @@ macOS 也可以双击 [start-sso.command](../start-sso.command) 打开同一个 
 
 ![Keycloak 中文统一身份认证页面](screenshots/sso-keycloak.png)
 
+![个人中心的登录方式显示为统一身份认证](screenshots/sso-profile.png)
+
 ![员工服务门户展示当前员工的名片](screenshots/sso-portal.png)
 
 ### 异常与权限验证

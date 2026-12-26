@@ -1,0 +1,244 @@
+# FlowOA 开发与部署指南
+
+[产品介绍](../README.md) · [本地启动](#本地启动) · [技术架构](#技术架构) · [配置说明](#配置说明) · [切换到 MySQL](#切换到-mysql) · [Redis 缓存设计](#redis-缓存设计) · [测试与验证](#测试与验证) · [常见问题](#常见问题)
+
+所有命令均在仓库根目录执行。使用 **JDK 21**，项目已包含 Maven Wrapper。首次构建需要联网下载依赖。
+
+| 使用场景 | 启动配置 | 数据与认证 |
+| --- | --- | --- |
+| 本机开发、试用产品 | 默认 `demo` | H2 文件库保留业务数据，支持密码登录，后台自动准备统一认证 |
+| 本机只使用密码登录 | 默认 `demo`，设置 `OA_SSO_ENABLED=false` | 继续使用原 H2 文件库，跳过 Keycloak 和门户 |
+| 独立验证停用与单点退出 | `demo,sso` | 18090 端口，H2 内存库，关闭缓存，退出后数据清空 |
+| 连接 MySQL 8.x | `mysql` | 手动建表或升级，启动时校验表结构，使用独立账号，不启用演示认证中心 |
+
+## 本地启动
+
+在 IDE 中运行 [FlowOaApplication](../src/main/java/com/example/flowoa/FlowOaApplication.java) 的 `main` 方法，也可以在终端启动。
+
+**macOS / Linux**
+
+```bash
+sh ./mvnw spring-boot:run
+```
+
+**Windows PowerShell**
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+打开 [FlowOA 登录页](http://127.0.0.1:8090/login)。在全新演示库中使用 `zhangwei` / `123456` 登录。可按「员工 `zhangwei` 提交请假 → 经理 `manager` 审批 → 人事 `hr` 复核」验证主流程。经理和人事的本地初始密码分别是 `manager123` 和 `hr123`。
+
+[演示数据初始化器](../src/main/java/com/example/flowoa/config/DataInitializer.java) 在员工表为空时创建 6 个部门、11 名员工、5 套审批流程和示例申请。[会议室初始化器](../src/main/java/com/example/flowoa/config/MeetingRoomInitializer.java) 在会议室表为空时添加 3 个房间。演示数据仅写入启用 `demo` 或 `test` 的 H2 环境，且排除 `mysql` 和 `prod`。
+
+### 统一认证与停止
+
+OA 启动后，[本地服务管理器](../src/main/java/com/example/flowoa/sso/LocalSsoServices.java) 会在后台准备 Keycloak 和员工服务门户。首次运行需联网下载并校验 Keycloak，后续复用本机缓存。登录页会自动启用「统一身份认证」。准备期间和认证服务不可用时，仍可使用本地密码登录。
+
+| 服务 | 默认地址 | 验证方式 |
+| --- | --- | --- |
+| FlowOA | [127.0.0.1:8090](http://127.0.0.1:8090/login) | [查看统一认证状态](http://127.0.0.1:8090/login/sso-status)，就绪时返回 `ready` |
+| Keycloak | [127.0.0.1:18080](http://127.0.0.1:18080/realms/flowoa/.well-known/openid-configuration) | 可读取 `flowoa` 的 OIDC 发现文档 |
+| 员工服务门户 | [localhost:18092](http://localhost:18092/) | 在同一浏览器中从统一认证登录后的工作台打开门户，可直接查看本人名片 |
+
+默认文件库中，统一认证只绑定仍使用初始密码、已启用且无需强制改密的三个演示账号。修改本地密码后，请改用新密码登录 OA。完整账号、认证时序与退出验证见 [单点登录指南](SSO.md)。
+
+终端按 Ctrl+C 或在 IDE 停止项目，OA 会关闭本次启动的两个配套进程。业务数据保存在启动目录的 `data/flowoa.mv.db`。从 IDE 和命令行交替运行时，请保持工作目录一致。
+
+### 打包运行
+
+```bash
+sh ./mvnw clean package
+java -jar target/flowoa-1.0.0.jar
+```
+
+Windows 将首行换为 `.\mvnw.cmd clean package`。员工服务门户的代码与资源已经随 OA 打包，无需单独构建。打包后仍按所选运行配置连接数据库。
+
+## 技术架构
+
+[构建配置](../pom.xml) 使用 Java 21 和 Spring Boot 3.3.5。Spring MVC 处理请求，Thymeleaf 在服务端渲染页面。表单使用 IMask、Air Datepicker 和 Tom Select。Spring Security 6 负责身份认证、角色权限与 CSRF 防护，本地密码经 BCrypt 哈希后存储。
+
+```mermaid
+flowchart TD
+    Browser[浏览器] --> Security[Spring Security]
+    Security --> MVC[Spring MVC]
+    MVC --> View[Thymeleaf 页面]
+    MVC --> Service[业务服务]
+    Service --> JPA[Spring Data JPA]
+    Service --> Cache[Spring Cache]
+    JPA --> DB[(H2 / MySQL)]
+    Cache --> Redis[(Redis)]
+    Security -. OIDC .-> IdP[本机 Keycloak]
+    Browser -.-> Portal[员工服务门户]
+    Portal -. OIDC .-> IdP
+    Portal -. 本人资料接口 .-> Security
+```
+
+| 代码与文档 | 主要职责 |
+| --- | --- |
+| [ApplicationService](../src/main/java/com/example/flowoa/service/ApplicationService.java) | 表单校验、提交时的档案和流程快照、查询及撤回 |
+| [ApprovalRouting](../src/main/java/com/example/flowoa/service/ApprovalRouting.java) | 选择审批人、处理回避和待办转交 |
+| [ApprovalService](../src/main/java/com/example/flowoa/service/ApprovalService.java) | 审批、驳回、激活下一节点和通知申请人 |
+| [领域模型](../src/main/java/com/example/flowoa/domain) · [数据访问](../src/main/java/com/example/flowoa/repository) | JPA 实体、状态枚举与数据库查询 |
+| [页面模板](../src/main/resources/templates) · [静态资源](../src/main/resources/static) | Thymeleaf 片段、样式、图标和表单交互 |
+| [统一认证](../src/main/java/com/example/flowoa/sso) · [员工服务门户](../src/main/java/com/example/flowportal) | 本机服务管理、OIDC 客户端注册及独立门户 |
+| [设计说明](DESIGN.md) · [自动化测试](../src/test) · [验收清单](ACCEPTANCE.md) | 数据模型、审批时序、回归用例与验收范围 |
+
+## 配置说明
+
+[基础配置](../src/main/resources/application.yml) 默认选择 [demo](../src/main/resources/application-demo.yml)。切换存储或运行隔离验证时，请分别核对 [mysql](../src/main/resources/application-mysql.yml) 和 [sso](../src/main/resources/application-sso.yml) 的覆盖项。
+
+| 配置项 | 本地默认值 | 常用调整 |
+| --- | --- | --- |
+| `server.address`、`server.port` | `127.0.0.1`、`8090` | `SERVER_ADDRESS`、`SERVER_PORT` |
+| `oa.sso.enabled` | `true` | 通过 `OA_SSO_ENABLED=false` 关闭本机统一认证 |
+| `oa.sso.idp-port`、`oa.sso.portal-port` | `18080`、`18092` | `SSO_IDP_PORT`、`SSO_PORTAL_PORT` |
+| `spring.datasource.url` | `jdbc:h2:file:./data/flowoa;…` | 文件路径相对于启动目录 |
+| `spring.jpa.hibernate.ddl-auto` | `update` | MySQL 环境默认 `validate` |
+| `spring.jpa.open-in-view` | `false` | 视图渲染阶段不依赖打开的 JPA 会话 |
+| `spring.data.redis.host`、`spring.data.redis.port` | `127.0.0.1`、`6379` | `REDIS_HOST`、`REDIS_PORT` |
+| `spring.data.redis.database` | `0` | `REDIS_DATABASE`，MySQL 环境默认 `1` |
+| `spring.data.redis.timeout`、`spring.data.redis.connect-timeout` | 均为 `400ms` | `REDIS_TIMEOUT`、`REDIS_CONNECT_TIMEOUT` |
+| `spring.thymeleaf.cache` | `false` | 部署时可改为 `true` |
+| `server.servlet.session.timeout` | `60m` | 会话超时时间 |
+
+[本机统一认证的启用条件](../src/main/java/com/example/flowoa/sso/LocalSsoCondition.java) 包括使用 `demo`、HTTP、根路径、`127.0.0.1`、默认 H2 文件库或 H2 内存库。三个端口需互不相同，范围为 1024 至 65535。启用 `mysql`、`prod` 或 `test` 时会关闭本机认证中心。正式环境请配置可信身份源，勿将演示账号和 HTTP 认证端口对外开放。
+
+## 切换到 MySQL
+
+以下命令按 MySQL 8.x、本地数据库服务器和默认库名 `flowoa` 编写。示例在 Bash 中执行。先设置 `MYSQL_DDL_USER` 为有建表和升级权限的数据库账号。应用连接使用独立的业务表读写账号。远程执行时，在每条 `mysql` 命令中指定目标主机和端口。
+
+### 新库建表
+
+[建表脚本](schema-mysql.sql) 创建数据库和缺失的表，保留已有数据。若使用其他库名，请同步调整脚本中的 `CREATE DATABASE` 和 `USE` 语句。已经存在的列需要按下一节的版本顺序迁移。
+
+```bash
+mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
+```
+
+### 存量库升级
+
+**先停止应用并备份数据库。** MySQL 的 DDL 会自动提交。若之前通过 Hibernate 改动了结构，或曾中断迁移，先对照表结构核实已执行的部分。每份增量脚本只执行一次。
+
+找到当前库对应的起始版本，从该行开始依次执行到末尾。例如，已有 `aa1aecc` 的表结构，执行最后两行即可。若已经完成 `eb02759` 的增量迁移，不要重复执行。
+
+| 起始版本与脚本 | 主要变更 |
+| --- | --- |
+| [53c837f](upgrade-53c837f-mysql.sql) | 部门代理经理、会话版本、申请人档案快照与提交标识 |
+| [531e457](upgrade-531e457-mysql.sql) | 业务明细、草稿、附件、票据和办理记录 |
+| [bc7cd4b](upgrade-bc7cd4b-mysql.sql) | 流程版本、条件审批、会签和抄送 |
+| [5fe647c](upgrade-5fe647c-mysql.sql) | 会议室、日程、邀请和上下游联系人 |
+| [b3bb1ce](upgrade-b3bb1ce-mysql.sql) | 员工私聊 |
+| [24c1a40](upgrade-24c1a40-mysql.sql) | 工作台常用应用 |
+| [aa1aecc](upgrade-aa1aecc-mysql.sql) | 多级部门和审批代理 |
+| [eb02759](upgrade-eb02759-mysql.sql) | 任务、进展、会议纪要、公告及收件人共 5 张表 |
+
+```bash
+# 仅从 53c837f 升级时需要执行首行，其他版本从对应文件名所在行开始
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-53c837f-mysql.sql
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-531e457-mysql.sql
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-bc7cd4b-mysql.sql
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-5fe647c-mysql.sql
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-b3bb1ce-mysql.sql
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-24c1a40-mysql.sql
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-aa1aecc-mysql.sql
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-eb02759-mysql.sql
+```
+
+从 `53c837f` 升级时，系统按升级时可用的姓名、工号、部门和岗位补录一次申请人档案，无法还原更早的人员变更。旧记录缺失的凭证、办理结果和节点激活时间保留为空。请核对部门负责人和代理经理，特别是原来依赖跨部门代审的部门。存量演示账号不会自动删除，正式启用前请核对并停用。
+
+H2 演示库首次升级前请备份 `data` 目录。默认 `ddl-auto=update` 下，应用会自动扩展审批状态枚举，无需执行 MySQL 脚本。
+
+### 连接与初始化
+
+通过部署环境注入凭据，避免将密码写入仓库、命令历史或配置文件。
+
+| 环境变量 | 用途 |
+| --- | --- |
+| `MYSQL_USER`、`MYSQL_PASSWORD` | 必填，应用连接账号和密码 |
+| `MYSQL_HOST`、`MYSQL_PORT`、`MYSQL_DB` | 依次默认为 `localhost`、`3306`、`flowoa` |
+| `MYSQL_SSL_MODE` | 默认 `VERIFY_IDENTITY`，需要受信任的服务器证书和匹配的主机名 |
+| `MYSQL_DDL_AUTO` | 默认 `validate`，启动时校验现有结构 |
+| `OA_BOOTSTRAP_PASSWORD` | 员工表为空时用于创建首个管理员，设置 12 至 64 位随机密码 |
+| `OA_SEAL_CUSTODIAN` | 用印保管人的登录名。MySQL 环境未配置时不开放用印登记 |
+| `REDIS_DATABASE`、`REDIS_PASSWORD` | MySQL 环境使用的 Redis 库编号和密码。为不同部署分配独立 Redis 实例或库 |
+
+```bash
+sh ./mvnw spring-boot:run -Dspring-boot.run.profiles=mysql
+```
+
+Windows PowerShell 使用 `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=mysql"`。已有可执行 JAR 时可以直接运行 `java -jar target/flowoa-1.0.0.jar --spring.profiles.active=mysql`。
+
+全新空库首次启动会创建总经办、管理员 `admin` 和五套审批流程模板。首次登录需改密，随后从部署环境移除 `OA_BOOTSTRAP_PASSWORD`。在员工与部门管理中配置审批人后再开放申请，会议室资源按实际情况录入。
+
+## Redis 缓存设计
+
+要体验缓存管理，在另一个终端启动本机 Redis。Windows 可使用已安装的 `redis-server.exe`。
+
+```bash
+redis-server --bind 127.0.0.1 --save "" --appendonly no
+```
+
+也可以用 Docker 运行独立的本地 Redis。
+
+```bash
+docker run -d --name flowoa-redis -p 127.0.0.1:6379:6379 redis:7-alpine
+```
+
+默认连接 `127.0.0.1:6379`。执行 `redis-cli ping` 应返回 `PONG`。Redis 不可用时，应用记录告警并转为查询数据库。
+
+[缓存配置](../src/main/java/com/example/flowoa/config/CacheConfig.java) 使用 `oa:cache:` 键前缀和 JSON 序列化。工作台按年月和 `company`、`mine:{员工ID}` 分开缓存。未读数与待办数按员工隔离。
+
+| 缓存空间 | 内容 | 有效期 | 主动失效时机 |
+| --- | --- | --- | --- |
+| `dashboardStats` | 工作台统计 | 5 分钟 | 提交、审批、撤回、员工或部门变动 |
+| `flows` | 各类申请的审批节点 | 60 分钟 | 保存流程配置 |
+| `departments` | 部门选项与负责人 | 60 分钟 | 部门或员工变动 |
+| `unreadCounts` | 个人未读消息数 | 3 分钟 | 新消息、标记已读、清理消息、审批流转 |
+| `pendingCounts` | 个人待办审批数 | 2 分钟 | 提交、审批、撤回、员工状态或角色变化 |
+
+[缓存管理器](../src/main/java/com/example/flowoa/config/RecoveringRedisCacheManager.java) 在事务提交后写入或失效缓存。Redis 访问失败后，应用在 3 秒内直接查询数据库。重试成功时先通过 `SCAN` 清理本应用前缀下可能过期的缓存，再恢复读写。
+
+## 测试与验证
+
+默认测试使用独立的内存 H2，覆盖五类表单、日期和金额校验、并发提交与审批、角色权限、代理经理、调岗快照、撤回通知和账号会话。Windows PowerShell 使用 `.\mvnw.cmd test`。
+
+```bash
+sh ./mvnw test
+```
+
+### 扩展回归
+
+| 测试 | 依赖与触发方式 | 重点检查 |
+| --- | --- | --- |
+| [Redis 恢复](../src/test/java/com/example/flowoa/RedisRecoveryTests.java) | `-Doa.redis.test=true`，PATH 中需有 `redis-server` | 启动临时实例，检查缓存隔离、断线降级与恢复 |
+| [浏览器业务回归](../src/test/browser/approval.cjs) | `-Doa.browser.test=true`，需 Node.js、Chrome 和 `playwright-core` | 多角色审批、工作台、移动端、通讯录、日程、任务及公告 |
+| [单点登录浏览器验证](../src/test/browser/sso.cjs) | 另行启动 OA 并执行脚本，见 [SSO 验证步骤](SSO.md#自动化验证) | 密码登录、跨应用免登、双向退出、未绑定账号与停用拦截 |
+
+前两组测试默认跳过。要同时启用这两组，在 macOS 或 Linux 运行以下命令。临时安装的浏览器依赖不会写入仓库。如果 Chrome 不在默认位置，可通过 `CHROME_PATH` 指定其可执行文件。
+
+```bash
+deps=$(mktemp -d)
+npm install --prefix "$deps" playwright-core@1.66.1
+NODE_PATH="$deps/node_modules" sh ./mvnw clean package -Doa.redis.test=true -Doa.browser.test=true
+```
+
+业务回归涵盖以下操作。失败时检查 `target/browser-test.log` 与 `target/surefire-reports/`。
+
+- **组织与工作台**　部门树和角色筛选、代理与撤销、员工停用和日程交接、管理导航、应用收藏、选日、轮询、统计范围、全局搜索、待办快捷处理与手机导航。
+- **申请与办理**　日期输入、草稿与附件、筛选后返回列表、审批条件试算、前后加签、会签、抄送与回执、催办、退回重提、报销审批、付款登记和撤回。
+- **协同办公**　日程隔离、通讯录选人、邀请草稿、会议改期、会议室占用与释放、外部联系人可见范围、消息定位、私聊转任务、纪要发布、行动项指派和办结、任务修改、公告签收与撤回、批量已读。
+
+可复用刚才的浏览器依赖，在另一个终端启动 OA 后执行 `NODE_PATH="$deps/node_modules" node src/test/browser/sso.cjs`。普通验证会记录登录审计。涉及停用员工的场景请先按 [隔离测试说明](SSO.md#自动化验证) 启动内存库。
+
+## 常见问题
+
+**8090 端口被占用怎么办？** 设置环境变量 `SERVER_PORT=9090`，或运行 `java -jar target/flowoa-1.0.0.jar --server.port=9090`。统一认证回调地址会随 OA 端口调整。
+
+**为什么只看到密码登录？** 查看 [统一认证状态](http://127.0.0.1:8090/login/sso-status)。`starting` 表示正在准备，`ready` 表示就绪，`off` 表示未启用或服务已退出。核对运行配置、端口及 OA 控制台。服务日志保存在 `~/.cache/flowoa-sso/local/` 下的 `keycloak.log` 和 `portal.log`。排除故障后重启 OA。
+
+**为什么没有待办？** 先确认申请处在哪一级，再核对登录角色和申请人提交时的部门。以请假为例，经理通过后人事才会收到待办。申请人本人不能审批。
+
+**如何重新体验初始数据？** 停止本机演示服务，备份并重命名 `data` 目录，然后以默认配置启动。若复用原演示 Redis 库，用 `admin` 在「缓存管理」清理本应用缓存。保留原备份以便恢复。
+
+[返回产品介绍](../README.md) · [系统设计](DESIGN.md) · [单点登录](SSO.md) · [验收清单](ACCEPTANCE.md)

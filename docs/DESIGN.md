@@ -124,7 +124,7 @@ erDiagram
 | `notifications` | 站内消息 | 按接收人与已读状态查询 |
 | `audit_logs` | 操作审计 | 操作人可空（系统任务）；记录动作、对象、摘要与 IP |
 
-完整的 MySQL DDL 见 [`schema-mysql.sql`](schema-mysql.sql)。H2 使用 Hibernate 自动更新表结构。MySQL 默认只校验表结构，旧库升级步骤见 [部署说明](../README.md#切换到-mysql)。
+完整的 MySQL DDL 见 [`schema-mysql.sql`](schema-mysql.sql)。H2 使用 Hibernate 自动更新表结构。MySQL 默认只校验表结构，旧库升级步骤见 [部署说明](DEVELOPMENT.md#切换到-mysql)。
 
 ## 4. 申请状态机
 
