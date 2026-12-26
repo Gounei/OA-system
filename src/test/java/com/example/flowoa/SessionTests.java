@@ -48,6 +48,19 @@ class SessionTests {
     }
 
     @Test
+    void logoutShowsStatusInPlaceOfTheLoginHint() throws Exception {
+        var session = login("123456");
+        mvc.perform(post("/logout").session(session).with(csrf())).andExpect(redirectedUrl("/login?logout"));
+        assertThat(session.isInvalid()).isTrue();
+
+        var loggedOut = mvc.perform(get("/login?logout")).andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(loggedOut.getContentAsString()).contains("已安全退出登录", "role=\"status\"")
+                .doesNotContain("使用员工账号和密码进入工作台");
+        var loginPage = mvc.perform(get("/login")).andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(loginPage.getContentAsString()).contains("使用员工账号和密码进入工作台").doesNotContain("已安全退出登录");
+    }
+
+    @Test
     void passwordChangeExpiresOtherSessions() throws Exception {
         var other = login("123456");
         change(login("123456"), "123456");

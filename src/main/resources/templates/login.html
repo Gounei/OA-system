@@ -25,34 +25,30 @@
         </div>
     </section>
     <main class="login-panel">
-        <div class="login-card">
+        <div class="login-card" th:with="showStatus=${param.error == null and param.expired == null and (param.logout != null or param.changed != null)}">
             <div class="login-card-head">
                 <h2>登录 FlowOA</h2>
-                <p>使用员工账号和密码进入工作台</p>
+                <p th:unless="${showStatus}">使用员工账号和密码进入工作台</p>
+                <p th:if="${showStatus}" id="loginStatus" role="status"
+                   th:text="${param.changed != null ? '密码已更新，请使用新密码登录。' : '已安全退出登录'}"></p>
             </div>
 
             <div class="login-alert error" th:if="${param.error != null}" role="alert">
                 <svg class="icon"><use href="/icons.svg#alert-triangle"></use></svg>
                 <span>账号或密码不正确，请检查后重试。</span>
             </div>
-            <div class="login-alert success" th:if="${param.logout != null}" role="status">
-                <svg class="icon"><use href="/icons.svg#check"></use></svg>
-                <span>您已安全退出登录，期待下次再见。</span>
-            </div>
             <div class="login-alert warning" th:if="${param.expired != null}" role="alert">
                 <svg class="icon"><use href="/icons.svg#info"></use></svg>
                 <span>当前会话已失效，请重新登录。</span>
             </div>
 
-            <div class="login-alert success" th:if="${param.changed != null}" role="status">
-                密码已更新，请使用新密码登录。
-            </div>
             <form class="login-form" th:action="@{/login}" method="post" id="loginForm">
                 <div class="form-field">
                     <label class="field-label" for="username">登录账号</label>
                     <div class="login-input">
                         <svg class="icon"><use href="/icons.svg#user"></use></svg>
                         <input type="text" id="username" name="username" placeholder="请输入登录账号"
+                               th:attr="aria-describedby=${showStatus ? 'loginStatus' : null}"
                                autocomplete="username" maxlength="40" required autofocus>
                     </div>
                 </div>
