@@ -43,7 +43,9 @@ OA 启动后，[本地服务管理器](../src/main/java/com/example/flowoa/sso/L
 
 默认文件库中，统一认证只绑定仍使用初始密码、已启用且无需强制改密的三个演示账号。修改本地密码后，请改用新密码登录 OA。完整账号、认证时序与退出验证见 [单点登录指南](SSO.md)。
 
-终端按 Ctrl+C 或在 IDE 停止项目，OA 会关闭本次启动的两个配套进程。业务数据保存在启动目录的 `data/flowoa.mv.db`。从 IDE 和命令行交替运行时，请保持工作目录一致。
+默认演示环境还会尝试启动 [本地邮件服务](MAIL.md)。邮件需要 Docker Compose 2.23.1 或更新版本。未安装 Docker 时仅跳过邮件模块，普通登录与 SSO 都可继续使用。邮件正文和附件独立保存在 Docker 数据卷。
+
+终端按 Ctrl+C 或在 IDE 停止项目，OA 会关闭本次启动的认证中心、门户和本地邮件容器。业务数据保存在启动目录的 `data/flowoa.mv.db`。从 IDE 和命令行交替运行时，请保持工作目录一致。
 
 ### 打包运行
 
@@ -91,6 +93,9 @@ flowchart TD
 | 配置项 | 本地默认值 | 常用调整 |
 | --- | --- | --- |
 | `server.address`、`server.port` | `127.0.0.1`、`8090` | `SERVER_ADDRESS`、`SERVER_PORT` |
+| `oa.mail.enabled` | 仅 `demo` 默认开启 | 设置 `OA_MAIL_ENABLED=false` 可独立关闭邮件 |
+| `oa.mail.auto-start` | 仅 `demo` 默认开启 | 连接独立服务时显式设置 `OA_MAIL_AUTO_START=false` |
+| `oa.mail.endpoint`、`oa.mail.domain` | 空 | 独立服务使用 `OA_MAIL_ENDPOINT` 和 `OA_MAIL_DOMAIN`，详见 [接入说明](MAIL.md#接入独立邮件服务) |
 | `oa.sso.enabled` | `true` | 通过 `OA_SSO_ENABLED=false` 关闭本机统一认证 |
 | `oa.sso.idp-port`、`oa.sso.portal-port` | `18080`、`18092` | `SSO_IDP_PORT`、`SSO_PORTAL_PORT` |
 | `spring.datasource.url` | `jdbc:h2:file:./data/flowoa;…` | 文件路径相对于启动目录 |
@@ -214,6 +219,7 @@ sh ./mvnw test
 | [Redis 恢复](../src/test/java/com/example/flowoa/RedisRecoveryTests.java) | `-Doa.redis.test=true`，PATH 中需有 `redis-server` | 启动临时实例，检查缓存隔离、断线降级与恢复 |
 | [浏览器业务回归](../src/test/browser/approval.cjs) | `-Doa.browser.test=true`，需 Node.js、Chrome 和 `playwright-core` | 多角色审批、工作台、移动端、通讯录、日程、任务及公告 |
 | [单点登录浏览器验证](../src/test/browser/sso.cjs) | 另行启动 OA 并执行脚本，见 [SSO 验证步骤](SSO.md#自动化验证) | 密码登录、跨应用免登、双向退出、未绑定账号与停用拦截 |
+| [邮件服务验收](../src/test/mail/roundtrip.py) | 本机邮件服务就绪后执行，见 [收发与复验](MAIL.md#启动和验收) | 双向收发、JMAP、外域拒绝、附件完整性与重启后已读状态 |
 
 前两组测试默认跳过。要同时启用这两组，在 macOS 或 Linux 运行以下命令。临时安装的浏览器依赖不会写入仓库。如果 Chrome 不在默认位置，可通过 `CHROME_PATH` 指定其可执行文件。
 

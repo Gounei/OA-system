@@ -1,0 +1,60 @@
+# 仅用于本地演示。邮件服务没有外网路由，网关仅转发三个加密端口。
+services:
+  mail:
+    image: stalwartlabs/stalwart:v1.3.2@sha256:387e8b7a1ff8b51356c67b7f9df2e4832d6f9015ed17237324a5d0207619028a
+    networks: [isolated]
+    environment:
+      STALWART_PUBLIC_URL: https://127.0.0.1:18443
+    volumes:
+      - config:/etc/stalwart
+      - data:/var/lib/stalwart
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if [ ! -s /etc/stalwart/config.json ]; then
+          if [ -s /var/lib/stalwart/CURRENT ]; then
+            echo "Existing mail data without matching configuration" >&2
+            exit 1
+          fi
+          umask 077
+          echo "admin:$$(cat /proc/sys/kernel/random/uuid)" >/dev/shm/bootstrap
+          export STALWART_RECOVERY_ADMIN="$$(cat /dev/shm/bootstrap)"
+        fi
+        exec /usr/local/bin/stalwart --config /etc/stalwart/config.json
+  gateway:
+    image: haproxy:3.2-alpine@sha256:b0277d2d1dd31051fc74fe5f81b3ed1c9df10046b43a5ec3cf7eb3ce1e7a7d62
+    networks: [isolated, edge]
+    depends_on: [mail]
+    ports:
+      - "127.0.0.1:18443:8443"
+      - "127.0.0.1:10465:8465"
+      - "127.0.0.1:10993:8993"
+    configs:
+      - source: gateway
+        target: /usr/local/etc/haproxy/haproxy.cfg
+
+volumes:
+  config:
+  data:
+networks:
+  isolated:
+    internal: true
+  edge:
+
+configs:
+  gateway:
+    content: |
+      defaults
+        mode tcp
+        timeout connect 5s
+        timeout client 30m
+        timeout server 30m
+      listen jmap
+        bind :8443
+        server mail mail:443
+      listen smtps
+        bind :8465
+        server mail mail:465
+      listen imaps
+        bind :8993
+        server mail mail:993

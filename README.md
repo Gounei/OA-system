@@ -93,6 +93,12 @@ FlowOA 是一套企业协同办公系统，把审批、日历和任务放在同�
   <a href="docs/screenshots/sso-portal.png"><img src="docs/screenshots/sso-portal.png" width="49%" alt="通过统一认证直接进入员工服务门户查看和下载名片"></a>
 </p>
 
+### 在本机体验邮件收发
+
+安装 Docker 和 Compose 后，启动 OA 即可同时启动独立的邮件服务。张伟、王芳和周启航拥有各自的测试邮箱。每封邮件的正文、附件和已读状态都会保留，重启 OA 后仍可查看。没有 Docker 时，OA 和统一认证照常运行。
+
+目前可用标准邮件客户端连接，也可以执行 `python3 src/test/mail/roundtrip.py` 验证双向收发。演示邮件仅在本地域内流转，OA 网页收件箱和邮箱单点登录尚未接入。[管理员查看状态](http://127.0.0.1:8090/admin/mail/status) · [邮件账号、连接参数和云端迁移](docs/MAIL.md)
+
 ## 演示账号
 
 以下为新建本地演示库的初始账号。首次体验可以让张伟提交一张请假单，切换到周启航审批，再由林晓雯复核，最后回到张伟的消息中心查看结果。

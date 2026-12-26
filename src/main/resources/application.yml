@@ -57,3 +57,10 @@ logging:
     root: INFO
     com.example.flowoa: INFO
     org.springframework.cache: WARN
+
+oa:
+  mail:
+    enabled: ${OA_MAIL_ENABLED:false}
+    auto-start: ${OA_MAIL_AUTO_START:false}
+    endpoint: ${OA_MAIL_ENDPOINT:}
+    domain: ${OA_MAIL_DOMAIN:}

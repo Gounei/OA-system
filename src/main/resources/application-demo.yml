@@ -4,6 +4,9 @@ server:
 
 oa:
   seal-custodian: admin
+  mail:
+    enabled: ${OA_MAIL_ENABLED:true}
+    auto-start: ${OA_MAIL_AUTO_START:true}
   sso:
     enabled: ${OA_SSO_ENABLED:true}
     idp-port: ${SSO_IDP_PORT:18080}
