@@ -122,7 +122,7 @@ class FlowOaIntegrationTests {
         assertTrue(notificationService.page(applicant.getId(), false, 0).getContent().stream()
                 .anyMatch(notification -> notification.getTitle().contains(title)));
         assertTrue(notificationService.page(manager.getId(), false, 0).getContent().stream()
-                .anyMatch(notification -> notification.getContent().contains(title)));
+                .anyMatch(notification -> notification.getContent().contains(title) && notification.isRead()));
     }
 
     @Test
@@ -190,7 +190,12 @@ class FlowOaIntegrationTests {
         assertEquals(2, tasks.size());
         assertEquals(manager2.getId(), tasks.get(0).getApprover().getId(), "市场部员工的一级审批人应匹配市场部经理");
 
+        long unread = notificationService.unreadCount(manager2.getId());
         applicationService.withdraw(applicationId, applicant.getId());
+        assertEquals(unread - 1, notificationService.unreadCount(manager2.getId()));
+        assertTrue(notificationService.page(manager2.getId(), false, 0).stream()
+                .anyMatch(n -> n.getTitle().startsWith("已撤回") && n.isRead() && n.getLink() == null));
+        assertThrows(BusinessException.class, () -> applicationService.detail(applicationId, manager2.getId()));
         ApprovalApplication withdrawn = applicationRepository.findById(applicationId).orElseThrow();
         assertEquals(ApplicationStatus.WITHDRAWN, withdrawn.getStatus());
         assertNotNull(withdrawn.getCompletedAt());

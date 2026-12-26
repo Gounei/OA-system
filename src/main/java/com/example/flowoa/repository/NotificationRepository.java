@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.example.flowoa.domain.NotificationType;
 import com.example.flowoa.domain.Notification;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
@@ -16,6 +17,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     Page<Notification> findByRecipientIdOrderByCreatedAtDesc(Long recipientId, Pageable pageable);
 
     Page<Notification> findByRecipientIdAndReadFalseOrderByCreatedAtDesc(Long recipientId, Pageable pageable);
+
+    java.util.List<Notification> findByLinkAndType(String link, NotificationType type);
 
     long countByRecipientIdAndReadFalse(Long recipientId);
 

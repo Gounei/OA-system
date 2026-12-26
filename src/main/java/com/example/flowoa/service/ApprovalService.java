@@ -127,6 +127,7 @@ public class ApprovalService {
 
     private void approve(ApprovalApplication application, ApprovalTask task, Employee actor, String comment) {
         LocalDateTime now = LocalDateTime.now();
+        notificationService.closeTodos(application, null, "已处理");
         task.setStatus(TaskStatus.APPROVED);
         task.setApprover(actor);
         task.setComment(comment);
@@ -178,6 +179,7 @@ public class ApprovalService {
 
     private void reject(ApprovalApplication application, ApprovalTask task, Employee actor, String comment) {
         LocalDateTime now = LocalDateTime.now();
+        notificationService.closeTodos(application, null, "已驳回");
         task.setStatus(TaskStatus.REJECTED);
         task.setApprover(actor);
         task.setComment(comment);

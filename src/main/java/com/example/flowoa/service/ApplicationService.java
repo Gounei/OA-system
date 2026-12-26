@@ -232,7 +232,8 @@ public class ApplicationService {
     @Transactional
     @Caching(evict = {
             @CacheEvict(cacheNames = CacheNames.DASHBOARD, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true)
+            @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
     })
     public void withdraw(Long applicationId, Long actorId) {
         ApprovalApplication application = applicationRepository.findByIdForUpdate(applicationId)
@@ -249,6 +250,7 @@ public class ApplicationService {
                 task.setHandledAt(LocalDateTime.now());
             }
         }
+        notificationService.closeTodos(application, null, "已撤回");
         application.setStatus(ApplicationStatus.WITHDRAWN);
         application.setCompletedAt(LocalDateTime.now());
         applicationRepository.save(application);

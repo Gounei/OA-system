@@ -10,6 +10,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.flowoa.domain.ApprovalApplication;
 import com.example.flowoa.domain.ApprovalTask;
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.Notification;
@@ -113,6 +114,20 @@ public class NotificationService {
             if (!candidate.getId().equals(applicantId)) {
                 notifyEmployee(candidate, title, content, type, link);
             }
+        }
+    }
+
+    /** 同一申请同时仅有一个激活节点。关闭本轮提醒后再通知下一节点，兼容旧消息。 */
+    @Transactional
+    public void closeTodos(ApprovalApplication application, Long recipientId, String result) {
+        for (Notification notice : notificationRepository.findByLinkAndType(
+                "/applications/" + application.getId(), NotificationType.TODO)) {
+            if (recipientId != null && !recipientId.equals(notice.getRecipient().getId())) continue;
+            notice.setRead(true);
+            notice.setType(NotificationType.APPROVAL);
+            notice.setTitle(truncate(result + " · " + notice.getTitle().replaceFirst("^待办审批：", ""), 160));
+            notice.setContent("「" + application.getTitle() + "」" + result + "，无需再处理。");
+            notice.setLink(null);
         }
     }
 

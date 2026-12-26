@@ -56,7 +56,7 @@
                             <span th:text="${n.type.label}">待办提醒</span>
                             <span th:text="${@fmt.smartTime(n.createdAt)}">今天 10:20</span>
                         </div>
-                        <a class="notification-action" th:classappend="${n.read} ? ' is-read' : ''"
+                        <a th:if="${n.link != null}" class="notification-action" th:classappend="${n.read} ? ' is-read' : ''"
                            th:href="@{/notifications/{id}/open(id=${n.id})}">
                             <span th:text="${n.read ? '再次查看' : '查看详情'}">查看详情</span>
                             <svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg>
