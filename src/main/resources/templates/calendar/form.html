@@ -41,15 +41,22 @@
                         </div>
                         <p id="duration" class="field-hint">北京时间 · 日期可直接输入 8 位数字，时间可输入 4 位数字。</p>
                     </div>
-                    <th:block th:if="*{meeting}">
-                        <div class="form-field">
-                            <label for="guestIds">参会人</label>
-                            <select multiple th:field="*{guestIds}" data-limit="50">
-                                <option th:each="p : ${people}" th:value="${p.id}" th:attr="data-name=${p.fullName}"
-                                        th:text="|${p.fullName} · ${p.department.name} · ${p.employeeNo}|"></option>
-                            </select>
-                            <p class="field-hint">可邀请最多 50 位同事。保存后发送站内邀请，外部邀请可在会议详情中拟写。</p>
+                    <div class="form-field">
+                        <label for="openPeople">参与人</label>
+                        <input type="hidden" th:field="*{inviteParticipants}">
+                        <select multiple th:field="*{guestIds}" data-native hidden aria-label="已选参与人">
+                            <option th:each="p : ${people}" th:value="${p.id}" th:text="${p.fullName}"
+                                    th:attr="data-name=${p.fullName},data-unit=${p.department.name},data-code=${p.employeeNo},data-job=${p.position},data-email=${p.email}"></option>
+                        </select>
+                        <div class="participant-line">
+                            <div id="chosenPeople"></div>
+                            <button class="add-person" type="button" id="openPeople" aria-haspopup="dialog">
+                                <svg class="icon-sm"><use href="/icons.svg#plus"></use></svg>添加参与人
+                            </button>
                         </div>
+                        <p class="field-hint" id="visibilityHint" aria-live="polite"></p>
+                    </div>
+                    <th:block th:if="*{meeting}">
                         <div class="form-field">
                             <label for="roomId">会议室</label>
                             <select th:field="*{roomId}">
@@ -86,9 +93,30 @@
                         <a class="panel-link" th:if="${loginUser.role.name() == 'ADMIN'}" th:href="@{/calendar/rooms}">管理会议室</a>
                         <p class="field-hint" th:if="${editing != null}">修改时间或地点后，参会人需重新确认。</p>
                     </th:block>
-                    <p class="field-hint" th:unless="*{meeting}">个人日程仅自己可见，同事预订会议时只会看到忙闲状态。</p>
+                    <p class="field-hint" th:unless="*{meeting}" id="scheduleHint"></p>
                 </aside>
             </form>
+            <dialog id="peopleDialog" class="people-dialog" aria-labelledby="peopleHeading">
+                <header>
+                    <h2 id="peopleHeading">从通讯录添加参与人</h2>
+                    <button type="button" id="closePeople" aria-label="关闭"><svg class="icon"><use href="/icons.svg#x"></use></svg></button>
+                </header>
+                <div class="people-search">
+                    <input type="search" id="findPeople" placeholder="搜索姓名、部门、岗位、工号或邮箱" autocomplete="off" aria-label="搜索通讯录" autofocus>
+                </div>
+                <div class="people-body">
+                    <nav id="peopleUnits" aria-label="按部门筛选"></nav>
+                    <div class="people-options">
+                        <div id="peopleRows"></div>
+                        <p id="peopleEmpty" hidden>没有匹配的同事</p>
+                    </div>
+                </div>
+                <footer>
+                    <button type="button" id="onlySelected" aria-pressed="false"></button>
+                    <button type="button" class="btn btn-secondary" id="cancelPeople">取消</button>
+                    <button type="button" class="btn btn-primary" id="applyPeople">确定</button>
+                </footer>
+            </dialog>
         </main>
     </div>
 </div>
@@ -98,6 +126,7 @@
 <link rel="stylesheet" th:href="@{/webjars/air-datepicker/3.6.0/air-datepicker.css}">
 <script th:src="@{/webjars/air-datepicker/3.6.0/air-datepicker.js}"></script>
 <script th:src="@{/js/date-range.js}"></script>
+<script th:src="@{/js/participants.js}"></script>
 <script th:src="@{/js/planner.js}"></script>
 </body>
 </html>

@@ -20,6 +20,7 @@ import com.example.flowoa.repository.EmployeeRepository;
 import com.example.flowoa.repository.MeetingRoomRepository;
 import com.example.flowoa.repository.NotificationRepository;
 import com.example.flowoa.service.ChineseCalendar;
+import com.example.flowoa.service.ChatService;
 import com.example.flowoa.service.ContactService;
 import com.example.flowoa.service.EventService;
 import com.example.flowoa.service.ScheduleService;
@@ -34,6 +35,7 @@ class PlannerTests {
     @Autowired private EmployeeRepository employees;
     @Autowired private NotificationRepository notices;
     @Autowired private ContactService contacts;
+    @Autowired private ChatService chat;
 
     private final LocalDate day = LocalDate.now().plusYears(2).withDayOfMonth(12);
 
@@ -220,5 +222,101 @@ class PlannerTests {
         assertThat(contacts.recipients(owner)).isEmpty();
         contacts.archive(owner, id, contacts.edit(owner, id).getRevision(), false);
         assertThat(contacts.search(owner, "downstream", false, "", 0)).hasSize(1);
+    }
+
+    @Test
+    void allDayScheduleSupportsInvitingFromDirectoryRemovingGuestsAndReturningToPrivate() {
+        var owner = user("zhangwei");
+        var guest = user("manager");
+        var third = user("finance");
+        var f = form(false);
+        f.setLocation("");
+        f.setAllDay(true);
+        f.setEndDate(day.plusDays(1));
+        var id = events.save(owner, null, f);
+        var edit = events.edit(id, owner);
+        edit.setInviteParticipants(true);
+        edit.setGuestIds(List.of(guest, guest));
+        events.save(owner, id, edit);
+        var detail = events.detail(id, guest);
+        assertThat(detail.event().isMeeting()).isFalse();
+        assertThat(detail.guests()).hasSize(1);
+        assertThat(schedule.days(owner, day, 1).getFirst().events().getFirst().status()).isEqualTo("我发起的");
+        assertThat(schedule.days(guest, day, 3)).extracting(d -> d.events().size()).containsExactly(1, 1, 0);
+        assertThatThrownBy(() -> events.detail(id, third)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> events.edit(id, guest)).isInstanceOf(BusinessException.class);
+        events.respond(id, guest, detail.event().getRevision(), "ACCEPTED");
+        var reschedule = events.edit(id, owner);
+        assertThat(reschedule.isInviteParticipants()).isTrue();
+        reschedule.setStartDate(day.plusDays(1));
+        events.save(owner, id, reschedule);
+        assertThat(events.detail(id, guest).mine().getResponse()).isEqualTo("PENDING");
+        var remove = events.edit(id, owner);
+        remove.setGuestIds(List.of());
+        remove.setInviteParticipants(false);
+        events.save(owner, id, remove);
+        assertThatThrownBy(() -> events.detail(id, guest)).isInstanceOf(BusinessException.class);
+        assertThat(schedule.days(guest, day.plusDays(1), 1).getFirst().events()).isEmpty();
+        assertThat(schedule.days(owner, day.plusDays(1), 1).getFirst().events().getFirst().status()).isEqualTo("仅自己");
+    }
+
+    @Test
+    void timedScheduleCanBeDeclinedAndCancelledWithoutReservingARoom() {
+        var owner = user("zhangwei");
+        var guest = user("manager");
+        var f = form(false);
+        f.setLocation(null);
+        f.setInviteParticipants(true);
+        f.setGuestIds(List.of(guest));
+        var id = events.save(owner, null, f);
+        var revision = events.detail(id, owner).event().getRevision();
+        events.respond(id, guest, revision, "DECLINED");
+        assertThat(schedule.days(guest, day, 1).getFirst().events()).isEmpty();
+        events.respond(id, guest, revision, "ACCEPTED");
+        events.cancel(id, owner, revision);
+        assertThat(events.detail(id, guest).event().isCancelled()).isTrue();
+        assertThatThrownBy(() -> events.respond(id, guest, revision, "DECLINED")).isInstanceOf(BusinessException.class);
+        assertThat(schedule.days(guest, day, 1).getFirst().events()).isEmpty();
+    }
+
+    @Test
+    void chatScopesHistoryUnreadAndAcknowledgementsToBothParticipants() {
+        var a = user("zhangwei");
+        var b = user("manager");
+        var admin = user("admin");
+        long first = chat.send(a, b, "一", "first");
+        assertThat(chat.send(a, b, "一", "first")).isEqualTo(first);
+        long second = chat.send(a, b, "二", "second");
+        chat.send(admin, b, "其他会话", "first");
+        var initial = chat.sync(b, a, 0);
+        assertThat(initial.chats()).hasSize(2);
+        assertThat(initial.batch().lines()).extracting(ChatService.Line::body).containsExactly("一", "二");
+        assertThat(chat.history(admin, a, Long.MAX_VALUE).lines()).isEmpty();
+        chat.read(admin, a, second);
+        assertThat(chat.sync(a, b, 0).readThrough()).isZero();
+        chat.read(b, a, first);
+        assertThat(chat.sync(a, b, 0).readThrough()).isEqualTo(first);
+        assertThat(chat.sync(b, a, first).batch().lines()).extracting(ChatService.Line::id).containsExactly(second);
+        assertThat(chat.sync(b, null, 0).chats()).extracting(ChatService.Conversation::unread).containsExactly(1L, 1L);
+        chat.send(b, a, "收到", "reply");
+        assertThat(chat.sync(a, null, 0).chats()).extracting(ChatService.Conversation::preview).containsExactly("收到");
+    }
+
+    @Test
+    void chatWindowsAreOrderedAndRejectInvalidRecipientsOrDuplicateTokens() {
+        var a = user("zhangwei");
+        var b = user("manager");
+        for (int n = 0; n < 43; n++) chat.send(a, b, "消息" + n, "line-" + n);
+        var batch = chat.sync(b, a, 0).batch();
+        assertThat(batch.more()).isTrue();
+        assertThat(batch.lines()).hasSize(40);
+        assertThat(chat.history(b, a, batch.lines().getFirst().id()).lines())
+                .extracting(ChatService.Line::body).containsExactly("消息0", "消息1", "消息2");
+        assertThatThrownBy(() -> chat.send(a, b, "重用", "line-0")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> chat.send(a, a, "给自己", "me")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> chat.send(a, b, " ", "blank")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> chat.send(a, b, "字".repeat(2001), "length")).isInstanceOf(BusinessException.class);
+        employees.findById(b).orElseThrow().setEnabled(false);
+        assertThatThrownBy(() -> chat.send(a, b, "停用", "disabled")).isInstanceOf(BusinessException.class);
     }
 }

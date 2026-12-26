@@ -54,7 +54,7 @@
         summary.textContent = (first === last ? first : first + ' 至 ' + last) + ' · ' +
             (allDay ? minutes / 1440 + ' 天' : (Math.floor(minutes / 60) ? Math.floor(minutes / 60) + ' 小时 ' : '') +
                 (minutes % 60 ? minutes % 60 + ' 分钟' : '')) +
-            (guestSelect ? ' · 共 ' + (selected.length + 1) + ' 人' : '');
+            (selected.length || roomSelect ? ' · 共 ' + (selected.length + 1) + ' 人' : '');
         timer = setTimeout(async () => {
             request = new AbortController();
             const {signal} = request;
@@ -69,7 +69,7 @@
                     return;
                 }
                 const names = data.busy.map(id => String(id) === form.dataset.actor ? '你' :
-                    people.get(String(id))?.dataset.name || '参会人');
+                    people.get(String(id))?.dataset.name || '参与人');
                 hint.textContent = names.length ? names.join('、') + ' 在此时段已有安排' : '所选时段暂无日程冲突';
                 hint.classList.toggle('conflicting', names.length > 0);
                 for (const btn of roomButtons) {

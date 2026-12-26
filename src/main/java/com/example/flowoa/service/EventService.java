@@ -63,7 +63,6 @@ public class EventService {
         var event = events.findById(id).orElseThrow(this::denied);
         boolean owner = event.getOrganizer().getId().equals(actor);
         var mine = owner ? null : invites.findByEventIdAndEmployeeId(id, actor).orElseThrow(this::denied);
-        if (!owner && !event.isMeeting()) throw denied();
         return new Detail(event, owner, mine, invites.findByEventIdOrderById(id));
     }
 
@@ -84,6 +83,7 @@ public class EventService {
         form.setRoomId(e.getRoom() == null ? null : e.getRoom().getId());
         form.setLocation(e.getLocation());
         form.setNotes(e.getNotes());
+        form.setInviteParticipants(!detail.guests().isEmpty());
         form.setGuestIds(detail.guests().stream().map(i -> i.getEmployee().getId()).toList());
         return form;
     }
@@ -110,7 +110,7 @@ public class EventService {
     }
 
     private List<Long> guests(EventForm form, Long actor) {
-        if (!form.isMeeting() || form.getGuestIds() == null) return List.of();
+        if ((!form.isMeeting() && !form.isInviteParticipants()) || form.getGuestIds() == null) return List.of();
         var ids = form.getGuestIds().stream().filter(Objects::nonNull).distinct().toList();
         if (ids.size() > 50 || ids.contains(actor)) throw new BusinessException("邀请名单不能包含本人，最多 50 人");
         return ids;
@@ -159,12 +159,14 @@ public class EventService {
         var ids = guests(form, actor);
         var attendees = employees.findAllById(ids);
         MeetingRoom room = null;
+        if (attendees.size() != ids.size() || attendees.stream().anyMatch(e -> !e.isEnabled())) {
+            throw new BusinessException("有参与人已停用或不存在，请重新选择");
+        }
+        if ((form.isMeeting() || !ids.isEmpty()) && !slot.end().isAfter(LocalDateTime.now())) {
+            throw new BusinessException("有参与人的日程或会议须在当前时间之后结束");
+        }
         if (form.isMeeting()) {
             if (form.isAllDay()) throw new BusinessException("会议需要指定具体时间");
-            if (!slot.end().isAfter(LocalDateTime.now())) throw new BusinessException("会议结束时间须晚于当前时间");
-            if (attendees.size() != ids.size() || attendees.stream().anyMatch(e -> !e.isEnabled())) {
-                throw new BusinessException("有参会人已停用或不存在，请重新选择");
-            }
             if (form.getRoomId() != null) {
                 // 锁定会议室后再查重，避免两个并发请求同时占用空闲时段。
                 room = rooms.lockById(form.getRoomId()).filter(MeetingRoom::isEnabled)
@@ -177,7 +179,7 @@ public class EventService {
                 throw new BusinessException("请选择会议室，或填写其他地点、线上会议链接");
             }
         }
-        boolean changed = id != null && (!slot.start().equals(event.getStartsAt()) || !slot.end().equals(event.getEndsAt())
+        boolean changed = id != null && (event.isAllDay() != form.isAllDay() || !slot.start().equals(event.getStartsAt()) || !slot.end().equals(event.getEndsAt())
                 || !location.equals(event.getLocation()) || !Objects.equals(form.getRoomId(),
                     event.getRoom() == null ? null : event.getRoom().getId()));
         event.setOrganizer(user);
@@ -191,14 +193,19 @@ public class EventService {
         event.setNotes(clean(form.getNotes(), 1000));
         event.setUpdatedAt(LocalDateTime.now());
         events.saveAndFlush(event);
-        if (event.isMeeting()) {
-            syncGuests(event, attendees, changed);
-            audit.record(user, id == null ? "预订会议" : "修改会议", "会议", event.getId(), "邀请 " + ids.size() + " 人");
+        // 编辑时名单可能变空，需要撤回之前的邀请并立即收回查看权限。
+        if (id != null || !ids.isEmpty()) syncGuests(event, attendees, changed);
+        if (event.isMeeting() || !ids.isEmpty()) {
+            String type = event.isMeeting() ? "会议" : "日程";
+            String action = id != null ? "修改" : event.isMeeting() ? "预订" : "新建";
+            audit.record(user, action + type,
+                    type, event.getId(), "邀请 " + ids.size() + " 人");
         }
         return event.getId();
     }
 
     private void syncGuests(CalendarEvent e, List<Employee> people, boolean changed) {
+        String type = e.isMeeting() ? "会议" : "日程";
         var existing = invites.findByEventIdOrderById(e.getId()).stream()
                 .collect(Collectors.toMap(i -> i.getEmployee().getId(), i -> i));
         for (Employee employee : people) {
@@ -211,19 +218,20 @@ public class EventService {
             }
             if (added || changed) invite.reset();
             invites.save(invite);
-            notice(employee, e, added ? "会议邀请" : changed ? "会议变更，请重新确认" : "会议信息更新");
+            notice(employee, e, type + (added ? "邀请" : changed ? "变更，请重新确认" : "信息更新"));
         }
         for (var removed : existing.values()) {
             invites.delete(removed);
-            notifications.notifyEmployee(removed.getEmployee(), "会议邀请已撤回",
-                    "组织者已将您从参会名单移除，日历已更新。", NotificationType.SYSTEM, "/calendar");
+            notifications.notifyEmployee(removed.getEmployee(), type + "邀请已撤回",
+                    "组织者已将您从参与人名单移除，日历已更新。", NotificationType.SYSTEM, "/calendar");
         }
     }
 
     private void notice(Employee to, CalendarEvent e, String action) {
+        String time = e.isAllDay() ? e.getStartsAt().toLocalDate() + " 全天" : e.getStartsAt().toString().replace('T', ' ');
+        String place = e.getVenue() == null || e.getVenue().isBlank() ? "" : " · " + e.getVenue();
         notifications.notifyEmployee(to, action + "：" + e.getTitle(),
-                e.getOrganizer().getFullName() + " 组织 · " + e.getStartsAt().toString().replace('T', ' ')
-                + " · " + e.getVenue(), NotificationType.SYSTEM, "/calendar/events/" + e.getId());
+                e.getOrganizer().getFullName() + " 组织 · " + time + place, NotificationType.SYSTEM, "/calendar/events/" + e.getId());
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -231,14 +239,15 @@ public class EventService {
     public void respond(Long id, Long actor, long revision, String response) {
         var user = active(actor);
         var e = lock(id, revision);
-        if (!e.isMeeting() || !e.getEndsAt().isAfter(LocalDateTime.now())
+        if (!e.getEndsAt().isAfter(LocalDateTime.now())
                 || !Set.of("ACCEPTED", "DECLINED").contains(response)) throw new BusinessException("无法回复此邀请");
         var invite = invites.findByEventIdAndEmployeeId(id, actor).orElseThrow(this::denied);
         if (response.equals(invite.getResponse())) return;
         invite.setResponse(response);
         invite.setRespondedAt(LocalDateTime.now());
         notice(e.getOrganizer(), e, user.getFullName() + invite.getResponseLabel() + "邀请");
-        audit.record(user, "回复会议", "会议", id, invite.getResponseLabel());
+        String type = e.isMeeting() ? "会议" : "日程";
+        audit.record(user, "回复" + type, type, id, invite.getResponseLabel());
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -246,13 +255,15 @@ public class EventService {
     public void cancel(Long id, Long actor, long revision) {
         var e = lock(id, revision);
         if (!e.getOrganizer().getId().equals(actor)) throw denied();
-        if (!e.isMeeting()) {
+        var participants = invites.findByEventIdOrderById(id);
+        if (!e.isMeeting() && participants.isEmpty()) {
             events.delete(e);
             return;
         }
         e.setCancelled(true);
-        for (var i : invites.findByEventIdOrderById(id)) notice(i.getEmployee(), e, "会议已取消");
-        audit.record(e.getOrganizer(), "取消会议", "会议", id, "已释放会议时段");
+        String type = e.isMeeting() ? "会议" : "日程";
+        for (var i : participants) notice(i.getEmployee(), e, type + "已取消");
+        audit.record(e.getOrganizer(), "取消" + type, type, id, "已释放时段");
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

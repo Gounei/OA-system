@@ -149,3 +149,48 @@
 .external-invite summary { cursor: pointer; color: var(--primary); }
 .external-invite .form-field, .external-invite .page-actions { margin-top: 16px; }
 #emailDraft[hidden] { display: none; }
+
+/* 日程与会议共用同一份通讯录，选择完成后再写回表单。 */
+.participant-line, #chosenPeople, #chosenPeople button, .add-person { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#chosenPeople { display: contents; }
+#chosenPeople button, .people-dialog button:not(.btn) { border: 0; background: transparent; color: inherit; }
+.people-dialog header button:hover, #onlySelected:hover { background: var(--surface-soft); border-radius: 5px; }
+#chosenPeople button, .add-person { padding: 6px 10px; border-radius: 5px; font-size: 13px; min-height: 34px; }
+#chosenPeople button { background: var(--surface-soft); color: var(--ink-2); }
+#chosenPeople span { color: var(--muted); font-size: 16px; line-height: 1; }
+.add-person { color: var(--primary); border: 1px solid var(--line-strong); background: white; }
+#chosenPeople button:hover, .add-person:hover { background: var(--primary-soft); }
+.entry-sheet #guestIds[hidden], .people-dialog [hidden] { display: none; }
+body:has(.people-dialog[open]) { overflow: hidden; }
+.people-dialog { padding: 0; border: 0; border-radius: 12px; width: min(600px, 94vw); color: var(--ink); max-height: 94dvh; }
+.people-dialog::backdrop { background: rgba(16,29,50,.35); }
+.people-dialog header, .people-dialog footer { display: flex; align-items: center; gap: 10px; padding: 16px 22px; }
+.people-dialog header { justify-content: space-between; }
+.people-dialog h2 { font-size: 17px; font-weight: 650; margin: 0; }
+.people-dialog footer { border-top: 1px solid var(--line); }
+.people-dialog header button:not(.btn), #onlySelected { padding: 4px; color: var(--muted); }
+#onlySelected { color: var(--primary); margin-right: auto; font-size: 13px; }
+.people-search { padding: 0 22px 16px; }
+.people-search input { width: 100%; }
+.people-body { display: grid; grid-template-columns: 152px minmax(0,1fr); border-top: 1px solid var(--line); }
+.people-options, #peopleUnits { height: min(385px, 94dvh - 210px); overflow: auto; overscroll-behavior: contain; padding: 8px; }
+#peopleUnits { border-right: 1px solid var(--line); }
+#peopleUnits button { display: block; font-size: 14px; text-align: left; width: 100%; padding: 10px 12px; border-radius: 6px; }
+#peopleUnits button:hover, #peopleRows label:hover { background: var(--surface-soft); }
+#peopleUnits button[aria-pressed=true] { color: var(--primary); background: var(--primary-soft); }
+#peopleRows label { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 6px; margin: 0; cursor: pointer; overflow-wrap: anywhere; }
+#peopleRows label:has(:disabled) { opacity: .5; }
+#peopleRows strong { font-weight: 550; }
+#peopleRows small { display: block; font-weight: 400; color: var(--muted); margin-top: 3px; }
+#peopleRows input { appearance: none; display: grid; place-items: center; width: 16px; height: 16px; flex: none; border: 1px solid #bbc3cf; border-radius: 4px; margin-left: auto; cursor: pointer; }
+#peopleRows input:checked { border-color: var(--primary); background: var(--primary); }
+#peopleRows input:checked::after { content: ""; width: 5px; height: 9px; border: solid white; border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
+#peopleRows input:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+#peopleEmpty { text-align: center; color: var(--muted); margin-top: 48px; }
+@media (max-width: 620px) {
+    .people-body { display: block; }
+    #peopleUnits { display: flex; overflow-x: auto; height: auto; border-bottom: 1px solid var(--line); border-right: 0; }
+    #peopleUnits button { white-space: nowrap; width: auto; }
+    .people-options { height: min(420px, max(120px, 94dvh - 265px)); }
+    .people-dialog header, .people-dialog footer, .people-search { padding-inline: 14px; }
+}

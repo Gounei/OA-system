@@ -2,7 +2,6 @@ package com.example.flowoa.web;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
@@ -49,7 +48,7 @@ public class EventController {
 
     @GetMapping("/new")
     public String create(@AuthenticationPrincipal OaUserDetails user, @RequestParam(required = false) LocalDate date,
-                         @RequestParam(defaultValue = "false") boolean meeting, @RequestParam(required = false) Long guest,
+                         @RequestParam(defaultValue = "false") boolean meeting,
                          Model model) {
         var now = LocalDateTime.now();
         var selected = date == null ? now.toLocalDate() : date;
@@ -63,7 +62,6 @@ public class EventController {
         form.setEndDate(start.plusHours(1).toLocalDate());
         form.setEndTime(start.plusHours(1).toLocalTime().toString());
         form.setMeeting(meeting);
-        if (meeting && guest != null && !guest.equals(user.getId())) form.setGuestIds(List.of(guest));
         return editor(user.getId(), null, form, model);
     }
 
@@ -75,10 +73,8 @@ public class EventController {
     private String editor(Long actor, Long id, EventForm form, Model model) {
         model.addAttribute("form", form);
         model.addAttribute("editing", id);
-        if (form.isMeeting()) {
-            model.addAttribute("rooms", rooms.findByEnabledTrueOrderByName());
-            model.addAttribute("people", employees.directory().stream().filter(p -> !actor.equals(p.getId())).toList());
-        }
+        if (form.isMeeting()) model.addAttribute("rooms", rooms.findByEnabledTrueOrderByName());
+        model.addAttribute("people", employees.directory().stream().filter(p -> !actor.equals(p.getId())).toList());
         return "calendar/form";
     }
 
@@ -100,7 +96,8 @@ public class EventController {
         try {
             if (binding.hasErrors()) throw new BusinessException("请检查日期、时间和人员选择");
             Long saved = service.save(user.getId(), id, form);
-            flash.addFlashAttribute("success", form.isMeeting() ? "会议已保存" : "日程已保存");
+            boolean shared = form.isInviteParticipants() && form.getGuestIds() != null && !form.getGuestIds().isEmpty();
+            flash.addFlashAttribute("success", form.isMeeting() ? "会议已保存" : shared ? "日程已保存，已通知参与人" : "日程已保存");
             return "redirect:/calendar/events/" + saved;
         } catch (BusinessException e) {
             model.addAttribute("formError", e.getMessage());
@@ -133,10 +130,10 @@ public class EventController {
     @PostMapping("/events/{id}/cancel")
     public String cancel(@AuthenticationPrincipal OaUserDetails user, @PathVariable Long id,
                          @RequestParam long revision, RedirectAttributes flash) {
-        var event = service.detail(id, user.getId()).event();
+        var detail = service.detail(id, user.getId());
         service.cancel(id, user.getId(), revision);
-        flash.addFlashAttribute("success", event.isMeeting() ? "会议已取消，已通知参会人" : "日程已删除");
-        return "redirect:/calendar?date=" + event.getStartsAt().toLocalDate();
+        flash.addFlashAttribute("success", detail.event().isMeeting() ? "会议已取消" : detail.guests().isEmpty() ? "日程已删除" : "日程已取消，已通知参与人");
+        return "redirect:/calendar?date=" + detail.event().getStartsAt().toLocalDate();
     }
 
     @GetMapping("/invitations")

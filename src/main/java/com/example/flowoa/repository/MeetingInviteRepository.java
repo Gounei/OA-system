@@ -3,6 +3,7 @@ package com.example.flowoa.repository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -40,4 +41,7 @@ public interface MeetingInviteRepository extends JpaRepository<MeetingInvite, Lo
 
     long countByEmployeeIdAndResponseAndEventCancelledFalseAndEventEndsAtAfter(
             Long actor, String response, LocalDateTime now);
+
+    @Query("select distinct i.event.id from MeetingInvite i where i.event in :events")
+    Set<Long> sharedIds(List<CalendarEvent> events);
 }

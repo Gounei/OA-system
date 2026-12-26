@@ -9,6 +9,10 @@ import org.springframework.format.annotation.DateTimeFormat;
 public class EventForm {
     private boolean meeting;
     private boolean allDay;
+    private boolean inviteParticipants;
+
+    public boolean isInviteParticipants() { return inviteParticipants; }
+    public void setInviteParticipants(boolean inviteParticipants) { this.inviteParticipants = inviteParticipants; }
     private String title;
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
     private LocalDate startDate;

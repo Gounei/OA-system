@@ -199,13 +199,14 @@
                     headers: { Accept: 'application/json' }, cache: 'no-store'
                 });
                 if (!result.ok || result.redirected) return;
-                const { unread, pending, preview } = await result.json();
+                const { unread, pending, preview, chat } = await result.json();
                 if (!Number.isInteger(unread) || !Number.isInteger(pending)) return;
                 if (notice && (document.body.matches('.inbox-page')
                         ? count('pending') !== pending : count('unread') !== unread)) {
                     // 不覆盖正在填写的审批意见。
                     notice.classList.remove('is-hidden');
                 }
+                if (Number.isInteger(chat) && !document.querySelector('#chat')) update('chat', chat);
                 update('unread', unread);
                 update('pending', pending);
                 const readAll = document.querySelector('[data-read-all]');

@@ -28,6 +28,7 @@ public class ApiController {
     public Map<String, Object> unreadCount(Model model, @AuthenticationPrincipal OaUserDetails user,
                                             @RequestParam(defaultValue = "false") boolean preview) {
         Map<String, Object> result = new HashMap<>();
+        result.put("chat", model.getAttribute("chatCount"));
         result.put("unread", model.getAttribute("unreadCount"));
         result.put("pending", model.getAttribute("pendingApprovalCount"));
         if (preview) result.put("preview", approvals.previewIds(user.getId(), user.getRole()));

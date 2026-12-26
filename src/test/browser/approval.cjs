@@ -223,6 +223,38 @@ async function checkCollaboration(browser, owner, manager, finance, admin) {
     console.log('PASS 流程试算、分支预览、前后加签、财务会签、抄送收件与回执');
 }
 
+async function checkChat(owner, guest, other) {
+    const text = '你收到评审资料了吗？<b>测试</b>';
+    const reply = '已收到，明天一起核对。';
+    await owner.goto('/contacts');
+    assert.doesNotMatch(await owner.innerText('main'), /邀请开会/);
+    await owner.locator('.staff-line').filter({hasText: '周启航'}).getByText('发消息').click();
+    await owner.waitForURL(/\/chat\/\d+$/);
+    await owner.fill('#chatBody', text);
+    await owner.press('#chatBody', 'Enter');
+    await owner.locator('.mine .bubble').filter({hasText: text}).first().waitFor();
+    assert.equal(await owner.locator('.bubble b').count(), 0);
+    await other.goto('/chat');
+    await other.locator('#noChats').waitFor();
+    assert.doesNotMatch(await other.innerText('main'), /评审资料/);
+    await guest.setViewportSize({width: 375, height: 812});
+    await guest.goto('/chat');
+    await guest.locator('#recent b').first().waitFor();
+    await guest.locator('.chat-person').filter({hasText: '张伟'}).click();
+    await guest.locator('.bubble').filter({hasText: text}).first().waitFor();
+    assert.ok(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await guest.fill('#chatBody', reply);
+    await guest.click('#compose button');
+    await owner.locator('.bubble').filter({hasText: reply}).first().waitFor({timeout: 10000});
+    await owner.locator('.mine small').filter({hasText: '已读'}).first().waitFor();
+    await owner.reload();
+    await owner.locator('.bubble').filter({hasText: reply}).first().waitFor();
+    await guest.click('.return-chats');
+    await guest.locator('.chat-person').first().waitFor();
+    assert.equal(await guest.locator('#recent b').count(), 0);
+    console.log('PASS 通讯录私聊、跨账号收发、历史、已读、文本转义与移动端返回');
+}
+
 async function checkPlanner(owner, guest, other) {
     const day = (new Date().getFullYear() + 1) + '-03-08';
     const title = '供应商交付计划评审';
@@ -235,11 +267,40 @@ async function checkPlanner(owner, guest, other) {
     await owner.goto('/calendar?date=2026-02-17');
     assert.match(await owner.innerText('.day-agenda'), /农历正月初一/);
     assert.match(await owner.innerText('.day-agenda'), /春节/);
-    await owner.goto('/contacts');
-    await owner.locator('.staff-line').filter({hasText: '周启航'}).locator('.panel-link').click();
-    assert.match(await owner.innerText('.multi .ts-control'), /周启航/);
-    const guestId = await owner.inputValue('#guestIds');
-    await owner.goto(slot + '&guest=' + guestId);
+    const pickGuest = async () => {
+        await owner.click('#openPeople');
+        await owner.getByRole('button', {name: '技术部', exact: true}).click();
+        await owner.fill('#findPeople', '启航');
+        await owner.locator('#peopleRows label').filter({hasText: '周启航'}).click();
+        await owner.click('#applyPeople');
+        assert.match(await owner.innerText('#chosenPeople'), /周启航/);
+    };
+    await owner.goto('/calendar?date=' + day);
+    await owner.getByText('新建日程', {exact: true}).click();
+    await owner.fill('#title', '整理资料与评审准备');
+    await owner.locator('.switch-track').click();
+    await pickGuest();
+    await owner.click('#openPeople');
+    await owner.locator('#peopleRows label').filter({hasText: '周启航'}).click();
+    await owner.click('#cancelPeople');
+    assert.match(await owner.innerText('#chosenPeople'), /周启航/);
+    await submit(owner);
+    const shared = new URL(owner.url()).pathname;
+    assert.match(await owner.innerText('.entry-kicker'), /共享日程/);
+    await guest.goto('/calendar/invitations');
+    await guest.locator('.draft-link').filter({hasText: '整理资料与评审准备'}).first().click();
+    await guest.click('#replyForm [value="ACCEPTED"]');
+    await guest.locator('#myReply').filter({hasText: '已接受'}).waitFor();
+    await other.goto('/calendar?date=' + day);
+    assert.doesNotMatch(await other.innerText('main'), /整理资料与评审准备/);
+    await owner.goto(shared + '/edit');
+    await owner.click('#chosenPeople button');
+    await submit(owner);
+    assert.match(await owner.innerText('.entry-kicker'), /个人日程/);
+    await guest.goto('/calendar?date=' + day);
+    assert.doesNotMatch(await guest.innerText('main'), /整理资料与评审准备/);
+    await owner.goto(slot);
+    await pickGuest();
     await owner.fill('#title', title);
     await owner.fill('#notes', '确认首批设备到货时间和现场验收安排。');
     const room = owner.locator('#roomList button').first();
@@ -295,9 +356,16 @@ async function checkPlanner(owner, guest, other) {
     await other.reload();
     assert.match(await other.innerText('main'), /远帆/);
     assert.equal(await other.locator('.partner-actions').count(), 0);
-    for (const url of ['/calendar/new?meeting=true', '/calendar?date=' + day, '/contacts', '/contacts?group=upstream']) {
+    for (const url of ['/calendar/new', '/calendar/new?meeting=true', '/calendar?date=' + day, '/contacts', '/contacts?group=upstream']) {
         await other.setViewportSize({width: 375, height: 812});
         await other.goto(url);
+        if (url.startsWith('/calendar/new')) {
+            await other.click('#openPeople');
+            assert.ok(await other.locator('#peopleDialog').evaluate(d => d.scrollWidth <= d.clientWidth));
+            await other.locator('#peopleRows label').first().click();
+            await other.click('#applyPeople');
+            assert.equal(await other.locator('#chosenPeople button').count(), 1);
+        }
         assert.ok(await other.evaluate(() => document.documentElement.scrollWidth <= innerWidth), url);
     }
     await owner.locator('.partner-actions button').first().click();
@@ -393,6 +461,7 @@ async function check(browser) {
     assert.equal(await count('pending'), sameCount);
     await checkWorkspace(owner, manager, finance);
     await checkCollaboration(browser, owner, manager, finance, admin);
+    await checkChat(owner, manager, finance);
     await checkPlanner(owner, manager, finance);
     assert.deepEqual(errors, []);
     console.log('PASS 角色汇总、日期边界、角标与列表轮询、经理及财务审批、撤回提醒');

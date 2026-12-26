@@ -10,11 +10,11 @@
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
             <div class="page-head">
                 <a class="back-link" th:href="@{/calendar(date=${event.startsAt.toLocalDate()})}"><svg class="icon-sm"><use href="/icons.svg#arrow-left"></use></svg>返回日历</a>
-                <a class="panel-link" th:if="${view.mine != null}" th:href="@{/calendar/invitations}">会议邀请</a>
+                <a class="panel-link" th:if="${view.mine != null}" th:href="@{/calendar/invitations}">日程邀请</a>
             </div>
-            <div class="event-layout">
+            <div class="event-layout" th:with="shared=${event.meeting or !view.guests.empty},kind=${event.meeting ? '会议' : '日程'},action=${event.meeting ? '取消会议' : (!view.guests.empty ? '取消日程' : '删除日程')}">
                 <section class="panel entry-sheet">
-                    <div class="entry-kicker" th:text="${!event.meeting ? '个人日程' : (event.cancelled ? '会议已取消' : (ended ? '会议已结束' : '会议'))}"></div>
+                    <div class="entry-kicker" th:text="${!shared ? '个人日程' : (event.cancelled ? kind + '已取消' : (ended ? kind + '已结束' : (event.meeting ? '会议' : '共享日程')))}"></div>
                     <h1 class="page-title" th:text="${event.title}"></h1>
                     <dl class="event-facts">
                         <dt>时间</dt>
@@ -31,7 +31,7 @@
                                 <span th:unless="${#strings.startsWith(event.location,'https://')}" th:text="${event.location}"></span>
                             </dd>
                         </th:block>
-                        <th:block th:if="${event.meeting}">
+                        <th:block th:if="${shared}">
                             <dt>组织者</dt><dd th:text="|${event.organizer.fullName} · ${event.organizer.department.name}|"></dd>
                         </th:block>
                         <th:block th:if="${!#strings.isEmpty(event.notes)}">
@@ -45,9 +45,9 @@
                     <div class="event-owner-actions" th:if="${view.owner and !event.cancelled and (!event.meeting or !ended)}">
                         <a class="btn btn-primary" th:href="@{/calendar/events/{id}/edit(id=${event.id})}" th:text="${event.meeting ? '编辑会议' : '编辑日程'}"></a>
                         <form th:action="@{/calendar/events/{id}/cancel(id=${event.id})}" method="post" id="cancelEvent"
-                              th:attr="data-action=${event.meeting ? '取消会议' : '删除日程'},data-confirm=${event.meeting ? '会议室将释放，所有参会人都会收到取消通知。' : '删除后无法恢复。'}">
+                              th:attr="data-action=${action},data-confirm=${event.meeting ? '会议室将释放，所有参会人都会收到取消通知。' : (shared ? '所有参与人都会收到取消通知。' : '删除后无法恢复。')}">
                             <input type="hidden" name="revision" th:value="${event.revision}">
-                            <button type="submit" class="btn btn-ghost" th:text="${event.meeting ? '取消会议' : '删除日程'}"></button>
+                            <button type="submit" class="btn btn-ghost" th:text="${action}"></button>
                         </form>
                     </div>
                     <form th:if="${view.mine != null and !event.cancelled and !ended}" id="replyForm"
@@ -79,8 +79,8 @@
                         </div>
                     </details>
                 </section>
-                <aside class="panel slot-check" th:if="${event.meeting}">
-                    <h2>参会人</h2>
+                <aside class="panel slot-check" th:if="${shared}">
+                    <h2 th:text="${event.meeting ? '参会人' : '参与人'}"></h2>
                     <p class="field-hint" th:text="${view.guests.empty ? '尚未邀请同事' : '已接受 ' + accepted + ' / ' + view.guests.size() + ' 人'}"></p>
                     <div class="guest-row" th:each="invite : ${view.guests}">
                         <span th:text="${invite.employee.fullName}"></span>

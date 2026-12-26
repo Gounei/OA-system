@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -61,8 +62,8 @@ public class ScheduleService {
                     a.getEndDate().plusDays(1).atStartOfDay(), true);
         }
 
-        static Entry from(CalendarEvent e, MeetingInvite invitation) {
-            String status = invitation != null ? invitation.getResponseLabel() : e.isMeeting() ? "我发起的" : "仅自己";
+        static Entry from(CalendarEvent e, MeetingInvite invitation, boolean shared) {
+            String status = invitation != null ? invitation.getResponseLabel() : e.isMeeting() || shared ? "我发起的" : "仅自己";
             return new Entry(e.getTitle(), "/calendar/events/" + e.getId(), e.isMeeting() ? "meeting" : "personal",
                     e.isMeeting() ? "会议" : "日程", status, e.getVenue(), e.getStartsAt(), e.getEndsAt(), e.isAllDay());
         }
@@ -77,7 +78,9 @@ public class ScheduleService {
         Map<Long, MeetingInvite> responses = calendar.isEmpty() ? Map.of()
                 : invites.findByEmployeeIdAndEventIn(owner, calendar).stream()
                     .collect(Collectors.toMap(i -> i.getEvent().getId(), i -> i));
-        calendar.forEach(e -> entries.add(Entry.from(e, responses.get(e.getId()))));
+        var own = calendar.stream().filter(e -> !e.isMeeting() && owner.equals(e.getOrganizer().getId())).toList();
+        Set<Long> shared = own.isEmpty() ? Set.of() : invites.sharedIds(own);
+        calendar.forEach(e -> entries.add(Entry.from(e, responses.get(e.getId()), shared.contains(e.getId()))));
         entries.sort(Comparator.comparing(Entry::start));
         return first.datesUntil(until).map(day -> new Day(day, ChineseCalendar.of(day),
                 entries.stream().filter(e -> e.start().isBefore(day.plusDays(1).atStartOfDay())

@@ -55,7 +55,7 @@
                                 </div>
                                 <div class="staff-job"><span th:text="${person.department.name}"></span><small th:text="${person.position}"></small></div>
                                 <a class="staff-mail" th:href="|mailto:${person.email}|" th:text="${person.email}"></a>
-                                <a class="panel-link" th:if="${person.id != loginUser.id}" th:href="@{/calendar/new(meeting=true,guest=${person.id})}">邀请开会</a>
+                                <a class="panel-link" th:if="${person.id != loginUser.id}" th:href="@{/chat/{id}(id=${person.id})}">发消息</a>
                                 <span th:if="${person.id == loginUser.id}" class="text-muted">我</span>
                             </article>
                         </th:block>

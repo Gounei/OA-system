@@ -9,19 +9,19 @@
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
             <div class="page-head">
-                <h1 class="page-title">会议邀请</h1>
+                <h1 class="page-title">日程邀请</h1>
                 <a class="panel-link" th:href="@{/calendar}">返回日历</a>
             </div>
             <section class="panel desk-list">
                 <div class="draft-row" th:each="i : ${invites}" th:with="e=${i.event}">
                     <a class="draft-link" th:href="@{/calendar/events/{id}(id=${e.id})}">
                         <strong th:text="${e.title}"></strong>
-                        <span th:text="|${@fmt.dateTime(e.startsAt)} 至 ${@fmt.dateTime(e.endsAt)} · ${e.organizer.fullName} 邀请|"></span>
+                        <span th:text="|${e.meeting ? '会议' : '日程'} · ${e.allDay ? e.startsAt.toLocalDate() + ' 至 ' + e.lastDay + ' 全天' : @fmt.dateTime(e.startsAt) + ' 至 ' + @fmt.dateTime(e.endsAt)} · ${e.organizer.fullName} 邀请|"></span>
                     </a>
                     <span class="text-muted" th:text="${i.responseLabel}"></span>
-                    <a class="panel-link" th:href="@{/calendar/events/{id}(id=${e.id})}" th:text="${i.response == 'PENDING' ? '回复邀请' : '查看会议'}"></a>
+                    <a class="panel-link" th:href="@{/calendar/events/{id}(id=${e.id})}" th:text="${i.response == 'PENDING' ? '回复邀请' : '查看详情'}"></a>
                 </div>
-                <div class="empty-state" th:if="${invites.empty}"><h3>暂无未结束的会议邀请</h3></div>
+                <div class="empty-state" th:if="${invites.empty}"><h3>暂无未结束的日程邀请</h3></div>
             </section>
         </main>
     </div>

@@ -6,6 +6,9 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
 
+import jakarta.servlet.http.HttpServletRequest;
+
+import com.example.flowoa.repository.DirectMessageRepository;
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.ApprovalService;
 import com.example.flowoa.service.NotificationService;
@@ -19,18 +22,23 @@ public class GlobalModelAdvice {
     private final NotificationService notificationService;
     private final ApprovalService approvalService;
 
-    public GlobalModelAdvice(NotificationService notificationService, ApprovalService approvalService) {
+    private final DirectMessageRepository messages;
+
+    public GlobalModelAdvice(NotificationService notificationService, ApprovalService approvalService,
+                             DirectMessageRepository messages) {
+        this.messages = messages;
         this.notificationService = notificationService;
         this.approvalService = approvalService;
     }
 
     @ModelAttribute
-    public void addCommonAttributes(Model model, @AuthenticationPrincipal OaUserDetails user,
+    public void addCommonAttributes(Model model, HttpServletRequest request, @AuthenticationPrincipal OaUserDetails user,
                                     @RequestAttribute(required = false) OaUserDetails currentProfile) {
-        if (user == null) {
+        if (user == null || request.getServletPath().startsWith("/api/chat")) {
             return;
         }
         model.addAttribute("loginUser", currentProfile == null ? user : currentProfile);
+        model.addAttribute("chatCount", messages.countByRecipientIdAndReadAtIsNull(user.getId()));
         model.addAttribute("unreadCount", notificationService.unreadCount(user.getId()));
         model.addAttribute("pendingApprovalCount", approvalService.pendingCount(user.getId()));
     }

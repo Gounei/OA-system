@@ -3,7 +3,7 @@ const FlowUI = (() => {
     'use strict';
 
     function enhanceSelect(select) {
-        if (!window.TomSelect || select.tomselect) return;
+        if (!window.TomSelect || select.tomselect || select.hasAttribute('data-native')) return;
         const label = select.labels[0]?.textContent.replace('*', '').trim() || select.getAttribute('aria-label');
         if (select.multiple) {
             const control = new TomSelect(select, {
