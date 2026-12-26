@@ -13,6 +13,9 @@ public interface ApprovalFlowStepRepository extends JpaRepository<ApprovalFlowSt
 
     List<ApprovalFlowStep> findByFlowIdOrderByStepOrderAsc(Long flowId);
 
+    @Query("select s from ApprovalFlowStep s join fetch s.flow order by s.flow.id, s.stepOrder")
+    List<ApprovalFlowStep> findAllWithFlow();
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from ApprovalFlowStep s where s.flow.id = :flowId")
     void deleteByFlowId(@Param("flowId") Long flowId);

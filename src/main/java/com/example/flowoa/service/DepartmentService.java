@@ -1,6 +1,8 @@
 package com.example.flowoa.service;
 
 import java.util.ArrayList;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.List;
 import java.util.Locale;
 
@@ -46,8 +48,9 @@ public class DepartmentService {
     }
 
     @Transactional(readOnly = true)
-    public long employeeCount(Long departmentId) {
-        return employeeRepository.countByDepartmentId(departmentId);
+    public Map<Long, Long> employeeCounts() {
+        return employeeRepository.countsByDepartment().stream().collect(Collectors.toMap(
+                EmployeeRepository.DepartmentCount::getDepartmentId, EmployeeRepository.DepartmentCount::getTotal));
     }
 
     @Transactional(readOnly = true)

@@ -160,6 +160,13 @@ class ApplicationPageTests {
         assertThat(page("/api/notifications/unread-count")).contains("\"pending\":", "\"unread\":");
     }
 
+    @Test
+    @WithUserDetails("admin")
+    void groupedDepartmentAndFlowListsRender() throws Exception {
+        assertThat(page("/departments")).contains("技术部", "代理经理").doesNotContain("null 人");
+        assertThat(page("/workflow")).contains("人事复核", "财务审核");
+    }
+
     private String page(String url) throws Exception {
         return mvc.perform(get(url)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     }

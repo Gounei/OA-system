@@ -1,8 +1,6 @@
 package com.example.flowoa.web;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,7 +16,6 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.example.flowoa.domain.ApplicationType;
 import com.example.flowoa.domain.ApprovalFlow;
-import com.example.flowoa.domain.ApprovalFlowStep;
 import com.example.flowoa.domain.Role;
 import com.example.flowoa.dto.FlowEditForm;
 import com.example.flowoa.exception.BusinessException;
@@ -40,12 +37,8 @@ public class WorkflowController {
 
     @GetMapping
     public String list(Model model) {
-        Map<String, List<ApprovalFlowStep>> stepsByType = new LinkedHashMap<>();
-        for (ApprovalFlow flow : workflowService.findAll()) {
-            stepsByType.put(flow.getType().name(), workflowService.findSteps(flow.getId()));
-        }
         model.addAttribute("flows", workflowService.findAll());
-        model.addAttribute("stepsByType", stepsByType);
+        model.addAttribute("stepsByType", workflowService.stepsByType());
         return "workflow/list";
     }
 

@@ -34,6 +34,14 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, JpaSp
 
     long countByEnabledTrue();
 
+    interface DepartmentCount {
+        Long getDepartmentId();
+        long getTotal();
+    }
+
+    @Query("select e.department.id as departmentId, count(e) as total from Employee e group by e.department.id")
+    List<DepartmentCount> countsByDepartment();
+
     long countByDepartmentId(Long departmentId);
 
     long countByRoleAndEnabledTrue(Role role);

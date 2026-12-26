@@ -41,7 +41,7 @@
                         </div>
                         <div class="dept-fact">
                             <small>部门成员</small>
-                            <strong th:text="${employeeCounts[dept.id]} + ' 人'">2 人</strong>
+                            <strong th:text="${(employeeCounts[dept.id] ?: 0)} + ' 人'">2 人</strong>
                         </div>
                     </div>
                     <div class="dept-foot">

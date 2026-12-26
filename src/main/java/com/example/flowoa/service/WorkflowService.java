@@ -1,6 +1,8 @@
 package com.example.flowoa.service;
 
 import java.util.ArrayList;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.List;
 import java.util.Locale;
 
@@ -51,8 +53,9 @@ public class WorkflowService {
     }
 
     @Transactional(readOnly = true)
-    public List<ApprovalFlowStep> findSteps(Long flowId) {
-        return stepRepository.findByFlowIdOrderByStepOrderAsc(flowId);
+    public Map<String, List<ApprovalFlowStep>> stepsByType() {
+        return stepRepository.findAllWithFlow().stream()
+                .collect(Collectors.groupingBy(step -> step.getFlow().getType().name()));
     }
 
     /**

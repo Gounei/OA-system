@@ -1,8 +1,5 @@
 package com.example.flowoa.web;
 
-import java.util.HashMap;
-import java.util.Map;
-
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -36,12 +33,8 @@ public class DepartmentController {
 
     @GetMapping
     public String list(Model model) {
-        Map<Long, Long> employeeCounts = new HashMap<>();
-        for (Department department : departmentService.findAll()) {
-            employeeCounts.put(department.getId(), departmentService.employeeCount(department.getId()));
-        }
         model.addAttribute("departments", departmentService.findAll());
-        model.addAttribute("employeeCounts", employeeCounts);
+        model.addAttribute("employeeCounts", departmentService.employeeCounts());
         return "departments/list";
     }
 
