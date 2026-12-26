@@ -1,0 +1,231 @@
+package com.example.flowoa;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.WebApplicationContext;
+
+import com.example.flowoa.domain.Employee;
+import com.example.flowoa.dto.BulletinForm;
+import com.example.flowoa.exception.BusinessException;
+import com.example.flowoa.repository.BulletinRecipientRepository;
+import com.example.flowoa.repository.BulletinRepository;
+import com.example.flowoa.repository.EmployeeRepository;
+import com.example.flowoa.security.OaUserDetails;
+import com.example.flowoa.service.AuditService;
+import com.example.flowoa.service.BulletinService;
+import com.example.flowoa.service.NotificationService;
+
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:bulletins;MODE=MySQL;DATABASE_TO_LOWER=TRUE")
+@ActiveProfiles("test")
+@Transactional
+class BulletinTests {
+    @Autowired private BulletinService service;
+    @Autowired private BulletinRepository bulletins;
+    @Autowired private BulletinRecipientRepository recipients;
+    @Autowired private EmployeeRepository employees;
+    @Autowired private NotificationService notices;
+    @Autowired private AuditService audit;
+
+    private Employee person(String login) {
+        return employees.findByUsername(login).orElseThrow();
+    }
+
+    private Long id(String login) { return person(login).getId(); }
+
+    private BulletinForm form() {
+        var f = new BulletinForm();
+        f.setSubmissionId(UUID.randomUUID());
+        f.setTitle("差旅费用管理制度");
+        f.setKind("POLICY");
+        f.setContent("第一条\n请保留纸质票据。");
+        f.setSignatureRequired(true);
+        var department = person("zhangwei").getDepartment();
+        f.setDepartments(List.of(department.getId() + "/" + department.getRevision()));
+        return f;
+    }
+
+    private BulletinService.Inbox received(Long employee, String state) {
+        return service.inbox(employee, "received", "POLICY", state, "差旅费用", 0);
+    }
+
+    @Test
+    void notificationReadAndArticleReadCannotReplaceAnExplicitSignature() {
+        var author = id("hr");
+        var reader = id("zhangwei");
+        var id = service.publish(author, form());
+        assertThat(notices.page(reader, false, 0)).anyMatch(n -> ("/bulletins/" + id).equals(n.getLink()));
+        notices.markAllRead(reader);
+        notices.clearRead(reader);
+        assertThat(received(reader, "unread").rows()).hasSize(1);
+        assertThatThrownBy(() -> service.sign(reader, id, 0)).hasMessageContaining("阅读");
+        var open = service.detail(reader, id, "all", 0);
+        assertThat(open.progress()).isNull();
+        assertThat(open.recipient().getReadAt()).isNotNull();
+        assertThat(open.recipient().getSignedAt()).isNull();
+        assertThat(received(reader, "unread").rows()).isEmpty();
+        assertThat(received(reader, "pending").rows()).hasSize(1);
+        assertThatThrownBy(() -> service.sign(reader, id, 1)).hasMessageContaining("过期");
+        service.sign(reader, id, 0);
+        var when = open.recipient().getSignedAt();
+        service.sign(reader, id, 0);
+        assertThat(open.recipient().getSignedAt()).isEqualTo(when);
+        assertThat(received(reader, "pending").rows()).isEmpty();
+        assertThat(received(reader, "signed").rows()).hasSize(1);
+        var progress = service.detail(author, id, "signed", 0);
+        assertThat(progress.progress().getSigned()).isOne();
+        assertThat(progress.progress().getSeen()).isOne();
+        assertThat(progress.people()).hasSize(1);
+        assertThat(audit.search("差旅费用", "签收制度", 0)).hasSize(1);
+    }
+
+    @Test
+    void transfersDoNotGrantOrRemoveAccessAndUnrelatedAdminsCannotReadPrivatePosts() {
+        var reader = person("zhangwei");
+        var newcomer = person("lina");
+        var department = reader.getDepartment();
+        var id = service.publish(id("hr"), form());
+        reader.setDepartment(newcomer.getDepartment());
+        newcomer.setDepartment(department);
+        employees.flush();
+        assertThat(service.detail(reader.getId(), id, "all", 0).recipient().getDepartmentName()).isEqualTo(department.getName());
+        assertThat(received(newcomer.getId(), "all").rows()).isEmpty();
+        for (var username : List.of("lina", "admin", "hr2")) {
+            var other = id(username);
+            assertThatThrownBy(() -> service.detail(other, id, "all", 0)).isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> service.sign(other, id, 0)).isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> service.withdraw(other, id, 0, "更正")).isInstanceOf(AccessDeniedException.class);
+        }
+        reader.setEnabled(false);
+        assertThatThrownBy(() -> service.detail(reader.getId(), id, "all", 0)).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void withdrawnContentLeavesTheInboxButEvidenceAndAuditRemain() {
+        var publisher = id("admin");
+        var reader = id("zhangwei");
+        var id = service.publish(publisher, form());
+        service.detail(reader, id, "all", 0);
+        service.sign(reader, id, 0);
+        assertThatThrownBy(() -> service.withdraw(publisher, id, 1, "需勘误")).hasMessageContaining("过期");
+        assertThatThrownBy(() -> service.withdraw(publisher, id, 0, " ")).hasMessageContaining("原因");
+        service.withdraw(publisher, id, 0, "需勘误");
+        assertThat(received(reader, "all").rows()).isEmpty();
+        assertThatThrownBy(() -> service.detail(reader, id, "all", 0)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.sign(id("manager"), id, 0)).hasMessageContaining("撤回");
+        assertThatThrownBy(() -> service.withdraw(publisher, id, 0, "重复撤回")).hasMessageContaining("撤回");
+        var record = service.detail(publisher, id, "signed", 0);
+        assertThat(record.bulletin().getWithdrawalReason()).isEqualTo("需勘误");
+        assertThat(record.people()).hasSize(1);
+        assertThat(service.inbox(publisher, "sent", "all", "withdrawn", "差旅费用", 0).rows()).hasSize(1);
+        assertThat(notices.page(reader, true, 0)).anyMatch(n -> n.getContent().contains("需勘误"));
+        assertThat(audit.search("差旅费用", "撤回制度", 0)).hasSize(1);
+    }
+
+    @Test
+    void staleDepartmentsDuplicateSubmissionsAndNonPublisherAreRejected() {
+        var actor = id("admin");
+        var f = form();
+        assertThatThrownBy(() -> service.publish(id("finance"), f)).isInstanceOf(AccessDeniedException.class);
+        f.setDepartments(List.of());
+        assertThatThrownBy(() -> service.publish(actor, f)).hasMessageContaining("选择");
+        f.setDepartments(List.of("1/99999"));
+        assertThatThrownBy(() -> service.publish(actor, f)).hasMessageContaining("已变更");
+        f.setScope("all");
+        f.setSignatureRequired(false);
+        var id = service.publish(actor, f);
+        assertThat(recipients.progress(id).getTotal()).isEqualTo(employees.countByEnabledTrue());
+        assertThatThrownBy(() -> service.publish(actor, f)).hasMessageContaining("已经发布");
+        assertThatThrownBy(() -> service.sign(id("lina"), id, 0)).hasMessageContaining("无需签收");
+    }
+
+    @Test
+    void paginatedListsRestrictByScopeAndEscapeSqlWildcards() {
+        var author = id("admin");
+        var reader = id("zhangwei");
+        for (int i = 0; i < 11; i++) {
+            var f = form();
+            f.setTitle("发布清单" + (i == 0 ? "50%_!" : i));
+            service.publish(author, f);
+        }
+        var first = service.inbox(reader, "received", "all", "pending", "发布清单", 0).rows();
+        var next = service.inbox(reader, "received", "all", "pending", "发布清单", 1).rows();
+        assertThat(first).hasSize(10);
+        assertThat(next).hasSize(1);
+        assertThat(first).extracting(BulletinRepository.Row::getId).doesNotContain(next.getContent().getFirst().getId());
+        assertThat(service.inbox(reader, "received", "all", "pending", "%_!", 0).rows()).hasSize(1);
+        assertThat(service.inbox(author, "sent", "POLICY", "active", "发布清单", 0).rows()).hasSize(10);
+    }
+
+    @Test
+    void publisherAndRecipientPagesAreAuthorizedAndEscapeBodyText(@Autowired WebApplicationContext context) throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        var hr = user(new OaUserDetails(person("hr")));
+        var reader = user(new OaUserDetails(person("zhangwei")));
+        mvc.perform(get("/bulletins/new").with(reader)).andExpect(status().isForbidden());
+        mvc.perform(post("/bulletins").with(reader).with(csrf())).andExpect(status().isForbidden());
+        var page = mvc.perform(get("/bulletins/new").with(hr)).andExpect(status().isOk()).andReturn();
+        var f = (BulletinForm) page.getModelAndView().getModel().get("form");
+        var result = mvc.perform(post("/bulletins").with(hr).with(csrf()).param("kind", "NOTICE")
+                        .param("submissionId", f.getSubmissionId().toString()).param("scope", "all")
+                        .param("title", "搬迁通知").param("signatureRequired", "true").param("content", "<script>block()</script>"))
+                .andExpect(status().is3xxRedirection()).andReturn();
+        var path = result.getResponse().getRedirectedUrl();
+        String list = mvc.perform(get("/bulletins").with(reader)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(list).contains("搬迁通知", path, "待签收");
+        String view = mvc.perform(get(path).with(reader)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(view).contains("&lt;script&gt;", "确认签收").doesNotContain("<script>block()", "接收进度");
+        mvc.perform(post(path + "/sign").with(reader).with(csrf()).param("revision", "0")).andExpect(redirectedUrl(path));
+        String signers = mvc.perform(get(path).with(hr).param("state", "signed")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(signers).contains("接收进度", "张伟", "撤回发布");
+        mvc.perform(post(path + "/withdraw").with(hr).with(csrf()).param("revision", "0").param("reason", "更正"))
+                .andExpect(redirectedUrl(path));
+        mvc.perform(get(path).with(reader)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void concurrentPublicationOfTheSameFormCreatesOnlyOneSnapshot() throws Exception {
+        var f = form();
+        f.setTitle("并发发布校验");
+        var actor = id("hr");
+        var gate = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var writes = List.of(1, 2).stream().map(index -> pool.submit(() -> {
+                gate.await(5, TimeUnit.SECONDS);
+                try {
+                    service.publish(actor, f);
+                    return "已发布";
+                } catch (BusinessException ex) {
+                    return ex.getMessage();
+                }
+            })).toList();
+            assertThat(List.of(writes.getFirst().get(10, TimeUnit.SECONDS), writes.getLast().get(10, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder("已发布", "这份内容已经发布，请在「我发布的」中查看");
+        }
+        assertThat(service.inbox(actor, "sent", "POLICY", "active", "并发发布", 0).rows()).hasSize(1);
+    }
+}

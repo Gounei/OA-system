@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('公告与制度')}"></head>
+<body>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('bulletins')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('公告与制度')}"></header>
+        <main class="page-content bulletins">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <a class="back-link" th:href="@{/bulletins}"><svg class="icon-sm"><use href="/icons.svg#arrow-left"></use></svg>公告与制度</a>
+                <a class="panel-link" th:if="${progress != null}" th:href="@{/bulletins(scope=sent)}">我发布的</a>
+            </div>
+            <div class="bulletin-grid" th:classappend="${progress == null} ? 'reading'">
+                <article class="panel bulletin-article">
+                    <header>
+                        <span class="bulletin-type" th:text="${b.label}"></span>
+                        <h1 class="page-title" th:text="${b.title}"></h1>
+                        <p class="page-subtitle" th:text="|${b.publisherName} · ${@fmt.dateTime(b.publishedAt)} 发布|"></p>
+                        <p class="page-subtitle" th:text="|接收范围　${b.audience}|"></p>
+                    </header>
+                    <div class="section-note danger" th:if="${b.withdrawnAt != null}"
+                         th:text="|${@fmt.dateTime(b.withdrawnAt)} 已撤回 · ${b.withdrawalReason}|"></div>
+                    <div class="bulletin-body" th:text="${b.content}"></div>
+                    <footer class="bulletin-receipt" th:if="${recipient != null and b.withdrawnAt == null}">
+                        <span class="text-muted" th:text="|${@fmt.dateTime(recipient.readAt)} 已读|"></span>
+                        <strong th:if="${recipient.signedAt != null}" th:text="|${@fmt.dateTime(recipient.signedAt)} 已签收|"></strong>
+                        <form th:if="${b.signatureRequired and recipient.signedAt == null}" method="post" id="sign"
+                              th:action="@{/bulletins/{id}/sign(id=${b.id})}" data-action="签收" data-safe="true"
+                              data-confirm="确认已阅读原文？签收后将向发布人显示你的签收时间。">
+                            <input type="hidden" name="revision" th:value="${b.revision}">
+                            <button type="submit" class="btn btn-primary">确认签收</button>
+                        </form>
+                    </footer>
+                </article>
+                <aside class="panel bulletin-progress" th:if="${progress != null}" id="progress">
+                    <h2>接收进度</h2>
+                    <p class="bulletin-numbers">
+                        <span th:text="|已读 ${progress.seen} / ${progress.total}|"></span>
+                        <span th:if="${b.signatureRequired}" th:text="|已签收 ${progress.signed} / ${progress.total}|"></span>
+                    </p>
+                    <nav class="bulletin-tabs" aria-label="筛选接收人">
+                        <a th:href="@{/bulletins/{id}#progress(id=${b.id})}" th:attr="aria-current=${detail.state == 'all' ? 'page' : null}">全部</a>
+                        <a th:href="@{/bulletins/{id}#progress(id=${b.id},state=unread)}" th:attr="aria-current=${detail.state == 'unread' ? 'page' : null}">未读</a>
+                        <th:block th:if="${b.signatureRequired}">
+                            <a th:href="@{/bulletins/{id}#progress(id=${b.id},state=pending)}" th:attr="aria-current=${detail.state == 'pending' ? 'page' : null}"
+                               th:text="${b.withdrawnAt == null ? '待签收' : '未签收'}"></a>
+                            <a th:href="@{/bulletins/{id}#progress(id=${b.id},state=signed)}" th:attr="aria-current=${detail.state == 'signed' ? 'page' : null}">已签收</a>
+                        </th:block>
+                    </nav>
+                    <div class="bulletin-person" th:each="p : ${people}">
+                        <div>
+                            <strong th:text="${p.employeeName}"></strong>
+                            <small th:text="|${p.departmentName} · ${p.employeeNo ?: ''}|"></small>
+                        </div>
+                        <div>
+                            <span th:if="${p.readAt == null}">未读</span>
+                            <small th:if="${p.readAt != null}" th:text="|已读 ${@fmt.smartTime(p.readAt)}|" th:title="${@fmt.dateTime(p.readAt)}"></small>
+                            <small th:if="${p.signedAt != null}" class="text-success" th:text="|已签收 ${@fmt.smartTime(p.signedAt)}|" th:title="${@fmt.dateTime(p.signedAt)}"></small>
+                        </div>
+                    </div>
+                    <div class="empty-state compact" th:if="${people.empty}"><p>没有符合条件的接收人</p></div>
+                    <nav class="pagination" th:if="${people.totalPages > 1}" aria-label="接收人分页">
+                        <a class="page-link" th:if="${people.hasPrevious()}"
+                           th:href="@{/bulletins/{id}#progress(id=${b.id},state=${detail.state},page=${people.number - 1})}">上一页</a>
+                        <span class="page-info" th:text="|${people.number + 1} / ${people.totalPages}|"></span>
+                        <a class="page-link" th:if="${people.hasNext()}"
+                           th:href="@{/bulletins/{id}#progress(id=${b.id},state=${detail.state},page=${people.number + 1})}">下一页</a>
+                    </nav>
+                    <details class="bulletin-withdraw" th:if="${b.withdrawnAt == null}">
+                        <summary>撤回发布</summary>
+                        <form method="post" th:action="@{/bulletins/{id}/withdraw(id=${b.id})}" data-action="撤回"
+                              data-confirm="撤回后接收人将无法再查看或签收。已读人员会收到撤回原因，原有记录保留。">
+                            <input type="hidden" name="revision" th:value="${b.revision}">
+                            <div class="form-field">
+                                <label for="reason">撤回原因</label>
+                                <textarea rows="2" name="reason" required maxlength="200" id="reason" placeholder="已读人员会收到此说明"></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-danger-solid btn-sm">撤回发布</button>
+                        </form>
+                    </details>
+                </aside>
+            </div>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

@@ -22,9 +22,11 @@ public class CalendarHandoverService {
     private final MeetingInviteRepository invites;
     private final EventService calendar;
     private final AuditService audit;
+    private final WorkTaskService tasks;
 
     public CalendarHandoverService(EmployeeRepository employees, CalendarEventRepository events,
-            MeetingInviteRepository invites, EventService calendar, AuditService audit) {
+            MeetingInviteRepository invites, EventService calendar, AuditService audit, WorkTaskService tasks) {
+        this.tasks = tasks;
         this.employees = employees;
         this.events = events;
         this.invites = invites;
@@ -32,7 +34,7 @@ public class CalendarHandoverService {
         this.audit = audit;
     }
 
-    public record Preview(long hosted, long invited, List<Employee> candidates) {}
+    public record Preview(long hosted, long invited, long returning, List<Employee> candidates) {}
 
     Preview preview(Long person, Long actor) {
         var now = LocalDateTime.now();
@@ -40,7 +42,7 @@ public class CalendarHandoverService {
         long invited = invites.countByEmployeeIdAndEventCancelledFalseAndEventEndsAtAfter(person, now);
         List<Employee> candidates = hosted == 0 ? List.of() : employees.directory().stream()
                 .filter(e -> !e.getId().equals(person) && !e.getId().equals(actor)).toList();
-        return new Preview(hosted, invited, candidates);
+        return new Preview(hosted, invited, tasks.pendingReturns(person), candidates);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -70,6 +72,7 @@ public class CalendarHandoverService {
             // 参与人变更也更新日程版本，旧编辑页无法重新加回已停用人员。
             event.setUpdatedAt(now);
         }
+        tasks.returnAssignments(person, actor);
     }
 
     private void changeHost(CalendarEvent event, Employee actor, Employee person, Employee successor) {

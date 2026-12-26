@@ -38,6 +38,8 @@
                             <a th:if="${totals.payment > 0}" th:href="@{/todos(kind='payment')}">待登记付款 <b th:text="${totals.payment}"></b></a>
                             <a th:if="${totals.receipt > 0}" th:href="@{/todos(kind='receipt')}">待收货 <b th:text="${totals.receipt}"></b></a>
                             <a th:if="${totals.seal > 0}" th:href="@{/todos(kind='seal')}">待用印 <b th:text="${totals.seal}"></b></a>
+                            <a th:if="${totals.task > 0}" th:href="@{/todos(kind='task')}">我的任务 <b th:text="${totals.task}"></b></a>
+                            <a th:if="${totals.bulletin > 0}" th:href="@{/todos(kind='bulletin')}">待签收 <b th:text="${totals.bulletin}"></b></a>
                             <a th:if="${totals.invitation > 0}" th:href="@{/todos(kind='invitation')}">待回复日程 <b th:text="${totals.invitation}"></b></a>
                         </div>
                         <a class="pending-row" th:each="item : ${deskQueue.items}" th:href="${item.url}"
@@ -47,7 +49,7 @@
                                 <strong th:text="${item.title}"></strong>
                                 <small th:text="${item.description}"></small>
                             </span>
-                            <span class="priority" th:if="${item.urgent}">加急</span>
+                            <span class="priority" th:if="${item.urgent}" th:text="${item.kind == 'task' ? '逾期' : '加急'}">加急</span>
                             <time th:text="${@fmt.smartTime(item.time)}"></time>
                             <span class="review-link" th:text="${item.action}"></span>
                         </a>
@@ -148,6 +150,18 @@
                                 <span th:text="${entry.title}"></span>
                             </a>
                         </div>
+                    </section>
+                    <section class="panel desk-bulletins">
+                        <div class="section-head">
+                            <h2>公告与制度</h2>
+                            <a class="panel-link" th:href="@{/bulletins}">查看全部 <svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg></a>
+                        </div>
+                        <p class="desk-clear" th:if="${bulletins.empty}">暂无公告</p>
+                        <a class="desk-news" th:each="b : ${bulletins}" th:href="@{/bulletins/{id}(id=${b.id})}">
+                            <span th:text="${b.title}"></span>
+                            <small th:if="${b.signatureRequired and b.signedAt == null}">待签收</small>
+                            <time th:text="${#temporals.format(b.publishedAt,'MM/dd')}"></time>
+                        </a>
                     </section>
                     <section class="distribution panel">
                         <div class="section-head">

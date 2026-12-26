@@ -11,7 +11,7 @@
             <div class="page-head">
                 <h1 class="page-title">待办中心</h1>
                 <span class="page-subtitle" th:if="${items.totalElements > 1}"
-                      th:text="${selected.kind == 'invitation' ? '按日程开始时间排序' : '加急优先，时间从早到晚'}"></span>
+                      th:text="${selected.kind == 'invitation' ? '按日程开始时间排序' : '加急与逾期优先，时间从早到晚'}"></span>
             </div>
             <section class="panel" aria-label="我的待办">
                 <nav class="todo-tabs" aria-label="按待办类型筛选">
@@ -27,7 +27,7 @@
                             <span class="todo-main">
                                 <span class="todo-heading">
                                     <strong th:text="${item.title}" th:title="${item.title}"></strong>
-                                    <span th:if="${item.urgent}" class="todo-urgent">加急</span>
+                                    <span th:if="${item.urgent}" class="todo-urgent" th:text="${item.kind == 'task' ? '逾期' : '加急'}">加急</span>
                                 </span>
                                 <span class="todo-caption" th:text="${item.description}"></span>
                             </span>
@@ -37,6 +37,8 @@
                                     <span th:case="'invitation'">开始</span>
                                     <span th:case="'approval'">转入</span>
                                     <span th:case="'correction'">退回</span>
+                                    <span th:case="'task'">截止</span>
+                                    <span th:case="'bulletin'">发布</span>
                                     <span th:case="*">通过</span>
                                 </span>
                             </time>

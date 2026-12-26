@@ -91,4 +91,24 @@ public interface WorkspaceSearchRepository extends Repository<ApprovalApplicatio
             """ + EVENTS + " order by e.startsAt desc, e.id desc",
             countQuery = "select count(e) " + EVENTS)
     Page<EventHit> events(String term, Long person, Pageable page);
+
+    interface CollaborationHit {
+        Long getId();
+        String getTitle();
+        String getPerson();
+        LocalDateTime getTime();
+        String getCategory();
+    }
+
+    @Query(value = "select w.id as id, w.title as title, w.assignee.fullName as person, "
+            + "w.dueAt as time, w.status as category " + WorkTaskRepository.VISIBLE + WorkTaskRepository.MATCH
+            + " order by w.updatedAt desc, w.id desc",
+            countQuery = "select count(w)" + WorkTaskRepository.VISIBLE + WorkTaskRepository.MATCH)
+    Page<CollaborationHit> tasks(String term, Long employeeId, Pageable page);
+
+    @Query(value = "select b.id as id, b.title as title, b.publisherName as person, "
+            + "b.publishedAt as time, b.kind as category " + BulletinRepository.VISIBLE + BulletinRepository.MATCH
+            + " order by b.publishedAt desc, b.id desc",
+            countQuery = "select count(b) " + BulletinRepository.VISIBLE + BulletinRepository.MATCH)
+    Page<CollaborationHit> bulletins(String term, Long employeeId, Pageable page);
 }

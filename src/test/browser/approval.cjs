@@ -254,10 +254,97 @@ async function checkChat(owner, guest, other) {
     await owner.locator('.mine small').filter({hasText: '已读'}).first().waitFor();
     await owner.reload();
     await owner.locator('.bubble').filter({hasText: reply}).first().waitFor();
+    const row = owner.locator('[data-message-id]').filter({hasText: reply}).last();
+    await row.hover();
+    await row.locator('.line-task').click();
+    assert.equal(await owner.inputValue('#title'), reply);
+    assert.equal(await owner.locator('#assigneeId option').count(), 2);
+    await owner.click('.work-editor button[type=submit]');
+    await owner.locator('.work-from a').click();
+    await owner.locator('#chatContext .bubble').filter({hasText: reply}).first().waitFor();
     await guest.click('.return-chats');
     await guest.locator('.chat-person').first().waitFor();
     assert.equal(await guest.locator('#recent b').count(), 0);
     console.log('PASS 通讯录私聊、跨账号收发、历史、已读、文本转义与移动端返回');
+}
+
+async function checkMeetingActions(owner, guest, other, path, day) {
+    const title = '核对首批设备验收单';
+    await owner.goto(path);
+    await owner.locator('.minutes-links a[href$="/minutes"]').click();
+    await owner.fill('#minutesContent', '商定按交付清单验收，技术部负责核对设备。');
+    await owner.click('button[value=publish]');
+    await owner.click('#confirmDialog button[value=confirm]');
+    await owner.locator('.minutes-text').waitFor();
+    await guest.goto(path + '/minutes');
+    assert.match(await guest.innerText('.minutes-text'), /按交付清单验收/);
+    await owner.locator('.minutes-sidebar a[href^="/tasks/new"]').click();
+    await owner.fill('#title', title);
+    await owner.locator('#assigneeId').evaluate(el => el.tomselect.setValue(
+        Array.from(el.options).find(o => o.textContent.includes('周启航')).value));
+    await owner.fill('#dueDate', day.replaceAll('-', ''));
+    await owner.fill('#dueTime', '1630');
+    await owner.click('.work-editor button[type=submit]');
+    await owner.waitForURL(/\/tasks\/\d+$/);
+    const task = new URL(owner.url()).pathname;
+    await guest.goto('/todos?kind=task');
+    assert.match(await guest.innerText('main'), /核对首批设备验收单/);
+    const search = '/search?type=tasks&q=' + encodeURIComponent(title);
+    await owner.goto(search);
+    await owner.locator('main a[href="' + task + '"]').waitFor();
+    await other.goto(search);
+    assert.equal(await other.locator('a[href="' + task + '"]').count(), 0);
+    await guest.setViewportSize({width: 375, height: 812});
+    await guest.goto('/calendar?date=' + day);
+    await guest.locator('.day-agenda a[href="' + task + '"]').click();
+    await guest.click('button[value=start]');
+    await guest.fill('textarea[name=note]', '已与仓储核对数量');
+    await guest.click('button[value=comment]');
+    await guest.locator('.work-history article').filter({hasText: '已与仓储核对数量'}).waitFor();
+    assert.ok(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await guest.click('button[value=complete]');
+    await guest.locator('.work-state[data-state=DONE]').waitFor();
+    await guest.goto('/todos?kind=task');
+    assert.doesNotMatch(await guest.innerText('main'), /核对首批设备验收单/);
+    await owner.goto(path + '/minutes');
+    assert.match(await owner.innerText('.minutes-task'), /已完成/);
+    await guest.setViewportSize({width: 1440, height: 920});
+    console.log('PASS 发布纪要、指派行动项、权限过滤、待办日历同步、手机更新与办结');
+}
+
+async function checkBulletin(admin, owner) {
+    const title = '会议室使用规范';
+    await admin.goto('/bulletins/new');
+    await admin.fill('#title', title);
+    await admin.fill('#content', '请按实际使用时间预约，会议结束后及时释放会议室。');
+    await admin.check('input[name=scope][value=all]');
+    if (!await admin.isChecked('[name=signatureRequired]')) await admin.click('.bulletin-settings .switch-track');
+    await admin.click('#bulletinForm button[type=submit]');
+    await admin.click('#confirmDialog button[value=confirm]');
+    await admin.waitForURL(/\/bulletins\/\d+$/);
+    const link = new URL(admin.url()).pathname;
+    await owner.goto('/dashboard');
+    await owner.locator('.desk-news[href="' + link + '"]').click();
+    await owner.goto('/todos?kind=bulletin');
+    await owner.locator('main a[href="' + link + '"]').click();
+    await owner.click('#sign button');
+    await owner.click('#confirmDialog button[value=confirm]');
+    await owner.locator('main strong').filter({hasText: '已签收'}).first().waitFor();
+    await owner.goto('/todos?kind=bulletin');
+    assert.equal(await owner.locator('main a[href="' + link + '"]').count(), 0);
+    await admin.reload();
+    assert.match(await admin.innerText('#progress'), /已签收 1/);
+    const search = '/search?type=bulletins&q=' + encodeURIComponent(title);
+    await owner.goto(search);
+    await owner.locator('main a[href="' + link + '"]').waitFor();
+    await admin.locator('details:has(#reason) summary').click();
+    await admin.fill('#reason', '会议室规则更新');
+    await admin.click('form:has(#reason) button[type=submit]');
+    await admin.click('#confirmDialog button[value=confirm]');
+    await admin.locator('.flash-success').waitFor();
+    await owner.reload();
+    assert.equal(await owner.locator('main a[href="' + link + '"]').count(), 0);
+    console.log('PASS 公告发布、工作台、阅读保留待办、显式签收及进度');
 }
 
 async function checkPlanner(owner, guest, other) {
@@ -323,6 +410,7 @@ async function checkPlanner(owner, guest, other) {
     await other.locator('#roomList button').first().filter({hasText: '已预订'}).waitFor();
     await guest.goto('/calendar?date=' + day);
     assert.match(await guest.innerText('.day-agenda'), /供应商交付计划评审/);
+    await checkMeetingActions(owner, guest, other, path, day);
     await owner.goto(path + '/edit');
     await owner.fill('#startTime', '0930');
     await submit(owner);
@@ -334,7 +422,7 @@ async function checkPlanner(owner, guest, other) {
     await owner.click('#cancelEvent button');
     await owner.click('#confirmDialog button[value=confirm]');
     await owner.waitForURL('**/calendar?date=' + day);
-    await other.reload();
+    await other.goto(slot);
     await other.locator('#roomList button').first().filter({hasText: '空闲'}).waitFor();
 
     await owner.goto('/calendar/new?date=' + day);
@@ -560,6 +648,7 @@ async function check(browser) {
     await checkCollaboration(browser, owner, manager, finance, admin);
     await checkChat(owner, manager, finance);
     await checkPlanner(owner, manager, finance);
+    await checkBulletin(admin, owner);
     await checkOrganization(admin, owner, manager);
     assert.deepEqual(errors, []);
     console.log('PASS 角色汇总、日期边界、角标与列表轮询、经理及财务审批、撤回提醒');

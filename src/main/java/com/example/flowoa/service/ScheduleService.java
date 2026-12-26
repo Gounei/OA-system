@@ -19,15 +19,18 @@ import com.example.flowoa.domain.MeetingInvite;
 import com.example.flowoa.repository.ApprovalApplicationRepository;
 import com.example.flowoa.repository.CalendarEventRepository;
 import com.example.flowoa.repository.MeetingInviteRepository;
+import com.example.flowoa.repository.WorkTaskRepository;
 
 @Service
 public class ScheduleService {
     private final ApprovalApplicationRepository applications;
     private final CalendarEventRepository events;
     private final MeetingInviteRepository invites;
+    private final WorkTaskRepository tasks;
 
     public ScheduleService(ApprovalApplicationRepository applications, CalendarEventRepository events,
-                           MeetingInviteRepository invites) {
+                           MeetingInviteRepository invites, WorkTaskRepository tasks) {
+        this.tasks = tasks;
         this.applications = applications;
         this.events = events;
         this.invites = invites;
@@ -47,6 +50,7 @@ public class ScheduleService {
         public LocalDate getStartDate() { return start.toLocalDate(); }
 
         public String getTimeLabel() {
+            if ("task".equals(kind)) return TIME.format(start) + " 截止";
             if (allDay) {
                 var last = end.minusDays(1);
                 return start.isEqual(last) ? "全天" : DAY.format(start) + " – " + DAY.format(last) + " 全天";
@@ -81,6 +85,9 @@ public class ScheduleService {
         var own = calendar.stream().filter(e -> !e.isMeeting() && owner.equals(e.getOrganizer().getId())).toList();
         Set<Long> shared = own.isEmpty() ? Set.of() : invites.sharedIds(own);
         calendar.forEach(e -> entries.add(Entry.from(e, responses.get(e.getId()), shared.contains(e.getId()))));
+        tasks.deadlines(owner, first.atStartOfDay(), until.atStartOfDay()).forEach(w ->
+                entries.add(new Entry(w.getTitle(), "/tasks/" + w.getId(), "task", "任务", w.getStatusLabel(),
+                        null, w.getDueAt(), w.getDueAt().plusNanos(1), false)));
         entries.sort(Comparator.comparing(Entry::start));
         return first.datesUntil(until).map(day -> new Day(day, ChineseCalendar.of(day),
                 entries.stream().filter(e -> e.start().isBefore(day.plusDays(1).atStartOfDay())

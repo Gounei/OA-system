@@ -27,18 +27,25 @@ import com.example.flowoa.repository.MeetingRoomRepository;
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.ContactService;
 import com.example.flowoa.service.EventService;
+import com.example.flowoa.service.MeetingMinutesService;
+import com.example.flowoa.service.WorkTaskService;
 
 @Controller
 @RequestMapping("/calendar")
 public class EventController {
     private final EventService service;
     private final ContactService contacts;
+    private final MeetingMinutesService minutes;
+    private final WorkTaskService tasks;
     private final MeetingRoomRepository rooms;
     private final EmployeeRepository employees;
     private final MeetingInviteRepository invites;
 
     public EventController(EventService service, MeetingRoomRepository rooms, EmployeeRepository employees,
-                           MeetingInviteRepository invites, ContactService contacts) {
+                           MeetingInviteRepository invites, ContactService contacts,
+                           MeetingMinutesService minutes, WorkTaskService tasks) {
+        this.minutes = minutes;
+        this.tasks = tasks;
         this.contacts = contacts;
         this.service = service;
         this.rooms = rooms;
@@ -109,6 +116,7 @@ public class EventController {
     public String view(@AuthenticationPrincipal OaUserDetails user, @PathVariable Long id, Model model) {
         var view = service.detail(id, user.getId());
         model.addAttribute("view", view);
+        model.addAttribute("canOpenMinutes", minutes.canOpen(view));
         model.addAttribute("event", view.event());
         boolean ended = !view.event().getEndsAt().isAfter(LocalDateTime.now());
         model.addAttribute("ended", ended);
@@ -117,6 +125,44 @@ public class EventController {
         }
         model.addAttribute("accepted", view.guests().stream().filter(i -> "ACCEPTED".equals(i.getResponse())).count());
         return "calendar/detail";
+    }
+
+    @GetMapping("/events/{id}/minutes")
+    public String minutes(@AuthenticationPrincipal OaUserDetails user, @PathVariable Long id,
+            @RequestParam(required = false) Integer version, @RequestParam(defaultValue = "false") boolean edit,
+            Model model) {
+        var view = minutes.read(id, user.getId(), version);
+        boolean editing = view.owner() && version == null && (edit || view.edition() == 0);
+        return minutesPage(view, user.getId(), editing, view.content(), model);
+    }
+
+    private String minutesPage(MeetingMinutesService.View view, Long actorId, boolean editing, String content, Model model) {
+        model.addAttribute("minutes", view);
+        model.addAttribute("event", view.event());
+        model.addAttribute("editing", editing);
+        model.addAttribute("content", content);
+        model.addAttribute("limit", MeetingMinutesService.MAX_LENGTH);
+        model.addAttribute("actions", tasks.meetingActions(view.event().getId(), actorId));
+        return "calendar/minutes";
+    }
+
+    @PostMapping("/events/{id}/minutes")
+    public String saveMinutes(@AuthenticationPrincipal OaUserDetails user, @PathVariable Long id,
+            @RequestParam long eventRevision, @RequestParam long editVersion, @RequestParam String content,
+            @RequestParam String action, Model model, RedirectAttributes flash) {
+        boolean publish = "publish".equals(action);
+        try {
+            if (!publish && !"draft".equals(action)) throw new BusinessException("请选择保存草稿或发布");
+            int edition = minutes.save(id, user.getId(), eventRevision, editVersion, content, publish);
+            flash.addFlashAttribute("success", publish ? "第 " + edition + " 版会议纪要已发布" : "会议纪要草稿已保存");
+            return "redirect:/calendar/events/" + id + "/minutes";
+        } catch (BusinessException ex) {
+            var view = minutes.read(id, user.getId(), null);
+            if (!view.owner()) throw ex;
+            model.addAttribute("formError", ex.getMessage());
+            model.addAttribute("stale", view.event().getRevision() != eventRevision || view.editVersion() != editVersion);
+            return minutesPage(view, user.getId(), true, content, model);
+        }
     }
 
     @PostMapping("/events/{id}/reply")

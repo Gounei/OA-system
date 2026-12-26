@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('会议纪要')}"></head>
+<body class="minutes-page">
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('calendar')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('会议纪要')}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <a class="back-link" th:href="@{/calendar/events/{id}(id=${event.id})}">
+                    <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-left"></use></svg>返回会议
+                </a>
+                <a class="btn btn-secondary btn-sm" th:if="${minutes.owner and !editing}"
+                   th:href="@{/calendar/events/{id}/minutes(id=${event.id},edit=true)}">修订纪要</a>
+            </div>
+
+            <div class="minutes-layout">
+                <article class="panel minutes-document">
+                    <header>
+                        <h1 class="page-title" th:text="${event.title}"></h1>
+                        <div class="minutes-meta">
+                            <span th:text="${@fmt.dateTime(event.startsAt)}"></span>
+                            <span th:text="|组织者 ${event.organizer.fullName}|"></span>
+                        </div>
+                    </header>
+                    <form th:if="${editing}" id="minutesEditor" method="post"
+                          th:action="@{/calendar/events/{id}/minutes(id=${event.id})}">
+                        <input type="hidden" name="eventRevision" th:value="${event.revision}">
+                        <input type="hidden" name="editVersion" th:value="${minutes.editVersion}">
+                        <div class="section-note danger" role="alert" th:if="${formError != null}">
+                            <span th:text="${formError}"></span>
+                        </div>
+                        <div class="form-field">
+                            <label for="minutesContent">会议纪要</label>
+                            <textarea id="minutesContent" name="content" rows="15" required th:maxlength="${limit}"
+                                      aria-describedby="visibilityHint" placeholder="记录会议结论、讨论要点和后续安排…"
+                                      th:text="${content}"></textarea>
+                            <div class="minutes-editor-foot">
+                                <span th:if="${minutes.edition == 0 and minutes.updatedAt != null}"
+                                      th:text="|草稿保存于 ${@fmt.dateTime(minutes.updatedAt)}|"></span>
+                                <span th:if="${minutes.edition > 0}" th:text="|正在修订第 ${minutes.edition} 版|"></span>
+                                <span id="minutesCount" th:text="|${#strings.length(content)} / ${limit}|"></span>
+                            </div>
+                            <p id="visibilityHint" class="field-hint">草稿仅自己可见。发布后，未拒绝邀请的参会人可查看纪要和历史版本。</p>
+                        </div>
+                        <div class="minutes-buttons" th:unless="${stale == true}">
+                            <button class="btn btn-secondary" type="submit" name="action" value="draft">保存草稿</button>
+                            <button class="btn btn-primary" type="submit" name="action" value="publish"
+                                    th:text="${minutes.history.empty ? '发布纪要' : '发布新版本'}">发布纪要</button>
+                        </div>
+                        <a class="panel-link" th:if="${stale == true}"
+                           th:href="@{/calendar/events/{id}/minutes(id=${event.id})}" target="_blank" rel="noopener">在新窗口查看最新版本</a>
+                    </form>
+
+                    <section th:unless="${editing}" aria-labelledby="editionHeading">
+                        <div class="minutes-edition">
+                            <h2 id="editionHeading" th:text="|会议纪要 · 第 ${minutes.edition} 版|"></h2>
+                            <span th:text="|${minutes.authorName} 发布于 ${@fmt.dateTime(minutes.updatedAt)}|"></span>
+                        </div>
+                        <div class="minutes-text" th:text="${content}"></div>
+                    </section>
+                </article>
+
+                <aside class="minutes-sidebar" aria-label="会议跟进">
+                    <section class="panel">
+                        <div class="minutes-section-head">
+                            <h2>行动项</h2>
+                            <a th:if="${minutes.owner}" class="panel-link" th:href="@{/tasks/new(meetingId=${event.id})}">新建行动项</a>
+                        </div>
+                        <p class="field-hint" th:if="${actions.empty}" th:text="${minutes.owner ? '暂无行动项' : '暂无与你相关的行动项'}"></p>
+                        <ul th:unless="${actions.empty}">
+                            <li th:each="task : ${actions}">
+                                <a class="minutes-task" th:href="@{/tasks/{id}(id=${task.id})}">
+                                    <strong th:text="${task.title}"></strong>
+                                    <span class="minutes-meta">
+                                        <span th:text="${task.owner}"></span>
+                                        <span th:text="${task.status}"></span>
+                                        <span th:if="${task.dueAt != null}" th:text="|${@fmt.dateTime(task.dueAt)} 截止|"></span>
+                                    </span>
+                                </a>
+                            </li>
+                        </ul>
+                    </section>
+                    <section class="panel" th:unless="${minutes.history.empty}">
+                        <h2>发布记录</h2>
+                        <ol>
+                            <li th:each="item : ${minutes.history}">
+                                <a class="minutes-history" th:href="@{/calendar/events/{id}/minutes(id=${event.id},version=${item.edition})}"
+                                   th:attr="aria-current=${!editing and minutes.edition == item.edition ? 'page' : null}">
+                                    <strong th:text="|第 ${item.edition} 版|"></strong>
+                                    <span th:text="|${item.authorName} · ${@fmt.dateTime(item.updatedAt)}|"></span>
+                                </a>
+                            </li>
+                        </ol>
+                    </section>
+                </aside>
+            </div>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:if="${editing}" th:src="@{/js/minutes.js}"></script>
+</body>
+</html>

@@ -34,7 +34,7 @@ public class TodoService {
     }
 
     public record Summary(long total, long approval, long correction, long payment,
-                          long receipt, long seal, long invitation) {}
+                          long receipt, long seal, long invitation, long task, long bulletin) {}
     public record Item(String kind, String label, String title, String description, String action, String url,
                        LocalDateTime time, boolean urgent, long id) {}
     public record Overview(Summary summary, List<Item> items) {}
@@ -72,6 +72,8 @@ public class TodoService {
         if (execution.isCustodian(user.getUsername()))
             filters.add(new Filter("seal", "待用印", summary.seal()));
         filters.add(new Filter("invitation", "待回复日程", summary.invitation()));
+        filters.add(new Filter("task", "我的任务", summary.task()));
+        filters.add(new Filter("bulletin", "待签收", summary.bulletin()));
         var selected = filters.stream().filter(f -> f.kind().equals(kind)).findFirst().orElse(filters.getFirst());
         int last = (int) ((selected.count() - 1) / PAGE_SIZE);
         var request = PageRequest.of(Math.clamp(page, 0, last), PAGE_SIZE);
@@ -104,9 +106,10 @@ public class TodoService {
                 else receipt++;
             }
         }
-        long total = counts.approval() + counts.correction() + counts.payment() + receipt + seal + counts.invitation();
+        long total = counts.approval() + counts.correction() + counts.payment() + receipt + seal + counts.invitation()
+                + counts.task() + counts.bulletin();
         var summary = new Summary(total, counts.approval(), counts.correction(), counts.payment(),
-                receipt, seal, counts.invitation());
+                receipt, seal, counts.invitation(), counts.task(), counts.bulletin());
         return new Snapshot(now, summary, openIds);
     }
 
@@ -125,6 +128,10 @@ public class TodoService {
                     "/payments?keyword=" + URLEncoder.encode(row.details(), StandardCharsets.UTF_8));
             case "receipt" -> item(row, "待收货", row.details(), "登记收货", app + "#execution");
             case "seal" -> item(row, "待用印", details, "登记用印", app + "#execution");
+            case "task" -> item(row, "我的任务", row.person() + " 创建 · "
+                    + ("DOING".equals(row.details()) ? "进行中" : "待开始"), "处理任务", "/tasks/" + row.id());
+            case "bulletin" -> item(row, "待签收", row.person() + " 发布了"
+                    + ("POLICY".equals(row.details()) ? "制度" : "公告"), "查看原文", "/bulletins/" + row.id());
             case "invitation" -> item(row, "待回复日程", row.person() + " 邀请你参加" + row.details(),
                     "回复邀请", "/calendar/events/" + row.id() + "#replyForm");
             default -> throw new IllegalStateException("未知待办类型");

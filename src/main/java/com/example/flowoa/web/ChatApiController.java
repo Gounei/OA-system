@@ -21,8 +21,28 @@ public class ChatApiController {
 
     @GetMapping
     public ChatService.Sync sync(@AuthenticationPrincipal OaUserDetails user,
-            @RequestParam(required = false) Long peer, @RequestParam(defaultValue = "0") long after) {
-        return chat.sync(user.getId(), peer, after);
+            @RequestParam(required = false) Long peer, @RequestParam(required = false) Long after,
+            @RequestParam(defaultValue = "false") boolean resume) {
+        return chat.sync(user.getId(), peer, after, resume);
+    }
+
+    // 检索词可能包含私聊正文，仅通过 POST 请求体传递。
+    @PostMapping("/{peer}/search")
+    public ChatService.Batch search(@AuthenticationPrincipal OaUserDetails user, @PathVariable Long peer,
+                                    @RequestParam String q, @RequestParam(required = false) Long before) {
+        return chat.search(user.getId(), peer, q, before == null ? Long.MAX_VALUE : before);
+    }
+
+    @GetMapping("/{peer}/context")
+    public ChatService.Context context(@AuthenticationPrincipal OaUserDetails user, @PathVariable Long peer,
+                                       @RequestParam long messageId) {
+        return chat.context(user.getId(), peer, messageId);
+    }
+
+    @GetMapping("/{peer}/newer")
+    public ChatService.Batch newer(@AuthenticationPrincipal OaUserDetails user, @PathVariable Long peer,
+                                   @RequestParam long after) {
+        return chat.newer(user.getId(), peer, after);
     }
 
     @GetMapping("/{peer}/history")

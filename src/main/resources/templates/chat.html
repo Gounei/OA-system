@@ -19,18 +19,49 @@
                     <nav id="recent" aria-label="最近会话"></nav>
                     <p class="chat-quiet" id="noChats" hidden></p>
                 </aside>
+                <aside id="chatFinder" th:if="${peer != null}" aria-label="查找聊天记录" hidden>
+                    <header>
+                        <h2>查找聊天记录</h2>
+                        <button type="button" class="panel-link" id="closeFinder">返回会话</button>
+                    </header>
+                    <form id="findForm" class="chat-search" method="post" role="search">
+                        <input type="search" id="findTerm" aria-label="搜索当前会话" maxlength="100"
+                               autocomplete="off" placeholder="搜索当前会话" enterkeyhint="search">
+                        <button class="btn btn-secondary btn-sm" type="submit">查找</button>
+                    </form>
+                    <p class="chat-quiet" id="findStatus" role="status">输入关键词查找聊天记录</p>
+                    <div id="findList">
+                        <div id="matches"></div>
+                        <button class="chat-more" id="findMore" type="button" hidden>更多结果</button>
+                    </div>
+                </aside>
                 <section class="chat-room" th:if="${peer != null}">
                     <header>
                         <a class="return-chats" th:href="@{/chat}" aria-label="返回会话列表"><svg class="icon"><use href="/icons.svg#arrow-left"></use></svg></a>
                         <h2 th:text="${peer.name}"></h2>
                         <span th:text="${peer.department + (#strings.isEmpty(peer.position) ? '' : ' · ' + peer.position)}"></span>
+                        <button type="button" id="openFinder" aria-controls="chatFinder" aria-expanded="false">
+                            <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#search"></use></svg>查找记录
+                        </button>
                     </header>
+                    <section id="chatContext" aria-label="历史消息上下文" hidden>
+                        <div class="context-bar">
+                            <span id="contextStatus" role="status">查看历史消息</span>
+                            <button type="button" class="panel-link" id="backLive">回到最新</button>
+                        </div>
+                        <div id="contextScroll" tabindex="0">
+                            <button type="button" id="contextOlder" class="chat-more" hidden>查看更早消息</button>
+                            <div id="contextLines"></div>
+                            <button type="button" id="contextNewer" class="chat-more" hidden>查看后续消息</button>
+                        </div>
+                    </section>
                     <div id="chatScroll" tabindex="0" aria-label="聊天记录">
                         <button type="button" id="older" hidden>查看更早消息</button>
                         <p id="noLines" class="chat-quiet" hidden>还没有消息</p>
                         <div id="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
                     </div>
                     <button id="jump" type="button" hidden>有新消息 ↓</button>
+                    <div id="outbox" aria-live="polite" hidden></div>
                     <form th:if="${peer.enabled}" id="compose" method="post" th:action="@{/api/chat/{peer}/send(peer=${peer.id})}">
                         <textarea name="body" id="chatBody" rows="3" maxlength="2000" aria-label="消息内容" autocomplete="off" th:placeholder="|发消息给${peer.name}|"></textarea>
                         <footer>
@@ -39,7 +70,7 @@
                             <button type="submit" class="btn btn-primary" disabled>发送</button>
                         </footer>
                     </form>
-                    <p class="chat-quiet" th:unless="${peer.enabled}">该同事的账号已停用，无法发送消息。</p>
+                    <p class="chat-quiet" id="peerDisabled" th:unless="${peer.enabled}">该同事的账号已停用，无法发送消息。</p>
                 </section>
                 <div class="chat-welcome" th:unless="${peer != null}">
                     <h2 id="welcomeTitle">选择会话</h2>

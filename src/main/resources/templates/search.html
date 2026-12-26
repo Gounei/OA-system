@@ -15,7 +15,7 @@
             <form class="search-mobile" role="search" method="get" th:action="@{/search}">
                 <input type="hidden" name="type" th:value="${searchType}">
                 <input type="search" name="q" id="searchTerm" maxlength="80" enterkeyhint="search"
-                       aria-label="搜索关键词" th:value="${searchQuery}" placeholder="搜索申请、同事、日程或应用">
+                       aria-label="搜索关键词" th:value="${searchQuery}" placeholder="搜索申请、同事、日程、任务、公告或应用">
                 <button class="btn btn-primary" type="submit">搜索</button>
             </form>
             <div class="panel search-results">
@@ -26,7 +26,7 @@
                 </nav>
                 <div class="search-empty" th:if="${searchQuery.empty}">
                     <h2 class="panel-title">输入关键词开始搜索</h2>
-                    <p class="panel-subtitle">可以搜索申请标题或编号、同事姓名、日程地点和应用名称。</p>
+                    <p class="panel-subtitle">可搜索申请、同事、日程、任务、公告与制度，以及应用名称。</p>
                 </div>
                 <div class="search-empty" th:if="${!searchQuery.empty and results.sections.empty}">
                     <h2 class="panel-title">没有匹配的结果</h2>

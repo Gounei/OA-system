@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('任务中心')}"></head>
+<body class="tasks">
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('tasks')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('任务中心')}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="work-sheet">
+                <a class="back-link" th:href="@{/tasks(scope=${detail.mine ? 'mine' : 'created'},state=${task.active ? 'active' : #strings.toLowerCase(task.status)})}">
+                    <svg class="icon-sm"><use href="/icons.svg#arrow-left"></use></svg>返回任务中心
+                </a>
+                <div class="panel work-detail" th:with="path=@{/tasks/{id}(id=${task.id})}">
+                    <section class="work-summary">
+                        <div class="work-from">
+                            <span class="work-state" th:attr="data-state=${task.status}" th:text="${task.statusLabel}"></span>
+                            <a class="panel-link" th:if="${detail.origin.url != null}" th:href="${detail.origin.url}" th:text="${detail.origin.label}"></a>
+                        </div>
+                        <h1 class="page-title" th:text="${task.title}"></h1>
+                        <div class="work-meta">
+                            <span th:text="|负责人　${task.assignee.fullName}|"></span>
+                            <time th:classappend="${task.overdue} ? 'late'"
+                                  th:text="|${task.overdue ? '已逾期' : '截止'}　${#temporals.format(task.dueAt,'yyyy-MM-dd HH:mm')}|"></time>
+                            <span th:text="|${task.creator.fullName} 创建|"></span>
+                        </div>
+                        <p class="work-text" th:unless="${#strings.isEmpty(task.details)}" th:text="${task.details}"></p>
+                        <div class="work-actions" th:if="${detail.creator or (detail.mine and task.active)}">
+                            <form th:action="${path}" method="post" th:if="${detail.mine and task.active}">
+                                <input type="hidden" name="revision" th:value="${task.revision}">
+                                <button class="btn btn-primary" type="submit" name="operation" value="start" th:if="${task.status == 'OPEN'}">开始任务</button>
+                                <button class="btn" th:classappend="${task.status == 'OPEN' ? 'btn-secondary' : 'btn-primary'}" type="submit" name="operation" value="complete">完成任务</button>
+                            </form>
+                            <form th:action="${path}" method="post" th:if="${detail.creator and task.active}" data-action="取消任务" data-confirm="取消后，该任务将从待办和日历中移除。确认取消？">
+                                <input type="hidden" name="revision" th:value="${task.revision}">
+                                <button class="btn btn-ghost" type="submit" name="operation" value="cancel">取消任务</button>
+                            </form>
+                            <form th:action="${path}" method="post" th:if="${detail.creator and !task.active}">
+                                <input type="hidden" name="revision" th:value="${task.revision}">
+                                <button class="btn btn-secondary" type="submit" name="operation" value="reopen">重新打开</button>
+                            </form>
+                        </div>
+                        <details class="work-adjust" th:if="${detail.creator and task.active}">
+                            <summary th:text="${task.applicationId == null ? '调整负责人或截止时间' : '调整截止时间'}"></summary>
+                            <form th:action="${path}" method="post" th:object="${form}">
+                                <input type="hidden" name="revision" th:value="${task.revision}">
+                                <th:block th:replace="~{tasks/fields :: assignment}"></th:block>
+                                <p class="field-hint" th:if="${task.applicationId == null}">转交后，新负责人可查看全部进展，任务将回到待开始状态。</p>
+                                <button class="btn btn-primary btn-sm" name="operation" value="assign" type="submit">保存调整</button>
+                            </form>
+                        </details>
+                    </section>
+                    <section class="work-history">
+                        <h2 class="panel-title">任务进展</h2>
+                        <form th:action="${path}" method="post" th:if="${task.active}">
+                            <input type="hidden" name="revision" th:value="${task.revision}">
+                            <textarea name="note" rows="2" maxlength="1000" required aria-label="进展内容" placeholder="记录进度、问题或结果"></textarea>
+                            <button class="btn btn-secondary btn-sm" type="submit" name="operation" value="comment">更新进展</button>
+                        </form>
+                        <article th:each="log : ${detail.history}">
+                            <header><b th:text="${log.actorName}"></b><span th:text="${log.action}"></span><time th:text="${@fmt.smartTime(log.createdAt)}"></time></header>
+                            <p th:unless="${#strings.isEmpty(log.note)}" class="work-text" th:text="${log.note}"></p>
+                        </article>
+                        <nav class="pagination" th:if="${detail.history.totalPages > 1}" aria-label="任务进展分页">
+                            <a class="page-link" th:each="i : ${pages}" th:text="${i + 1}" th:classappend="${detail.history.number == i} ? 'is-current'"
+                               th:href="@{/tasks/{id}(id=${task.id},page=${i})}"></a>
+                        </nav>
+                    </section>
+                </div>
+            </div>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+
+<link rel="stylesheet" th:href="@{/webjars/air-datepicker/3.6.0/air-datepicker.css}">
+<script th:src="@{/webjars/imask/7.6.1/dist/imask.min.js}"></script>
+<script th:src="@{/webjars/air-datepicker/3.6.0/air-datepicker.js}"></script>
+<script th:src="@{/js/date-range.js}"></script>
+<script th:src="@{/js/tasks.js}"></script>
+</body>
+</html>

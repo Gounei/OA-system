@@ -53,6 +53,8 @@
                             <p class="field-hint" th:if="${handover.hosted == 0}">没有需要转交的会议或共享日程。</p>
                             <p class="field-hint" th:if="${handover.invited > 0}"
                                th:text="|将撤回该员工收到的 ${handover.invited} 份未结束的邀请，并通知组织者。|"></p>
+                            <p class="field-hint" th:if="${handover.returning > 0}"
+                               th:text="|将把 ${handover.returning} 项未完成的协作任务退回各自的创建人。个人任务保留。|"></p>
                             <p class="field-hint">已结束的安排和个人日程不受影响。<span th:if="${handover.hosted > 0}">交接结果将通知相关人员。</span></p>
                         </div>
                     </div>

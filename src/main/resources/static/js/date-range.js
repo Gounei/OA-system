@@ -7,10 +7,13 @@
     const hint = period.querySelector('#duration');
     const maxDays = Number(period.dataset.maxDays);
     const defaultHint = hint.textContent;
-    const [start, end] = Array.from(period.querySelectorAll('.date-control'), control => ({
+    const controls = Array.from(period.querySelectorAll('.date-control'), control => ({
         input: control.querySelector('input[name]'),
         picker: control.querySelector('.date-picker input')
     }));
+
+    const [start, end] = controls;
+    if (!start) return;
 
     function readDate(input) {
         const iso = input.value;
@@ -22,6 +25,11 @@
 
     function update() {
         const from = readDate(start.input);
+        if (!end) {
+            start.input.setCustomValidity(start.input.value && !from ? '请输入有效日期，例如 2027-01-05' : '');
+            start.input.dispatchEvent(new Event('validitychange', { bubbles: true }));
+            return;
+        }
         const to = readDate(end.input);
         const days = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
         const reversed = from && to && from > to;
@@ -45,7 +53,7 @@
         picker.parentElement.hidden = false;
         if (!window.AirDatepicker) {
             picker.addEventListener('click', () => {
-                picker.min = input === end.input ? readDate(start.input) : '';
+                picker.min = input === end?.input ? readDate(start.input) : '';
                 picker.value = readDate(input);
             });
             picker.addEventListener('input', () => { mask.value = picker.value; });
@@ -86,7 +94,7 @@
 
         function open() {
             picker.focus({ preventScroll: true });
-            const minDate = input === end.input && localDay(readDate(start.input));
+            const minDate = input === end?.input && localDay(readDate(start.input));
             const current = localDay(readDate(input));
             const selected = current && (!minDate || current >= minDate);
             const today = new Date();
@@ -103,7 +111,7 @@
         return open;
     }
 
-    for (const { input, picker } of [start, end]) {
+    for (const { input, picker } of controls) {
         if (!window.IMask) {
             input.addEventListener('input', update);
             continue;
@@ -142,8 +150,9 @@
             } else if (event.key === 'Enter') {
                 event.preventDefault();
                 finishDay();
-                const next = input === start.input ? end.input : input.form.elements.reason || input.form.elements.notes;
-                if (input.checkValidity()) next.focus();
+                const next = input === start.input ? end?.input || input.form.elements.dueTime
+                    : input.form.elements.reason || input.form.elements.notes;
+                if (input.checkValidity()) next?.focus();
             }
         });
     }

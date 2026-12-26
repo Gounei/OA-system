@@ -31,6 +31,7 @@
                 </div>
                 <div class="page-actions">
                     <a class="panel-link" th:href="@{/calendar/invitations}">日程邀请 <strong th:if="${pendingInvites > 0}" th:text="${pendingInvites}"></strong></a>
+                    <a class="btn btn-secondary" th:href="@{/tasks/new(date=${selected})}">新建任务</a>
                     <a class="btn btn-secondary" th:href="@{/calendar/new(date=${selected},meeting=true)}">预订会议</a>
                     <a class="btn btn-primary" th:href="@{/calendar/new(date=${selected})}"><svg class="icon-sm"><use href="/icons.svg#plus"></use></svg>新建日程</a>
                 </div>

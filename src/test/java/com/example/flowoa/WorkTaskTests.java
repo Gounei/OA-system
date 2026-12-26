@@ -1,0 +1,315 @@
+package com.example.flowoa;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.example.flowoa.domain.ApplicationType;
+import com.example.flowoa.domain.NotificationType;
+import com.example.flowoa.domain.WorkTask;
+import com.example.flowoa.domain.WorkTaskLog;
+import com.example.flowoa.dto.ApplicationForm;
+import com.example.flowoa.dto.EventForm;
+import com.example.flowoa.dto.WorkTaskForm;
+import com.example.flowoa.exception.BusinessException;
+import com.example.flowoa.repository.EmployeeRepository;
+import com.example.flowoa.repository.NotificationRepository;
+import com.example.flowoa.repository.WorkTaskRepository;
+import com.example.flowoa.security.OaUserDetails;
+import com.example.flowoa.service.*;
+
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:work-task;MODE=MySQL;DATABASE_TO_LOWER=TRUE")
+@ActiveProfiles("test")
+class WorkTaskTests {
+    @Autowired private WorkTaskService tasks;
+    @Autowired private WorkTaskSources sources;
+    @Autowired private WorkTaskRepository records;
+    @Autowired private EmployeeRepository employees;
+    @Autowired private EmployeeService people;
+    @Autowired private NotificationRepository notifications;
+    @Autowired private ApplicationService applications;
+    @Autowired private EventService calendar;
+    @Autowired private ChatService chat;
+    @Autowired private ScheduleService schedule;
+    @Autowired private TodoService todos;
+    @Autowired private WorkspaceSearchService search;
+
+    private Long creator, assignee, other, admin;
+    private final LocalDate due = LocalDate.now().plusWeeks(2);
+
+    @BeforeEach
+    void setup() {
+        creator = user("zhangwei").getId();
+        assignee = user("manager").getId();
+        other = user("finance").getId();
+        admin = user("admin").getId();
+    }
+
+    private OaUserDetails user(String username) {
+        return new OaUserDetails(employees.findByUsername(username).orElseThrow());
+    }
+
+    private WorkTaskForm form(String title, Long employee) {
+        var form = new WorkTaskForm();
+        form.setClientId(UUID.randomUUID().toString());
+        form.setTitle(title);
+        form.setDetails("仅创建人和负责人可读的说明");
+        form.setAssigneeId(employee);
+        form.setDueDate(due.toString());
+        form.setDueTime("11:30");
+        return form;
+    }
+
+    private WorkTask current(Long id) {
+        records.flush();
+        return records.findById(id).orElseThrow();
+    }
+
+    private List<String> hits(String username, String keyword) {
+        return search.search(user(username), keyword, "tasks", 0).sections().stream()
+                .flatMap(section -> section.items().stream()).map(WorkspaceSearchService.Row::url).toList();
+    }
+
+    @Test
+    @Transactional
+    void idempotentCreationRoleBoundChangesAndVersionedHistory() {
+        var form = form("  制定交付计划  ", assignee);
+        var id = tasks.create(creator, form);
+        assertThat(tasks.create(creator, form)).isEqualTo(id);
+        assertThat(notifications.findByLinkAndType("/tasks/" + id, NotificationType.SYSTEM)).singleElement()
+                .satisfies(n -> assertThat(n.getRecipient().getId()).isEqualTo(assignee));
+        var created = tasks.detail(creator, id, 0);
+        assertThat(created.creator()).isTrue();
+        assertThat(created.mine()).isFalse();
+        assertThat(created.task().getTitle()).isEqualTo("制定交付计划");
+        assertThat(created.task().getDetails()).isEqualTo(form.getDetails());
+        assertThat(created.history()).hasSize(1);
+        var assigned = tasks.detail(assignee, id, 0);
+        assertThat(assigned.mine()).isTrue();
+        assertThat(assigned.people()).isEmpty();
+        long initial = assigned.task().getRevision();
+        assertThatThrownBy(() -> tasks.detail(admin, id, 0)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> tasks.change(creator, id, initial, "start", "", form)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> tasks.change(assignee, id, initial, "cancel", "", form)).isInstanceOf(BusinessException.class);
+        tasks.change(assignee, id, initial, "start", "", form);
+        assertThat(current(id).getStatus()).isEqualTo("DOING");
+        assertThatThrownBy(() -> tasks.change(creator, id, initial, "cancel", "", form)).hasMessageContaining("已更新");
+        tasks.change(assignee, id, current(id).getRevision(), "comment", "已核对范围", form);
+        tasks.change(assignee, id, current(id).getRevision(), "complete", "已发出", form);
+        assertThat(current(id).getStatus()).isEqualTo("DONE");
+        assertThatThrownBy(() -> tasks.change(assignee, id, current(id).getRevision(), "reopen", "", form))
+                .isInstanceOf(BusinessException.class);
+        tasks.change(creator, id, current(id).getRevision(), "reopen", "", form);
+        var next = form("转交", other);
+        tasks.change(creator, id, current(id).getRevision(), "assign", "", next);
+        assertThatThrownBy(() -> tasks.detail(assignee, id, 0)).isInstanceOf(BusinessException.class);
+        assertThat(notifications.findByLinkAndType("/tasks/" + id, NotificationType.SYSTEM))
+                .noneMatch(n -> n.getRecipient().getId().equals(assignee));
+        assertThat(tasks.detail(other, id, 0).history()).extracting(WorkTaskLog::getAction)
+                .containsExactly("转交任务", "重开任务", "完成任务", "更新进展", "开始任务", "新建任务");
+    }
+
+    @Test
+    @Transactional
+    void deadlineTodoAndSearchFollowTheCurrentAssigneeAndEscapeWildcards() {
+        var manager = user("manager");
+        long before = todos.summary(manager).task();
+        var form = form("项目_A%验收", assignee);
+        form.setDueTime("00:00");
+        var id = tasks.create(creator, form);
+        String url = "/tasks/" + id;
+        tasks.create(creator, form("项目XA任意验收", creator));
+        assertThat(hits("zhangwei", "项目_a%")).containsExactly(url);
+        assertThat(hits("manager", "项目_a%")).containsExactly(url);
+        assertThat(hits("admin", "项目_a%")).isEmpty();
+        assertThat(hits("manager", "仅创建人和负责人可读的说明")).isEmpty();
+        assertThat(tasks.list(creator, false, "active", "项目_a%", 0)).extracting(WorkTask::getId).containsExactly(id);
+        assertThat(todos.summary(manager).task()).isEqualTo(before + 1);
+        assertThat(todos.inbox(manager, "task", 0).items()).anySatisfy(i -> {
+            assertThat(i.url()).isEqualTo(url);
+            assertThat(i.time()).isEqualTo(due.atStartOfDay());
+            assertThat(i.urgent()).isFalse();
+        });
+        var days = schedule.days(assignee, due.minusDays(1), 2);
+        assertThat(days.getFirst().events()).noneMatch(e -> url.equals(e.url()));
+        assertThat(days.getLast().events()).anyMatch(e -> url.equals(e.url()) && "00:00 截止".equals(e.getTimeLabel()));
+        current(id).setDueAt(LocalDateTime.now().minusHours(2));
+        records.flush();
+        assertThat(tasks.list(assignee, true, "late", "项目", 0)).extracting(WorkTask::getId).containsExactly(id);
+        assertThat(todos.inbox(manager, "task", 0).items()).anyMatch(i -> i.urgent() && url.equals(i.url()));
+        tasks.change(creator, id, current(id).getRevision(), "assign", "", form);
+        tasks.change(assignee, id, current(id).getRevision(), "complete", "", form);
+        assertThat(todos.summary(manager).task()).isEqualTo(before);
+        assertThat(schedule.days(assignee, due, 1).getFirst().events()).noneMatch(e -> url.equals(e.url()));
+        assertThat(tasks.list(assignee, true, "done", "验收", 0)).extracting(WorkTask::getId).containsExactly(id);
+        assertThat(hits("manager", "项目_a%")).containsExactly(url);
+    }
+
+    @Test
+    @Transactional
+    void meetingRequiresCurrentOrganizerAndRechecksGuestsOnSubmissionAndTransfer() {
+        var f = new EventForm();
+        f.setTitle("仅限参会人的计划评审");
+        f.setMeeting(true);
+        f.setGuestIds(List.of(assignee, other));
+        f.setLocation("线上会议");
+        f.setStartDate(due);
+        f.setEndDate(due);
+        f.setStartTime("09:00");
+        f.setEndTime("10:00");
+        var meeting = calendar.save(creator, null, f);
+        var form = form("确认交付时间", other);
+        form.setMeetingId(meeting);
+        assertThat(sources.editor(creator, form).people()).extracting(WorkTaskSources.Person::id)
+                .containsExactlyInAnyOrder(creator, assignee, other);
+        assertThatThrownBy(() -> tasks.create(assignee, form)).isInstanceOf(BusinessException.class);
+        var revision = calendar.detail(meeting, creator).event().getRevision();
+        calendar.respond(meeting, other, revision, "DECLINED");
+        assertThatThrownBy(() -> tasks.create(creator, form)).isInstanceOf(BusinessException.class);
+        form.setAssigneeId(assignee);
+        var id = tasks.create(creator, form);
+        assertThat(tasks.meetingActions(meeting, creator)).extracting(WorkTaskService.Action::id).containsExactly(id);
+        assertThat(tasks.meetingActions(meeting, assignee)).extracting(WorkTaskService.Action::id).containsExactly(id);
+        assertThat(tasks.meetingActions(meeting, admin)).isEmpty();
+        assertThatThrownBy(() -> tasks.change(creator, id, current(id).getRevision(), "assign", "", form("转交", other)))
+                .isInstanceOf(BusinessException.class);
+        var edit = calendar.edit(meeting, creator);
+        edit.setGuestIds(List.of());
+        calendar.save(creator, meeting, edit);
+        var origin = tasks.detail(assignee, id, 0).origin();
+        assertThat(origin.url()).isNull();
+        assertThat(origin.label()).doesNotContain(f.getTitle());
+        calendar.cancel(meeting, creator, calendar.detail(meeting, creator).event().getRevision());
+        form.setClientId(UUID.randomUUID().toString());
+        form.setAssigneeId(creator);
+        assertThatThrownBy(() -> tasks.create(creator, form)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @Transactional
+    void directMessageIsLimitedToBothParticipantsAndCannotBeCombinedWithOtherSources() {
+        long message = chat.send(creator, assignee, "落实合同\n第二行保密说明", UUID.randomUUID().toString());
+        var form = form("跟进合同", assignee);
+        form.setMessageId(message);
+        var editor = sources.editor(assignee, form);
+        assertThat(editor.origin().suggestion()).isEqualTo("落实合同");
+        assertThat(editor.people()).extracting(WorkTaskSources.Person::id).containsExactlyInAnyOrder(creator, assignee);
+        assertThatThrownBy(() -> sources.editor(admin, form)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> tasks.create(other, form)).isInstanceOf(BusinessException.class);
+        form.setAssigneeId(other);
+        assertThatThrownBy(() -> tasks.create(creator, form)).isInstanceOf(BusinessException.class);
+        form.setAssigneeId(assignee);
+        form.setApplicationId(1L);
+        assertThatThrownBy(() -> tasks.create(creator, form)).isInstanceOf(BusinessException.class);
+        form.setApplicationId(null);
+        var id = tasks.create(creator, form);
+        assertThat(tasks.detail(assignee, id, 0).origin().url()).isEqualTo("/chat/" + creator + "?messageId=" + message);
+        assertThatThrownBy(() -> tasks.change(creator, id, current(id).getRevision(), "assign", "", form("转交", admin)))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @Transactional
+    void approvalFollowUpIsPersonalAndRequiresOriginalAccess() {
+        var request = new ApplicationForm();
+        request.setType(ApplicationType.EXPENSE);
+        request.setTitle("会议现场差旅报销");
+        request.setReason("报销会议往返高铁票");
+        request.setAmount(new BigDecimal("360"));
+        request.setSubmissionId(UUID.randomUUID());
+        var original = applications.submit(creator, request);
+        var form = form("跟进个人申请", assignee);
+        form.setApplicationId(original);
+        assertThat(sources.editor(creator, form).people()).extracting(WorkTaskSources.Person::id).containsExactly(creator);
+        assertThatThrownBy(() -> tasks.create(creator, form)).isInstanceOf(BusinessException.class);
+        form.setAssigneeId(other);
+        assertThatThrownBy(() -> tasks.create(other, form)).isInstanceOf(BusinessException.class);
+        form.setAssigneeId(creator);
+        var id = tasks.create(creator, form);
+        assertThat(tasks.detail(creator, id, 0).origin().url()).isEqualTo("/applications/" + original);
+        assertThatThrownBy(() -> tasks.detail(assignee, id, 0)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> tasks.change(creator, id, current(id).getRevision(), "assign", "", form("转交", assignee)))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @Transactional
+    void disablingAssigneeReturnsOnlyOpenAssignmentsAndReopeningNeverRoutesToDisabledAccount() {
+        var assigned = tasks.create(assignee, form("待办回收", creator));
+        var personal = tasks.create(creator, form("个人备忘", creator));
+        var done = tasks.create(assignee, form("既往完成", creator));
+        tasks.change(creator, assigned, current(assigned).getRevision(), "start", "", null);
+        tasks.change(creator, done, current(done).getRevision(), "complete", "", null);
+        people.toggleEnabled(creator, admin);
+        assertThat(current(assigned).getAssignee().getId()).isEqualTo(assignee);
+        assertThat(current(assigned).getStatus()).isEqualTo("OPEN");
+        assertThat(current(personal).getAssignee().getId()).isEqualTo(creator);
+        assertThat(current(done).getAssignee().getId()).isEqualTo(creator);
+        assertThat(tasks.detail(assignee, assigned, 0).history().getContent().getFirst().getAction()).isEqualTo("收回任务");
+        assertThatThrownBy(() -> tasks.detail(creator, assigned, 0)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> tasks.create(assignee, form("无效指派", creator))).isInstanceOf(BusinessException.class);
+        tasks.change(assignee, done, current(done).getRevision(), "reopen", "", null);
+        assertThat(current(done).getAssignee().getId()).isEqualTo(assignee);
+    }
+
+    @Test
+    @Transactional
+    void invalidDeadlinesClientIdAndBlankTitleCannotCreateRecords() {
+        var form = form("检查输入", assignee);
+        form.setDueDate(due.minusWeeks(3).toString());
+        assertThatThrownBy(() -> tasks.create(creator, form)).hasMessageContaining("截止时间");
+        form.setDueDate(due.toString());
+        form.setDueTime("25:00");
+        assertThatThrownBy(() -> tasks.create(creator, form)).isInstanceOf(BusinessException.class);
+        form.setDueTime("11:30");
+        form.setTitle("  ");
+        assertThatThrownBy(() -> tasks.create(creator, form)).hasMessageContaining("名称");
+        form.setTitle("检查输入");
+        form.setClientId("invalid");
+        assertThatThrownBy(() -> tasks.create(creator, form)).isInstanceOf(BusinessException.class);
+        assertThat(tasks.list(creator, false, "active", "检查输入", 0)).isEmpty();
+    }
+
+    @Test
+    void concurrentRetriesCreateOnceAndCompetingChangesCannotOverwriteEachOther() throws Exception {
+        var form = form("并发验证", assignee);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var start = new CyclicBarrier(2);
+            var creates = List.of(1, 2).stream().map(i -> pool.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return tasks.create(creator, form);
+            })).toList();
+            Long id = creates.getFirst().get(15, TimeUnit.SECONDS);
+            assertThat(creates.getLast().get(15, TimeUnit.SECONDS)).isEqualTo(id);
+            long revision = records.findById(id).orElseThrow().getRevision();
+            var changes = List.of(creator, assignee).stream().map(actor -> pool.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                try {
+                    tasks.change(actor, id, revision, actor.equals(creator) ? "cancel" : "complete", "", form);
+                    return "成功";
+                } catch (BusinessException conflict) {
+                    assertThat(conflict.getMessage()).contains("已更新");
+                    return "过期";
+                }
+            })).toList();
+            assertThat(List.of(changes.getFirst().get(15, TimeUnit.SECONDS), changes.getLast().get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder("成功", "过期");
+            assertThat(tasks.detail(creator, id, 0).history()).hasSize(2);
+        }
+    }
+}

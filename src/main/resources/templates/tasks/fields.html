@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<th:block th:fragment="assignment">
+    <div class="form-field">
+        <label for="assigneeId">负责人 <span class="required-mark">*</span></label>
+        <select th:field="*{assigneeId}" required>
+            <option th:each="p : ${people}" th:value="${p.id}"
+                    th:text="|${p.name} · ${p.department} · ${p.code}${p.id == loginUser.id ? '（我）' : ''}|"></option>
+        </select>
+    </div>
+    <div class="request-period">
+        <div th:replace="~{applications/fragments/fields :: dateField('dueDate', '截止日期')}"></div>
+        <div class="form-field">
+            <label for="dueTime">时间 <span class="required-mark">*</span></label>
+            <input type="text" th:field="*{dueTime}" maxlength="5" inputmode="numeric" placeholder="18:00" required aria-describedby="duration">
+        </div>
+        <p class="field-hint" id="duration">北京时间 · 可连续输入 8 位日期和 4 位时间</p>
+    </div>
+</th:block>
+</body>
+</html>

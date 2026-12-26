@@ -38,6 +38,13 @@
                             <dt th:text="${event.meeting ? '议程' : '备注'}"></dt>
                             <dd class="event-notes" th:text="${event.notes}"></dd>
                         </th:block>
+                        <th:block th:if="${canOpenMinutes}">
+                            <dt>会后跟进</dt>
+                            <dd class="minutes-links">
+                                <a class="panel-link" th:href="@{/calendar/events/{id}/minutes(id=${event.id})}">会议纪要</a>
+                                <a class="panel-link" th:if="${view.owner}" th:href="@{/tasks/new(meetingId=${event.id})}">新建行动项</a>
+                            </dd>
+                        </th:block>
                         <th:block th:if="${view.mine != null}">
                             <dt>我的回复</dt><dd id="myReply" th:text="${view.mine.responseLabel}"></dd>
                         </th:block>

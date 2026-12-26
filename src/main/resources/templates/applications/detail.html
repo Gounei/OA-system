@@ -14,6 +14,7 @@
                     <svg class="icon"><use href="/icons.svg#arrow-left"></use></svg>
                     返回申请列表
                 </a>
+                <a class="panel-link follow-task" th:href="@{/tasks/new(applicationId=${app.id})}">创建跟进任务</a>
                 <button type="button" class="print-action" id="printRequest">打印单据</button>
                 <a th:if="${view.actionableTaskId != null}" class="panel-link decision-link" href="#decision">去审批 <svg class="icon-sm"><use href="/icons.svg#arrow-right"></use></svg></a>
             </div>

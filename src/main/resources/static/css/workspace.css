@@ -256,3 +256,12 @@
 .joint-vote + .joint-vote { border-top: 1px solid var(--line); }
 .joint-vote strong { color: var(--ink); font-weight: 500; }
 .joint-vote p { flex-basis: 100%; margin: 0; color: var(--ink); overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.detail-tools:has(.follow-task) { flex-wrap: wrap; gap: 8px 16px; }
+.detail-tools .follow-task { margin-left: auto; }
+.detail-tools .follow-task + .print-action { margin-left: 0; }
+@media (max-width: 480px) {
+    .detail-tools:has(.decision-link) .back-link { flex-basis: 100%; }
+    .detail-tools:has(.decision-link) .follow-task { margin-left: 0; }
+    .detail-tools .decision-link { margin-left: auto; }
+}

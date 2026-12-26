@@ -209,19 +209,20 @@
                     notice.classList.remove('is-hidden');
                 }
                 if (Number.isInteger(chat) && !document.querySelector('#chat')) update('chat', chat);
+                const unreadChanged = document.querySelector('[data-unread-badge]')?.textContent.trim() !== (unread > 99 ? '99+' : String(unread));
                 update('unread', unread);
                 update('pending', pending);
                 const readAll = document.querySelector('[data-read-all]');
                 if (readAll) readAll.disabled = unread === 0;
                 const queue = feed?.querySelector('.awaiting');
-                if (queue && Number.isInteger(queueVersion) && Number(queue.dataset.version) !== queueVersion) {
+                if (queue && Number.isInteger(queueVersion) && (unreadChanged || Number(queue.dataset.version) !== queueVersion)) {
                     const page = await fetch('/dashboard', { cache: 'no-store' });
                     if (!page.ok || page.redirected) return;
                     const doc = new DOMParser().parseFromString(await page.text(), 'text/html');
                     const next = doc.querySelector('.awaiting');
                     if (!next) return;
                     queue.replaceWith(next);
-                    for (const selector of ['.recent-wrap', '.agenda', '.figures', '.distribution']) {
+                    for (const selector of ['.recent-wrap', '.agenda', '.figures', '.distribution', '.desk-bulletins']) {
                         const updated = doc.querySelector(selector);
                         if (updated) document.querySelector(selector)?.replaceWith(updated);
                     }

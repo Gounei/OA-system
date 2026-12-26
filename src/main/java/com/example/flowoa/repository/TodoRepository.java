@@ -47,12 +47,13 @@ public class TodoRepository {
                 .setParameter("now", now);
     }
 
-    public record Counts(Long approval, Long correction, Long payment, Long invitation) {}
+    public record Counts(Long approval, Long correction, Long payment, Long invitation, Long task, Long bulletin) {}
 
     public Counts counts(OaUserDetails user, LocalDateTime now) {
         String hql = "select (select count(t) " + ApprovalTaskRepository.ELIGIBLE
                 + "), (select count(a) " + CORRECTION + "), (select count(a) " + PAYMENT
-                + "), (select count(i) " + INVITATION + ")";
+                + "), (select count(i) " + INVITATION + "), (select count(w) " + WorkTaskRepository.PENDING
+                + "), (select count(r) " + BulletinRepository.PENDING + ")";
         return bind(em.createQuery(hql, Counts.class), user, now).getSingleResult();
     }
 
@@ -109,6 +110,13 @@ public class TodoRepository {
                 select 'invitation', i.event.id, i.event.title, i.event.organizer.fullName,
                        case when i.event.meeting = true then '会议' else '日程' end, i.event.startsAt, 0, i.id
             """ + INVITATION + """
+                union all
+                select 'task', w.id, w.title, w.creator.fullName, w.status, w.dueAt,
+                       case when w.dueAt < :now then 1 else 0 end, w.id
+            """ + WorkTaskRepository.PENDING + """
+                union all
+                select 'bulletin', b.id, b.title, b.publisherName, b.kind, b.publishedAt, 0, b.id
+            """ + BulletinRepository.PENDING + """
             ) q where (:kind = 'all' or q.source = :kind)
             order by q.urgency desc, q.since asc, q.source asc, q.rowId asc
             """;

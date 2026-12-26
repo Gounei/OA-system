@@ -194,3 +194,14 @@ body:has(.people-dialog[open]) { overflow: hidden; }
     .people-options { height: min(420px, max(120px, 94dvh - 265px)); }
     .people-dialog header, .people-dialog footer, .people-search { padding-inline: 14px; }
 }
+
+.schedule .calendar-head .panel-link { white-space: nowrap; }
+@media (max-width: 410px) {
+    .schedule .calendar-head .page-actions { gap: 6px; flex-wrap: wrap; }
+    .calendar-head .btn-primary .icon-sm { display: none; }
+    .calendar-head .page-actions .btn { padding-inline: 6px; }
+}
+@media (max-width: 350px) {
+    .schedule .calendar-head .page-actions { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); }
+    .calendar-head .panel-link { grid-column: 1 / -1; }
+}

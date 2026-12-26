@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('公告与制度')}"></head>
+<body>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('bulletins')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('公告与制度')}"></header>
+        <main class="page-content bulletins">
+            <div class="page-head">
+                <h1 class="page-title">发布内容</h1>
+                <a class="panel-link" th:href="@{/bulletins(scope=sent)}">我发布的</a>
+            </div>
+            <p role="alert" class="section-note danger" th:if="${formError}" th:text="${formError}"></p>
+            <form class="bulletin-grid" id="bulletinForm" method="post" th:action="@{/bulletins}" th:object="${form}"
+                  data-action="发布" data-safe="true" data-confirm="发布后将向接收人发送站内消息，原文不可修改。">
+                <input type="hidden" th:field="*{submissionId}">
+                <section class="panel bulletin-editor" aria-label="编辑内容">
+                    <fieldset class="bulletin-options">
+                        <legend class="field-label">内容类型</legend>
+                        <label><input type="radio" th:field="*{kind}" value="NOTICE">公告</label>
+                        <label><input type="radio" th:field="*{kind}" value="POLICY">制度</label>
+                    </fieldset>
+                    <div class="form-field">
+                        <label for="title">标题</label>
+                        <input type="text" required maxlength="120" th:field="*{title}" placeholder="填写标题">
+                    </div>
+                    <div class="form-field">
+                        <label for="content">正文</label>
+                        <textarea rows="13" required maxlength="10000" th:field="*{content}" placeholder="填写正文，保留分段和换行"></textarea>
+                        <p class="field-hint" id="bulletinLength" aria-live="off">最多 10,000 字</p>
+                    </div>
+                </section>
+                <aside class="panel bulletin-settings" aria-label="发布设置">
+                    <fieldset class="bulletin-options">
+                        <legend class="field-label">接收范围</legend>
+                        <label><input type="radio" th:field="*{scope}" value="selected">指定部门</label>
+                        <label><input type="radio" th:field="*{scope}" value="all" th:attr="data-total=${total}">全体员工</label>
+                    </fieldset>
+                    <div class="bulletin-depts">
+                        <input type="search" id="deptQuery" th:if="${choices.size() > 6}" aria-label="搜索部门" placeholder="搜索部门" hidden>
+                        <div class="bulletin-choices">
+                            <label th:each="d : ${choices}" th:classappend="${d.members == 0} ? 'unavailable'">
+                                <input type="checkbox" th:field="*{departments}" th:value="${d.key}"
+                                       th:attr="data-members=${d.members}" th:disabled="${d.members == 0}">
+                                <span th:text="${d.name}"></span><small th:text="|${d.members} 人|"></small>
+                            </label>
+                            <p id="deptEmpty" class="field-hint" hidden>没有匹配的部门</p>
+                        </div>
+                        <p class="field-hint">仅发送给所选部门的直属成员。下级部门需单独勾选。</p>
+                        <p id="deptError" class="field-error" role="alert" hidden></p>
+                    </div>
+                    <div class="bulletin-sign-choice">
+                        <label class="switch">
+                            <input type="checkbox" th:field="*{signatureRequired}">
+                            <span class="switch-track"></span><span>要求签收</span>
+                        </label>
+                        <p class="field-hint">开启后，接收人需在原文中确认签收。仅打开页面会记录为已读。</p>
+                    </div>
+                    <p id="audienceCount" class="bulletin-estimate" aria-live="polite"></p>
+                    <div class="bulletin-actions">
+                        <button class="btn btn-primary" type="submit">发布</button>
+                        <a class="btn btn-secondary" th:href="@{/bulletins}">取消</a>
+                    </div>
+                </aside>
+            </form>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/bulletins.js}"></script>
+</body>
+</html>

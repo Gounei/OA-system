@@ -1,0 +1,54 @@
+.minutes-links,
+.minutes-meta,
+.minutes-section-head,
+.minutes-buttons,
+.minutes-editor-foot,
+.minutes-edition {
+    display: flex;
+    align-items: baseline;
+    gap: 6px 16px;
+    flex-wrap: wrap;
+}
+.minutes-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(296px, 30%);
+    align-items: start;
+    gap: 18px;
+    max-width: 1190px;
+    overflow-wrap: anywhere;
+}
+.minutes-document { min-width: 0; padding: clamp(18px, 2.3vw, 34px); }
+.minutes-document > header { border-bottom: 1px solid var(--line); padding-bottom: 20px; margin-bottom: 20px; }
+.minutes-document .page-title { margin: 0 0 9px; }
+.minutes-page h2 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 600; }
+.minutes-meta,
+.minutes-edition,
+.minutes-history span,
+.minutes-editor-foot { color: var(--muted); font-size: 12px; }
+.minutes-meta { gap: 3px 12px; }
+.minutes-document > header .minutes-meta { font-size: 13px; }
+.minutes-text { margin-top: 20px; line-height: 1.95; white-space: pre-wrap; font-size: 15px; }
+.minutes-edition, .minutes-section-head { justify-content: space-between; }
+.minutes-document .section-note { margin-bottom: 16px; }
+.minutes-document textarea { padding: 14px 16px; width: 100%; min-height: 260px; line-height: 1.85; resize: vertical; }
+.minutes-editor-foot { margin-top: 6px; }
+#minutesCount { margin-left: auto; font-variant-numeric: tabular-nums; }
+.minutes-buttons { justify-content: flex-end; gap: 10px; }
+.minutes-sidebar { display: grid; gap: 16px; min-width: 0; }
+.minutes-sidebar section { padding: 20px 22px; min-width: 0; }
+.minutes-sidebar :is(ol, ul) { list-style: none; padding: 0; margin: 8px 0 -8px; }
+.minutes-sidebar li + li { border-top: 1px solid var(--line); }
+.minutes-sidebar li > a { display: grid; gap: 4px; padding-block: 12px; }
+.minutes-sidebar li strong { font-size: 14px; font-weight: 500; }
+.minutes-sidebar li > a:is(:hover, :focus-visible, [aria-current]) strong { color: var(--primary); }
+.minutes-sidebar li > a[aria-current] strong { font-weight: 650; }
+.minutes-sidebar .field-hint { margin-top: 14px; }
+@media (max-width: 980px) {
+    .minutes-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 550px) {
+    .minutes-layout, .minutes-sidebar { gap: 12px; }
+    .minutes-sidebar section { padding: 16px 18px; }
+    .minutes-document textarea { min-height: 220px; height: 39vh; font-size: 16px; padding: 10px 12px; }
+    .minutes-buttons .btn { flex: 1; }
+}

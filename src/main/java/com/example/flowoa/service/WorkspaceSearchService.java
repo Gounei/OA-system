@@ -26,7 +26,7 @@ import com.example.flowoa.security.OaUserDetails;
 @Transactional(readOnly = true)
 public class WorkspaceSearchService {
     public enum Scope {
-        ALL("全部"), APPLICATIONS("申请"), PEOPLE("同事"), EVENTS("日程与会议"), APPS("应用");
+        ALL("全部"), APPLICATIONS("申请"), PEOPLE("同事"), EVENTS("日程与会议"), TASKS("任务"), BULLETINS("公告与制度"), APPS("应用");
 
         private final String label;
 
@@ -102,6 +102,12 @@ public class WorkspaceSearchService {
             case EVENTS -> repository.events(term, id, page).map(e -> new Row(e.getTitle(),
                     join(e.getAllDay() ? e.getStartsAt().toLocalDate() + " 全天" : TIME.format(e.getStartsAt()),
                             e.getVenue()), "/calendar/events/" + e.getId(), e.getMeeting() ? "会议" : "日程", null));
+            case TASKS -> repository.tasks(term, id, page).map(w -> new Row(w.getTitle(),
+                    join(w.getPerson() + " 负责", TIME.format(w.getTime()) + " 截止"), "/tasks/" + w.getId(),
+                    com.example.flowoa.domain.WorkTask.label(w.getCategory()), null));
+            case BULLETINS -> repository.bulletins(term, id, page).map(b -> new Row(b.getTitle(),
+                    join(b.getPerson(), TIME.format(b.getTime())), "/bulletins/" + b.getId(),
+                    "POLICY".equals(b.getCategory()) ? "制度" : "公告", null));
             case APPS -> apps(actor, keyword, page);
             case ALL -> throw new IllegalArgumentException("请选择具体分类");
         };

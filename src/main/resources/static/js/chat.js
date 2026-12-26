@@ -5,8 +5,12 @@
     const url = '/api/chat/' + peer;
     const scroll = $('chatScroll');
     const form = $('compose');
-    let first = 0, last = 0, incoming = 0, read = 0, readThrough = 0;
-    let lastTime, chats = [], busy = false, queued = false, reading = false;
+    const finder = $('chatFinder'), context = $('chatContext');
+    let first = 0, last = null, incoming = 0, seenThrough = 0, readThrough = 0;
+    let lastTime, chats = [], busy = false, queued = false, reading = false, catchingUp = false;
+    let timer, failures = 0;
+    const outbox = new Map();
+    const mobile = window.matchMedia('(max-width: 800px)');
     const clock = new Intl.DateTimeFormat('zh-CN', {timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit'});
     const date = new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Shanghai'});
 
@@ -32,12 +36,26 @@
             options.method = 'POST';
             options.body = new URLSearchParams({ ...params, _csrf: root.dataset.token });
         }
-        const result = await fetch(path, options);
-        if (result.redirected || result.status === 403) throw new Error('登录状态已变化，请刷新页面');
-        if (result.status === 204) return;
-        const data = await result.json();
-        if (!result.ok) throw new Error(data.error || '请求未完成，请重试');
-        return data;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 12000);
+        try {
+            const result = await fetch(path, {...options, signal: controller.signal});
+            if (result.redirected || result.status === 401 || result.status === 403) {
+                throw new Error('登录状态已变化，请刷新页面');
+            }
+            if (result.status === 204) return;
+            const data = await result.json();
+            if (!result.ok) throw new Error(data.error || '请求未完成，请重试');
+            if (data.actor != null && String(data.actor) !== root.dataset.actor) {
+                window.location.replace('/chat');
+                throw new Error('登录账号已切换');
+            }
+            return data;
+        } finally { clearTimeout(timeout); }
+    }
+
+    function message(error, fallback) {
+        return /[一-龥]/.test(error.message) ? error.message : fallback;
     }
 
     function list() {
@@ -65,26 +83,30 @@
         if (!peer) $('welcomeTitle').textContent = chats.length ? '选择会话' : '开始一段对话';
         const total = chats.reduce((sum, c) => sum + c.unread, 0);
         const badge = document.querySelector('[data-chat-badge]');
+        if (!badge) return;
         badge.classList.toggle('is-hidden', !total);
         badge.textContent = total > 99 ? '99+' : String(total);
     }
     $('filterChat').oninput = list;
 
     const atBottom = () => scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 50;
+    const liveVisible = () => !document.hidden && context.hidden && (finder.hidden || !mobile.matches);
+    const current = () => chats.find(c => c.peer.id === peer);
+
     async function acknowledge() {
-        if (!peer || document.hidden || reading || incoming <= read || !atBottom()) return;
+        if (!peer || !liveVisible() || reading || catchingUp || incoming <= seenThrough || !atBottom()) return;
         const through = incoming;
         reading = true;
         try {
             await api(url + '/read', { through });
-            read = through;
-            const chat = chats.find(c => c.peer.id === peer);
-            if (chat && chat.unread && through === incoming) {
-                chat.unread = 0;
+            seenThrough = Math.max(seenThrough, through);
+            if (through === incoming && current()?.unread) {
+                current().unread = 0;
                 list();
             }
+            sync();
         } catch {
-            // 下次同步时，仍只确认本窗口实际收到的消息。
+            // 网络恢复后使用相同的实际接收边界再次确认。
         } finally { reading = false; }
     }
 
@@ -94,59 +116,97 @@
         el.textContent = unread ? '未读' : '已读';
     }
 
-    function render(batch, history = false) {
-        const initial = !first;
-        if (initial || history) $('older').hidden = !batch.more;
-        if (batch.lines.length) {
-            const height = scroll.scrollHeight;
-            const follow = initial || atBottom() || batch.lines.at(-1).mine;
-            const fragment = document.createDocumentFragment();
-            let previous = history ? null : lastTime;
-            for (const line of batch.lines) {
-                if (!previous || line.time.slice(0, 10) !== previous.slice(0, 10)
-                    || Date.parse(line.time) - Date.parse(previous) > 300000) {
-                    fragment.append(node('time', timestamp(line.time, true), 'line-time'));
-                }
-                previous = line.time;
-                const row = node('div', '', line.mine ? 'chat-line mine' : 'chat-line');
-                row.title = timestamp(line.time, true);
-                row.append(node('span', line.mine ? root.dataset.self : root.dataset.name.charAt(0), line.mine ? 'avatar' : 'avatar peer-' + (peer % 3)),
-                    node('p', line.body, 'bubble'));
-                if (line.mine) {
-                    const state = node('small');
-                    state.dataset.sent = line.id;
-                    receipt(state);
-                    row.append(state);
-                } else incoming = Math.max(incoming, line.id);
-                fragment.append(row);
-            }
-            if (initial || history) first = batch.lines[0].id;
-            if (history) {
-                $('messages').prepend(fragment);
-                scroll.scrollTop += scroll.scrollHeight - height;
-            } else {
-                lastTime = previous;
-                last = batch.lines.at(-1).id;
-                $('messages').append(fragment);
-                $('noLines').hidden = true;
-                if (follow) scroll.scrollTop = scroll.scrollHeight;
-                else $('jump').hidden = false;
-            }
+    function lineNode(line, selected = false) {
+        const row = node('div', '', line.mine ? 'chat-line mine' : 'chat-line');
+        row.dataset.messageId = line.id;
+        row.title = timestamp(line.time, true);
+        if (selected) row.classList.add('is-located');
+        const avatar = node('span', line.mine ? root.dataset.self : root.dataset.name.charAt(0),
+            line.mine ? 'avatar' : 'avatar peer-' + (peer % 3));
+        const task = node('a', '', 'line-task');
+        task.href = '/tasks/new?messageId=' + line.id;
+        task.title = '新建任务';
+        task.setAttribute('aria-label', '从此消息新建任务');
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('class', 'icon-sm');
+        svg.setAttribute('aria-hidden', 'true');
+        const use = document.createElementNS(svg.namespaceURI, 'use');
+        use.setAttribute('href', '/icons.svg#check-square');
+        svg.append(use);
+        task.append(svg);
+        row.append(avatar, node('p', line.body, 'bubble'));
+        if (line.mine) {
+            const state = node('small');
+            state.dataset.sent = line.id;
+            receipt(state);
+            row.append(state);
         }
+        row.append(task);
+        return row;
+    }
+
+    function fragment(lines, previous, selected, unread) {
+        const result = document.createDocumentFragment();
+        for (const line of lines) {
+            if (!previous || line.time.slice(0, 10) !== previous.slice(0, 10)
+                || Date.parse(line.time) - Date.parse(previous) > 300000) {
+                result.append(node('time', timestamp(line.time, true), 'line-time'));
+            }
+            previous = line.time;
+            if (line.id === unread) result.append(node('div', '以下为新消息', 'unread-divider'));
+            result.append(lineNode(line, line.id === selected));
+        }
+        return result;
+    }
+
+    function render(batch) {
+        const initial = last === null;
+        if (initial) $('older').hidden = !batch.more;
+        const lines = batch.lines.filter(line => line.id > (last || 0));
+        if (lines.length) {
+            const follow = initial || atBottom();
+            const unread = (initial || !follow || catchingUp) ? current()?.firstUnread : null;
+            const part = fragment(lines, lastTime, null, unread);
+            const divider = part.querySelector('.unread-divider');
+            for (const line of lines) {
+                if (line.mine) removePending(line.clientId);
+                else incoming = Math.max(incoming, line.id);
+            }
+            if (!first) first = lines[0].id;
+            lastTime = lines.at(-1).time;
+            last = lines.at(-1).id;
+            $('messages').append(part);
+            $('noLines').hidden = true;
+            if (follow && divider) {
+                scroll.scrollTop += divider.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 18;
+            } else if (follow) scroll.scrollTop = scroll.scrollHeight;
+            $('jump').hidden = atBottom();
+        }
+        if (initial && last === null) last = 0;
         $('noLines').hidden = !!first;
     }
 
+    function connectionError(error) {
+        const status = $('chatStatus');
+        status.hidden = false;
+        status.textContent = error.message.includes('登录') ? error.message : '连接中断，正在重试…';
+        const retry = node('button', '重新连接', 'panel-link');
+        retry.type = 'button';
+        retry.onclick = sync;
+        status.append(retry);
+    }
+
     async function sync() {
-        if (busy) { queued = true; return; }
+        clearTimeout(timer);
         if (document.hidden) return;
+        if (busy) { queued = true; return; }
         busy = true;
         try {
-            const data = await api('/api/chat' + (peer ? '?peer=' + peer + '&after=' + last : ''));
+            // null 表示首次进入。0 是空会话已完成初始化的有效游标。
+            const query = peer ? '?peer=' + peer + '&resume=true' + (last === null ? '' : '&after=' + last) : '';
+            const data = await api('/api/chat' + query);
+            failures = 0;
             $('chatStatus').hidden = true;
-            if (String(data.actor) !== root.dataset.actor) {
-                window.location.replace('/chat');
-                return;
-            }
             if (peer && !data.chats.some(c => c.peer.id === peer)) {
                 data.chats.unshift({peer: {id: peer, name: root.dataset.name}, preview: '暂无消息', unread: 0});
             }
@@ -159,31 +219,172 @@
                     readThrough = data.readThrough;
                     root.querySelectorAll('[data-sent].unread').forEach(receipt);
                 }
-                const more = last > 0 && data.batch.more;
+                seenThrough = Math.max(seenThrough, data.seenThrough);
+                catchingUp = data.moreNew;
                 render(data.batch);
-                if (more) queued = true;
-                else await acknowledge();
+                if (catchingUp) queued = true;
+                else acknowledge();
+                if (!context.hidden) $('backLive').textContent = current()?.unread
+                    ? '回到最新 · ' + current().unread + ' 条未读' : '回到最新';
             }
-        } catch (e) {
-            $('chatStatus').hidden = false;
-            $('chatStatus').textContent = e.message.includes('登录') ? e.message : '连接中断，正在重试…';
+        } catch (error) {
+            failures++;
+            connectionError(error);
         } finally {
             busy = false;
-            if (queued) { queued = false; sync(); }
+            const wait = failures ? Math.min(30000, 1000 * 2 ** Math.min(5, failures - 1)) : 2500;
+            timer = setTimeout(sync, queued ? 0 : wait);
+            queued = false;
         }
     }
 
-    if (peer) {
-        $('older').onclick = async () => {
-            $('older').disabled = true;
+    // 支持在历史定位窗口独立向前和向后翻页，不改变实时会话的续传位置。
+    async function loadPage(button, pane, target, boundary, previous, version) {
+        button.disabled = true;
+        try {
+            const path = previous ? '/history?before=' : '/newer?after=';
+            const batch = await api(url + path + boundary);
+            if (version != null && version !== contextVersion) return;
+            const height = pane.scrollHeight;
+            const part = fragment(batch.lines);
+            if (previous) target.prepend(part);
+            else target.append(part);
+            button.hidden = !batch.more;
+            button.textContent = previous ? '查看更早消息' : '查看后续消息';
+            if (previous) pane.scrollTop += pane.scrollHeight - height;
+            if (target === $('messages') && batch.lines.length) first = batch.lines[0].id;
+        } catch {
+            if (version == null || version === contextVersion) button.textContent = '加载失败，点击重试';
+        } finally { button.disabled = false; }
+    }
+
+    let contextVersion = 0;
+    function finderVisible(visible) {
+        finder.hidden = !visible;
+        root.classList.toggle('is-finding', visible);
+        $('openFinder').setAttribute('aria-expanded', String(visible));
+        if (visible) $('findTerm').focus();
+        else $('openFinder').focus();
+    }
+
+    async function locate(id) {
+        const version = ++contextVersion;
+        context.hidden = false;
+        if (mobile.matches) finderVisible(false);
+        $('contextStatus').textContent = '正在定位…';
+        $('contextLines').replaceChildren();
+        $('contextOlder').hidden = $('contextNewer').hidden = true;
+        try {
+            const data = await api(url + '/context?messageId=' + id);
+            if (version !== contextVersion) return;
+            $('contextLines').append(fragment(data.lines, null, id));
+            $('contextOlder').hidden = !data.older;
+            $('contextNewer').hidden = !data.newer;
+            $('contextStatus').textContent = '历史消息';
+            const pane = $('contextScroll');
+            const hit = pane.querySelector('.is-located');
+            pane.scrollTop += hit.getBoundingClientRect().top - pane.getBoundingClientRect().top
+                - Math.max(10, (pane.clientHeight - hit.offsetHeight) / 2);
+            pane.focus({preventScroll: true});
+            const address = new URL(location.href);
+            address.searchParams.set('messageId', id);
+            history.replaceState(null, '', address);
+        } catch (error) {
+            if (version !== contextVersion) return;
+            $('contextStatus').textContent = message(error, '定位失败，请重试');
+            const retry = node('button', '重新定位', 'chat-more');
+            retry.onclick = () => locate(id);
+            $('contextLines').append(retry);
+        }
+    }
+
+    function returnLive() {
+        contextVersion++;
+        context.hidden = true;
+        $('contextLines').replaceChildren();
+        const address = new URL(location.href);
+        address.searchParams.delete('messageId');
+        history.replaceState(null, '', address);
+        scroll.scrollTop = scroll.scrollHeight;
+        scroll.focus({preventScroll: true});
+        sync();
+    }
+
+    function setupFinder() {
+        let request = 0, term = '', before;
+        const status = $('findStatus'), more = $('findMore'), results = $('matches');
+        const find = async append => {
+            const version = ++request;
+            if (!append) {
+                term = $('findTerm').value.trim();
+                before = null;
+                results.replaceChildren();
+                more.hidden = true;
+            }
+            status.hidden = false;
+            if (!term) {
+                status.textContent = '输入关键词查找聊天记录';
+                return;
+            }
+            status.textContent = '正在查找…';
+            more.disabled = true;
             try {
-                const batch = await api(url + '/history?before=' + first);
-                render(batch, true);
-                $('older').textContent = '查看更早消息';
-            } catch { $('older').textContent = '加载失败，点击重试'; }
-            finally { $('older').disabled = false; }
+                const batch = await api(url + '/search', before ? {q: term, before} : {q: term});
+                if (version !== request) return;
+                for (const line of batch.lines) {
+                    const button = node('button', '', 'chat-match');
+                    const label = node('span');
+                    label.append(node('strong', line.mine ? '我' : root.dataset.name),
+                        node('time', timestamp(line.time, true)));
+                    const text = node('span');
+                    const index = line.body.toLowerCase().indexOf(term.toLowerCase());
+                    if (index >= 0) {
+                        const start = Math.max(0, index - 24);
+                        text.append((start ? '…' : '') + line.body.slice(start, index),
+                            node('mark', line.body.slice(index, index + term.length)), line.body.slice(index + term.length));
+                    } else text.textContent = line.body;
+                    button.append(label, text);
+                    button.onclick = () => {
+                        results.querySelector('.active')?.classList.remove('active');
+                        button.classList.add('active');
+                        locate(line.id);
+                    };
+                    results.append(button);
+                    before = line.id;
+                }
+                status.hidden = !!results.children.length;
+                status.textContent = '没有匹配的聊天记录';
+                more.hidden = !batch.more;
+            } catch (error) {
+                if (version === request) status.textContent = message(error, '查找失败，请重试');
+            } finally { if (version === request) more.disabled = false; }
         };
-        $('jump').onclick = () => { scroll.scrollTop = scroll.scrollHeight; };
+        $('openFinder').onclick = () => finderVisible(finder.hidden);
+        $('closeFinder').onclick = () => finderVisible(false);
+        $('findForm').onsubmit = event => { event.preventDefault(); find(false); };
+        more.onclick = () => find(true);
+        $('backLive').onclick = returnLive;
+        for (const previous of [true, false]) {
+            const button = $(previous ? 'contextOlder' : 'contextNewer');
+            button.onclick = () => {
+                const lines = $('contextLines').querySelectorAll('[data-message-id]');
+                const edge = lines[previous ? 0 : lines.length - 1];
+                loadPage(button, $('contextScroll'), $('contextLines'), edge.dataset.messageId, previous, contextVersion);
+            };
+        }
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'Escape') return;
+            if (!finder.hidden) finderVisible(false);
+            else if (!context.hidden) returnLive();
+        });
+        const target = new URL(location.href).searchParams.get('messageId');
+        if (target && /^[1-9]\d*$/.test(target)) locate(Number(target));
+    }
+
+    if (peer) {
+        setupFinder();
+        $('older').onclick = () => loadPage($('older'), scroll, $('messages'), first, true);
+        $('jump').onclick = () => { scroll.scrollTop = scroll.scrollHeight; acknowledge(); };
         scroll.onscroll = () => {
             if (atBottom()) {
                 $('jump').hidden = true;
@@ -192,11 +393,55 @@
         };
     }
 
+    // 待发送内容只保存在当前页。响应丢失后，重试和轮询回显均按同一个 clientId 确认。
+    function removePending(clientId) {
+        const entry = outbox.get(clientId);
+        if (!entry) return;
+        entry.element.remove();
+        outbox.delete(clientId);
+        $('outbox').hidden = !outbox.size;
+    }
+
+    async function send(entry) {
+        const {clientId, body, element} = entry;
+        const state = node('span', '发送中…');
+        element.replaceChildren(node('span', body, 'pending-body'), state);
+        try {
+            await api(url + '/send', {body, clientId});
+            removePending(clientId);
+            sync();
+        } catch (error) {
+            if (!outbox.has(clientId)) return;
+            state.textContent = message(error, '发送失败');
+            state.className = 'pending-error';
+            const retry = node('button', '重试', 'panel-link');
+            retry.type = 'button';
+            retry.onclick = () => send(entry);
+            const edit = node('button', '重新编辑', 'panel-link');
+            edit.type = 'button';
+            edit.onclick = () => {
+                const input = $('chatBody');
+                if (input.value) {
+                    $('sendError').textContent = '请先处理输入框中的内容';
+                    return;
+                }
+                input.value = body;
+                input.dispatchEvent(new Event('input'));
+                input.focus();
+                removePending(clientId);
+            };
+            element.append(retry, edit);
+            sync();
+        }
+    }
+
     if (form) {
         const input = $('chatBody');
         const button = form.querySelector('button');
-        let sending = false, retry;
-        function update() { button.disabled = sending || !input.value.trim(); }
+        function update() {
+            $('sendError').textContent = '';
+            button.disabled = !input.value.trim();
+        }
         input.oninput = update;
         input.onkeydown = event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
@@ -204,34 +449,25 @@
                 if (!button.disabled) form.requestSubmit();
             }
         };
-        form.onsubmit = async event => {
+        form.onsubmit = event => {
             event.preventDefault();
             const body = input.value.trim();
-            if (!body || sending) return;
-            sending = true;
+            if (!body) return;
+            const clientId = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+            const entry = {body, clientId, element: node('div', '', 'pending-message')};
+            outbox.set(clientId, entry);
+            $('outbox').hidden = false;
+            $('outbox').append(entry.element);
+            input.value = '';
             update();
-            $('sendError').textContent = '';
-            if (retry?.body !== body) {
-                const clientId = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
-                retry = {body, clientId};
-            }
-            try {
-                await api(url + '/send', retry);
-                if (input.value.trim() === body) input.value = '';
-                retry = null;
-                sync();
-            } catch (error) {
-                $('sendError').textContent = /[\u4e00-\u9fff]/.test(error.message) ? error.message : '发送失败，请重试';
-            } finally {
-                sending = false;
-                update();
-                input.focus();
-            }
+            input.focus();
+            send(entry);
         };
         update();
     }
     document.addEventListener('visibilitychange', sync);
+    window.addEventListener('online', sync);
+    window.addEventListener('focus', sync);
     window.addEventListener('pageshow', event => { if (event.persisted) sync(); });
-    window.setInterval(sync, 2500);
     sync();
 })();

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('任务中心')}"></head>
+<body class="tasks">
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('tasks')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('任务中心')}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <h1 class="page-title">任务中心</h1>
+                <a class="btn btn-primary" th:href="@{/tasks/new}"><svg class="icon-sm"><use href="/icons.svg#plus"></use></svg>新建任务</a>
+            </div>
+            <section class="panel work-list">
+                <nav class="work-tabs" aria-label="任务范围">
+                    <a th:href="@{/tasks(scope='mine',state=${state},keyword=${keyword})}"
+                       th:attr="aria-current=${scope == 'mine' ? 'page' : null}">我负责的</a>
+                    <a th:href="@{/tasks(scope='created',state=${state},keyword=${keyword})}"
+                       th:attr="aria-current=${scope == 'created' ? 'page' : null}">我创建的</a>
+                </nav>
+                <div class="work-tools">
+                    <nav aria-label="任务状态">
+                        <a th:each="f : ${filters}" th:href="@{/tasks(scope=${scope},state=${f.key},keyword=${keyword})}"
+                           th:attr="aria-current=${f.key == state ? 'page' : null}" th:text="${f.label}"></a>
+                    </nav>
+                    <form method="get" th:action="@{/tasks}" role="search">
+                        <input type="hidden" name="scope" th:value="${scope}">
+                        <input type="hidden" name="state" th:value="${state}">
+                        <input name="keyword" th:value="${keyword}" type="search" maxlength="120" aria-label="任务名称" placeholder="搜索任务名称">
+                        <button class="btn-icon" type="submit" aria-label="搜索任务"><svg class="icon-sm"><use href="/icons.svg#search"></use></svg></button>
+                    </form>
+                </div>
+                <div class="work-row work-head" th:unless="${items.empty}">
+                    <span>任务名称</span><span>负责人</span><span>创建人</span><span>状态</span><span>截止时间 ↑</span>
+                </div>
+                <a class="work-row" th:each="w : ${items}" th:href="@{/tasks/{id}(id=${w.id})}">
+                    <strong th:text="${w.title}"></strong>
+                    <span><i>负责人 </i><span th:text="${w.assignee.fullName}"></span></span>
+                    <span><i>创建人 </i><span th:text="${w.creator.fullName}"></span></span>
+                    <span class="work-state" th:attr="data-state=${w.status}" th:text="${w.statusLabel}"></span>
+                    <time th:classappend="${w.overdue} ? 'late'">
+                        <span th:if="${w.overdue}">逾期 </span><span th:text="${#temporals.format(w.dueAt,'yyyy-MM-dd HH:mm')}"></span>
+                    </time>
+                </a>
+                <div class="empty-state" th:if="${items.empty}">
+                    <h3 th:text="${keyword.isEmpty() ? '当前分类暂无任务' : '未找到相关任务'}"></h3>
+                    <a th:if="${!keyword.isEmpty()}" th:href="@{/tasks(scope=${scope},state=${state})}" class="panel-link">清空搜索</a>
+                    <a th:if="${keyword.isEmpty()}" th:href="@{/tasks/new}" class="panel-link">新建任务</a>
+                </div>
+                <nav class="pagination" aria-label="任务分页" th:if="${items.totalPages > 1}">
+                    <span class="page-info" th:text="|共 ${items.totalElements} 项|"></span>
+                    <div class="page-links">
+                        <a class="page-link" th:each="i : ${pages}" th:text="${i + 1}"
+                           th:classappend="${i == items.number} ? 'is-current'"
+                           th:href="@{/tasks(scope=${scope},state=${state},keyword=${keyword},page=${i})}"></a>
+                    </div>
+                </nav>
+            </section>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+
+
+</body>
+</html>

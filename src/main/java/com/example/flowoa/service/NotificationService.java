@@ -130,4 +130,14 @@ public class NotificationService {
         }
         return value.length() <= maxLength ? value : value.substring(0, maxLength);
     }
+
+    @Transactional
+    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, key = "#recipient.id")
+    public void workUpdate(Employee recipient, Long taskId, String title, String content, boolean removed) {
+        var link = "/tasks/" + taskId;
+        if (removed) notificationRepository.closeTaskLinks(recipient.getId(), link);
+        if (title != null && recipient.isEnabled()) {
+            notifyEmployee(recipient, title, content, NotificationType.SYSTEM, removed ? "/tasks" : link);
+        }
+    }
 }

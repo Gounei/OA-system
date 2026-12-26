@@ -1,4 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="tasks" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 2 2 4-4M12 6h9M3 13l2 2 4-4M12 13h9M4 20h17"/></g></symbol>
+  <symbol id="bulletin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h4l10-4v15L8 15H4a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2ZM8 8v7m-3 0 1.5 5h3L8 15m13-6v5"/></g></symbol>
   <symbol id="logo" viewBox="0 0 32 32">
     <path d="M1 10 31 2 13 16 1 12Q.2 11 1 10" fill="#82b4ff"/>
     <path d="M10 15 31 2 13 27Z" fill="#1743b3"/>

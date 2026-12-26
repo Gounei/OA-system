@@ -61,3 +61,70 @@
     .chat-line { gap: 7px; }
     .bubble { max-width: 68%; }
 }
+
+/* 查找与上下文只替换各自的区域，保留实时会话及正在编辑的草稿。 */
+#chat button.panel-link, #openFinder, .chat-more, .chat-match {
+    border: 0;
+    background: transparent;
+    padding: 0;
+}
+#chat .panel-link { flex: none; }
+#chat.is-finding .chat-index { display: none; }
+#chatFinder { min-height: 0; min-width: 0; border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+#chatFinder header { padding: 20px 18px 14px; justify-content: space-between; }
+#findForm { display: flex; gap: 6px; }
+#findForm input { flex: 1; min-width: 0; }
+#findForm button { flex: none; }
+#findList { overflow-y: auto; min-height: 0; }
+.chat-match { display: block; width: 100%; text-align: left; padding: 14px 18px; border-top: 1px solid var(--line); }
+.chat-match:hover { background: var(--surface-soft); }
+.chat-match.active { background: var(--primary-soft); }
+.chat-match > span:first-child { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.chat-match time { font-size: 12px; color: var(--muted); }
+.chat-match > span + span {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-top: 6px;
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+    font-size: 13px;
+}
+.chat-match mark { color: var(--primary-700); background: transparent; font-weight: 650; }
+.chat-room header h2 { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-room header > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#openFinder { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); margin-left: auto; font-size: 13px; flex: none; }
+#openFinder:hover, #openFinder[aria-expanded=true] { color: var(--primary); }
+#chatContext { position: absolute; inset: 66px 0 0; z-index: 1; display: flex; flex-direction: column; background: #f8f9fb; }
+#chatContext:not([hidden]) ~ * { visibility: hidden; }
+.context-bar { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 10px 24px; background: var(--surface); color: var(--muted); font-size: 13px; }
+#contextScroll { padding: 14px 24px; overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; }
+.chat-more { display: block; font-size: 13px; color: var(--primary); margin: 8px auto 18px; }
+.is-located .bubble { outline: 2px solid var(--primary); outline-offset: 2px; }
+.chat-line .bubble { min-width: 0; }
+.chat-line .avatar, .line-task { flex: none; }
+.line-task { width: 26px; height: 28px; display: grid; place-items: center; color: var(--muted); border-radius: 5px; align-self: center; }
+.line-task:is(:hover,:focus-visible) { color: var(--primary); background: var(--primary-soft); }
+@media (hover: hover) {
+    .chat-line:not(:hover):not(:focus-within) .line-task { opacity: 0; }
+}
+.unread-divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; margin: 14px 0 20px; }
+.unread-divider::before, .unread-divider::after { content: ''; flex: 1; height: 1px; background: var(--line-strong); }
+#chatStatus { z-index: 2; }
+#chatStatus button { margin-left: 10px; }
+#outbox { max-height: 25%; overflow-y: auto; border-top: 1px solid var(--line); }
+.pending-message { display: flex; gap: 12px; padding: 9px 22px; align-items: center; font-size: 13px; color: var(--muted); }
+.pending-message + .pending-message { border-top: 1px solid var(--line); }
+.pending-body { min-width: 0; flex: 1; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; color: var(--ink-2); }
+.pending-error { color: var(--red); max-width: 45%; }
+@media (max-width: 800px) {
+    #chat.is-finding .chat-room { display: none; }
+    #chatContext { top: 54px; }
+    #contextScroll, .context-bar, .pending-message { padding-inline: 12px; }
+    .return-chats { flex: none; }
+    .pending-message { gap: 7px; font-size: 12px; }
+}
+@media (max-width: 520px) {
+    .chat-room header > span { display: none; }
+}

@@ -24,6 +24,15 @@ public interface DirectMessageRepository extends JpaRepository<DirectMessage, Lo
     @Query("select m from DirectMessage m where " + PAIR + " and m.id > :after order by m.id")
     List<DirectMessage> newer(Long actor, Long peer, long after, Pageable limit);
 
+    @Query("select m from DirectMessage m where " + PAIR + " and m.id = :id")
+    Optional<DirectMessage> inConversation(Long actor, Long peer, long id);
+
+    @Query("select m from DirectMessage m where " + PAIR
+            + " and m.id < :before and lower(m.body) like :term escape '!' order by m.id desc")
+    List<DirectMessage> search(Long actor, Long peer, String term, long before, Pageable limit);
+
+    boolean existsByIdAndSenderIdAndRecipientId(Long id, Long sender, Long recipient);
+
     // 每个方向最多一行，再按时间倒序合并同一会话。
     @Query("""
             select m from DirectMessage m join fetch m.sender join fetch m.recipient
@@ -37,10 +46,11 @@ public interface DirectMessageRepository extends JpaRepository<DirectMessage, Lo
     interface Unread {
         Long getPeer();
         long getTotal();
+        long getFirstId();
     }
 
     @Query("""
-            select m.sender.id as peer, count(m) as total from DirectMessage m
+            select m.sender.id as peer, count(m) as total, min(m.id) as firstId from DirectMessage m
             where m.recipient.id = :actor and m.readAt is null group by m.sender.id
             """)
     List<Unread> unread(Long actor);
