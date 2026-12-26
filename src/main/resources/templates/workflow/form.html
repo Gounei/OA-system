@@ -16,7 +16,7 @@
             <div class="page-head">
                 <div>
                     <h1 class="page-title">配置审批流程</h1>
-                    <p class="page-subtitle">更改仅适用于保存后提交的申请。</p>
+                    <p class="page-subtitle"><span th:text="|当前版本 V${flow.revision} · ${@fmt.dateTime(flow.updatedAt)} 发布|"></span></p>
                 </div>
                 <div class="page-actions">
                     <span class="badge badge-blue" th:text="'流程类型：' + ${flow.type.label}">流程类型</span>
@@ -26,6 +26,7 @@
             </div>
 
             <form th:action="@{/workflow/{type}(type=${flow.type.name()})}" method="post" th:object="${form}">
+                <input type="hidden" th:field="*{revision}">
                 <div class="form-layout">
                     <section class="panel form-main">
                         <div class="section-note danger" th:if="${formError != null}" style="margin-bottom: 18px;">
@@ -72,6 +73,11 @@
                                 </div>
                             </div>
                             <div>
+                                <div class="form-field route-threshold">
+                                    <label for="threshold" th:text="|加审阈值 · ${flow.type.conditionLabel}|"></label>
+                                    <input type="text" th:field="*{threshold}" maxlength="13" inputmode="decimal" placeholder="留空使用固定流程">
+                                    <p class="field-hint">低于阈值走常规路径，等于或高于阈值走加审路径。两条路径都经过通用节点。</p>
+                                </div>
                                 <div id="stepEditor" hidden>
                                     <div id="stepRows"></div>
                                     <button type="button" class="btn btn-secondary btn-sm" id="addStep">
@@ -92,6 +98,17 @@
                                             <button type="button" data-move="1" class="btn-icon" aria-label="下移" data-tip="下移"><svg class="icon-sm"><use href="/icons.svg#chevron-down"></use></svg></button>
                                             <button type="button" data-remove class="btn-icon danger" aria-label="删除节点" data-tip="删除节点"><svg class="icon-sm"><use href="/icons.svg#trash"></use></svg></button>
                                         </div>
+                                        <div class="step-settings">
+                                            <select aria-label="审批方式" data-mode>
+                                                <option value="ANY">单人审批</option>
+                                                <option value="ALL">全员会签</option>
+                                            </select>
+                                            <select aria-label="适用路径" data-route>
+                                                <option value="BOTH">通用节点</option>
+                                                <option value="LOW">仅常规路径</option>
+                                                <option value="HIGH">仅加审路径</option>
+                                            </select>
+                                        </div>
                                     </div>
                                 </template>
                                 <div class="form-field" id="textConfig">
@@ -99,19 +116,19 @@
                                     <textarea id="stepsText" class="code-textarea" th:field="*{stepsText}"
                                               th:errorclass="is-invalid" rows="8" required spellcheck="false"
                                               placeholder="部门经理审批|MANAGER&#10;财务审核|FINANCE"></textarea>
-                                    <p class="field-hint">每行格式为「节点名称|角色代码」，节点名称最长为 60 个字符。角色代码可选：MANAGER（部门经理）、HR（人事专员）、FINANCE（财务专员）、ADMIN（系统管理员）。</p>
+                                    <p class="field-hint">每行格式为「节点名称|角色代码|ANY 或 ALL|BOTH、LOW 或 HIGH」，节点名称最长为 60 个字符。角色代码可选：MANAGER（部门经理）、HR（人事专员）、FINANCE（财务专员）、ADMIN（系统管理员）。</p>
                                 </div>
                                 <p class="field-error" th:if="${#fields.hasErrors('stepsText')}" th:errors="*{stepsText}">节点配置有误</p>
                             </div>
                             <div class="section-note warning">
                                 <svg class="icon"><use href="/icons.svg#alert-triangle"></use></svg>
-                                <span>保存后将替换原有节点。启用前，请确认每个审批角色都有可用的员工。</span>
+                                <span>全员会签至少需要两人，全部同意后流转。部门经理会签由申请部门的负责人和代理经理共同处理。</span>
                             </div>
 
                             <div class="form-actions">
                                 <button type="submit" class="btn btn-primary btn-lg">
                                     <svg class="icon"><use href="/icons.svg#check"></use></svg>
-                                    保存流程配置
+                                    发布流程配置
                                 </button>
                                 <a class="btn btn-ghost" th:href="@{/workflow}">取消</a>
                             </div>
@@ -119,26 +136,35 @@
                     </section>
 
                     <aside class="form-side">
-                        <div class="tip-card">
-                            <h3><svg class="icon" style="color: var(--primary);"><use href="/icons.svg#shield"></use></svg> 可选审批角色</h3>
-                            <div class="role-reference">
-                                <div class="role-ref-item" th:each="r : ${approverRoles}">
-                                    <span th:class="${r.name() == 'ADMIN'} ? 'badge badge-purple' : (${r.name() == 'HR'} ? 'badge badge-teal' : (${r.name() == 'MANAGER'} ? 'badge badge-blue' : 'badge badge-amber'))"
-                                          th:text="${r.label}">部门经理</span>
-                                    <p th:text="${r.description}">负责部门申请的一级审批</p>
-                                </div>
+                        <section class="tip-card trial-card">
+                            <h3>流程试算</h3>
+                            <p class="field-hint">用当前配置检查审批路径和人员，无需发布。</p>
+                            <div class="form-field">
+                                <label for="person">申请人</label>
+                                <select name="employeeId" id="person">
+                                    <option value="">选择申请人</option>
+                                    <option th:each="p : ${people}" th:value="${p.id}" th:text="|${p.fullName} · ${p.department.name} · ${p.employeeNo}|"></option>
+                                </select>
                             </div>
-                            <div class="code-example" id="stepExample"><span>部门经理审批</span>|MANAGER<br><span>财务审核</span>|FINANCE<br><span>总经理审批</span>|ADMIN</div>
-                        </div>
-                        <div class="tip-card">
-                            <h3><svg class="icon" style="color: var(--primary);"><use href="/icons.svg#info"></use></svg> 审批人如何确定</h3>
-                            <ul class="tip-list">
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span><strong>部门经理</strong>优先由申请人的部门负责人审批。负责人是申请人或不可用时，仅由指定代理经理接手。同一人不能重复审核一张单据。</span></li>
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span><strong>人事、财务和系统管理员</strong>由同角色下任一启用的员工处理，申请人不能审批自己的申请。</span></li>
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>如果没有其他可用审批人，系统会在提交时提示申请人。</span></li>
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>保存后，已提交的申请仍按原流程审批。</span></li>
-                            </ul>
-                        </div>
+                            <div class="form-field" id="trialCondition">
+                                <label for="trialValue" th:text="${flow.type.conditionLabel}"></label>
+                                <input id="trialValue" name="value" type="text" inputmode="decimal" maxlength="13">
+                            </div>
+                            <button class="btn btn-secondary" type="button" id="trial">试算审批路径</button>
+                            <div id="trialResult" aria-live="polite"></div>
+                        </section>
+                        <section class="tip-card version-card" th:if="${!history.empty}">
+                            <h3>发布记录</h3>
+                            <details th:each="h : ${history}" th:with="v=${h.revision}">
+                                <summary th:text="|V${v.revision} · ${v.publisher} · ${@fmt.dateTime(v.publishedAt)}|"></summary>
+                                <p th:text="|${v.name} · ${v.enabled ? '已启用' : '已停用'}|"></p>
+                                <p th:if="${v.thresholdValue != null}" th:text="|加审阈值 ${v.thresholdValue} ${flow.type.conditionUnit}|"></p>
+                                <ol>
+                                    <li th:each="s : ${h.steps}"
+                                        th:text="|${s.stepName} · ${s.approverRole.label} · ${s.joint ? '会签' : '单人'} · ${s.route == 'HIGH' ? '加审' : (s.route == 'LOW' ? '常规' : '通用')}|"></li>
+                                </ol>
+                            </details>
+                        </section>
                     </aside>
                 </div>
             </form>

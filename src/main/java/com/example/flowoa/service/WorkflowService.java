@@ -1,10 +1,10 @@
 package com.example.flowoa.service;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import java.util.List;
-import java.util.Locale;
 
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -15,18 +15,22 @@ import com.example.flowoa.domain.ApplicationType;
 import com.example.flowoa.domain.ApprovalFlow;
 import com.example.flowoa.domain.ApprovalFlowStep;
 import com.example.flowoa.domain.Employee;
+import com.example.flowoa.domain.FlowRevision;
 import com.example.flowoa.domain.Role;
+import com.example.flowoa.dto.ApplicationForm;
 import com.example.flowoa.dto.FlowEditForm;
 import com.example.flowoa.dto.FlowStepView;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.ApprovalFlowRepository;
 import com.example.flowoa.repository.ApprovalFlowStepRepository;
 import com.example.flowoa.repository.EmployeeRepository;
+import com.example.flowoa.repository.FlowRevisionRepository;
 
 @Service
 public class WorkflowService {
 
-    private static final int MAX_STEPS = 6;
+    private final FlowRevisionRepository revisions;
+    private final ApprovalRouting routing;
 
     private final ApprovalFlowRepository flowRepository;
     private final ApprovalFlowStepRepository stepRepository;
@@ -34,7 +38,10 @@ public class WorkflowService {
     private final AuditService auditService;
 
     public WorkflowService(ApprovalFlowRepository flowRepository, ApprovalFlowStepRepository stepRepository,
-                           EmployeeRepository employeeRepository, AuditService auditService) {
+                           EmployeeRepository employeeRepository, AuditService auditService,
+                           FlowRevisionRepository revisions, ApprovalRouting routing) {
+        this.revisions = revisions;
+        this.routing = routing;
         this.flowRepository = flowRepository;
         this.stepRepository = stepRepository;
         this.employeeRepository = employeeRepository;
@@ -61,14 +68,15 @@ public class WorkflowService {
     /**
      * 查询某类申请启用的流程。流程配置命中 Redis 缓存。
      */
-    @Cacheable(cacheNames = CacheNames.FLOWS, key = "#type.name()")
+    @Cacheable(cacheNames = CacheNames.FLOWS, key = "'routes:' + #flow.type.name() + ':' + #flow.revision")
     @Transactional(readOnly = true)
-    public List<FlowStepView> getStepViews(ApplicationType type) {
-        ApprovalFlow flow = getFlow(type);
+    public List<FlowStepView> getStepViews(ApprovalFlow flow) {
         List<FlowStepView> views = new ArrayList<>();
         for (ApprovalFlowStep step : stepRepository.findByFlowIdOrderByStepOrderAsc(flow.getId())) {
-            views.add(new FlowStepView(step.getStepOrder(), step.getStepName(),
-                    step.getApproverRole().name(), step.getApproverRole().getLabel()));
+            var view = new FlowStepView(step.getStepOrder(), step.getStepName(),
+                    step.getApproverRole().name(), step.getApproverRole().getLabel() + (step.isJoint() ? " · 全员会签" : ""));
+            view.setRoute(step.getRoute());
+            views.add(view);
         }
         return views;
     }
@@ -76,9 +84,8 @@ public class WorkflowService {
     /**
      * 获取提交申请时实际使用的流程步骤，确保流程启用且至少包含一个步骤。
      */
-    @Transactional(readOnly = true)
-    public List<ApprovalFlowStep> getEnabledSteps(ApplicationType type) {
-        ApprovalFlow flow = getFlow(type);
+    private List<ApprovalFlowStep> getEnabledSteps(ApprovalFlow flow) {
+        ApplicationType type = flow.getType();
         if (!flow.isEnabled()) {
             throw new BusinessException("「" + type.getLabel() + "」流程已停用，暂不能提交");
         }
@@ -89,91 +96,82 @@ public class WorkflowService {
         return steps;
     }
 
+    public record MatchedRoute(long revision, LocalDateTime publishedAt, RoutePlan.Selection selected) {}
+    public record Trial(String explanation, List<String> nodes) {}
+    public record History(FlowRevision revision, List<ApprovalFlowStep> steps) {}
+
+    public List<History> history(Long flowId) {
+        return revisions.findTop20ByFlowIdOrderByRevisionDesc(flowId).stream()
+                .map(v -> new History(v, v.getStepsText().isBlank() ? List.of() : RoutePlan.parseSteps(v.getStepsText()))).toList();
+    }
+
+    @Transactional
+    public MatchedRoute route(ApplicationForm form, Employee applicant) {
+        // 与发布互斥，保证节点、条件和版本来自同一份配置。
+        var flow = flowRepository.readForSubmission(form.getType())
+                .orElseThrow(() -> new BusinessException("未找到该申请类型的审批流程"));
+        if (form.getFlowRevision() != null && form.getFlowRevision() != flow.getRevision()) {
+            throw new BusinessException("流程已更新，请核对最新审批路径后重试");
+        }
+        var plan = new RoutePlan(flow.getType(), flow.getThresholdValue(), getEnabledSteps(flow));
+        var selected = plan.select(form);
+        routing.validate(selected.steps(), applicant);
+        return new MatchedRoute(flow.getRevision(), flow.getUpdatedAt(), selected);
+    }
+
+    @Transactional(readOnly = true)
+    public Trial trial(ApplicationType type, FlowEditForm form, Long employeeId, String value) {
+        var employee = employeeRepository.findById(employeeId).filter(Employee::isEnabled)
+                .orElseThrow(() -> new BusinessException("请选择在职申请人"));
+        var selection = RoutePlan.parse(type, form).select(value);
+        return new Trial(selection.explanation(), routing.validate(selection.steps(), employee));
+    }
+
+    @Transactional(readOnly = true)
     public FlowEditForm toForm(ApplicationType type) {
-        ApprovalFlow flow = getFlow(type);
-        FlowEditForm form = new FlowEditForm();
+        var flow = getFlow(type);
+        var form = new FlowEditForm();
         form.setName(flow.getName());
         form.setDescription(flow.getDescription());
         form.setEnabled(flow.isEnabled());
-        StringBuilder builder = new StringBuilder();
-        for (ApprovalFlowStep step : stepRepository.findByFlowIdOrderByStepOrderAsc(flow.getId())) {
-            if (builder.length() > 0) {
-                builder.append('\n');
-            }
-            builder.append(step.getStepName()).append('|').append(step.getApproverRole().name());
-        }
-        form.setStepsText(builder.toString());
+        form.setThreshold(RoutePlan.number(flow.getThresholdValue()));
+        form.setRevision(flow.getRevision());
+        form.setStepsText(RoutePlan.encode(stepRepository.findByFlowIdOrderByStepOrderAsc(flow.getId())));
         return form;
     }
 
     @Transactional
     @CacheEvict(cacheNames = CacheNames.FLOWS, allEntries = true)
     public void update(ApplicationType type, FlowEditForm form, Long actorId) {
-        List<ParsedStep> parsedSteps = parseSteps(form.getStepsText());
-        ApprovalFlow flow = getFlow(type);
-        flow.setName(form.getName().trim());
-        String description = form.getDescription() == null ? null : form.getDescription().trim();
-        flow.setDescription(description == null || description.isEmpty() ? null : description);
-        flow.setEnabled(form.isEnabled());
-        flowRepository.saveAndFlush(flow);
+        RoutePlan plan = RoutePlan.parse(type, form);
+        var flow = flowRepository.lockByType(type).orElseThrow(() -> new BusinessException("流程不存在"));
+        if (form.getRevision() == null || form.getRevision() != flow.getRevision()) {
+            throw new BusinessException("流程版本已变更，请刷新后重新编辑");
+        }
+        if (form.isEnabled()) {
+            for (var path : plan.paths()) routing.checkCapacity(path);
+        }
+        var actor = employeeRepository.findById(actorId).filter(e -> e.isEnabled() && e.getRole() == Role.ADMIN)
+                .orElseThrow(() -> new BusinessException("仅管理员可以发布审批流程"));
         Long flowId = flow.getId();
-
+        if (flow.getRevision() == 1) {
+            var previous = stepRepository.findByFlowIdOrderByStepOrderAsc(flowId);
+            revisions.save(new FlowRevision(flow, RoutePlan.encode(previous), "初始版本"));
+        }
+        flow.setName(form.getName().strip());
+        String description = form.getDescription();
+        flow.setDescription(description == null || description.isBlank() ? null : description.strip());
+        flow.setEnabled(form.isEnabled());
+        flow.setThresholdValue(plan.threshold());
+        flow.setRevision(flow.getRevision() + 1);
+        flowRepository.saveAndFlush(flow);
+        revisions.save(new FlowRevision(flow, RoutePlan.encode(plan.steps()), actor.getFullName()));
         stepRepository.deleteByFlowId(flowId);
-        ApprovalFlow flowReference = flowRepository.getReferenceById(flowId);
-        List<ApprovalFlowStep> newSteps = new ArrayList<>();
-        for (int i = 0; i < parsedSteps.size(); i++) {
-            ParsedStep parsed = parsedSteps.get(i);
-            ApprovalFlowStep step = new ApprovalFlowStep();
-            step.setFlow(flowReference);
-            step.setStepOrder(i + 1);
-            step.setStepName(parsed.stepName());
-            step.setApproverRole(parsed.role());
-            newSteps.add(step);
-        }
-        stepRepository.saveAll(newSteps);
-
-        Employee actor = employeeRepository.getReferenceById(actorId);
+        var ref = flowRepository.getReferenceById(flowId);
+        plan.steps().forEach(step -> step.setFlow(ref));
+        stepRepository.saveAll(plan.steps());
         auditService.record(actor, "更新审批流程", "审批流程", flowId,
-                "更新「" + type.getLabel() + "」流程「" + flow.getName() + "」，共 " + newSteps.size() + " 个节点"
-                        + (form.isEnabled() ? "，状态：启用" : "，状态：停用"));
-    }
-
-    private List<ParsedStep> parseSteps(String stepsText) {
-        List<ParsedStep> steps = new ArrayList<>();
-        String[] lines = stepsText.split("\\r?\\n");
-        for (int i = 0; i < lines.length; i++) {
-            String line = lines[i].trim();
-            if (line.isEmpty()) {
-                continue;
-            }
-            String[] parts = line.split("\\|", -1);
-            if (parts.length != 2) {
-                throw new BusinessException("第 " + (i + 1) + " 行格式不正确，请使用「节点名称|角色代码」");
-            }
-            String stepName = parts[0].trim();
-            if (stepName.isEmpty() || stepName.length() > 60) {
-                throw new BusinessException("第 " + (i + 1) + " 行节点名称需为 1-60 个字符");
-            }
-            Role role;
-            try {
-                role = Role.valueOf(parts[1].trim().toUpperCase(Locale.ROOT));
-            } catch (IllegalArgumentException ex) {
-                throw new BusinessException("第 " + (i + 1) + " 行审批角色无效，可选值：MANAGER、HR、FINANCE、ADMIN");
-            }
-            if (role == Role.EMPLOYEE) {
-                throw new BusinessException("第 " + (i + 1) + " 行审批角色不能是普通员工");
-            }
-            steps.add(new ParsedStep(stepName, role));
-        }
-        if (steps.isEmpty()) {
-            throw new BusinessException("请配置至少一个审批步骤");
-        }
-        if (steps.size() > MAX_STEPS) {
-            throw new BusinessException("审批步骤最多配置 " + MAX_STEPS + " 个");
-        }
-        return steps;
-    }
-
-    private record ParsedStep(String stepName, Role role) {
+                "发布「" + type.getLabel() + "」V" + flow.getRevision() + "，共 " + plan.steps().size() + " 个节点"
+                        + (form.isEnabled() ? "，已启用" : "，已停用"));
     }
 }

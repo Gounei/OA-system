@@ -76,4 +76,13 @@ public class ApprovalFlowStep {
     public void setApproverRole(Role approverRole) {
         this.approverRole = approverRole;
     }
+
+    @Column(length = 10)
+    private String route;
+    private Boolean jointReview;
+
+    public boolean isJoint() { return Boolean.TRUE.equals(jointReview); }
+    public void setJoint(boolean joint) { this.jointReview = joint; }
+    public String getRoute() { return route == null ? "BOTH" : route; }
+    public void setRoute(String route) { this.route = route; }
 }

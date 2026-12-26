@@ -30,7 +30,7 @@
                     <div class="flow-head">
                         <div class="flow-heading">
                             <h2 th:text="${flow.name}">费用报销审批流</h2>
-                            <small th:text="${flow.type.label} + ' · 共 ' + ${steps.size()} + ' 级审批'">费用报销 · 共 2 级审批</small>
+                            <small th:text="${flow.type.label} + ' · V' + ${flow.revision} + ${flow.thresholdValue == null ? ' · 固定流程' : ' · 加审 ≥ ' + flow.thresholdValue.stripTrailingZeros().toPlainString() + flow.type.conditionUnit}">费用报销 · 共 2 级审批</small>
                         </div>
                         <span class="badge badge-green" th:if="${flow.enabled}">已启用</span>
                         <span class="badge badge-gray" th:if="${!flow.enabled}">已停用</span>
@@ -42,7 +42,7 @@
                             <span class="flow-step-num" th:text="${iter.count}">1</span>
                             <span class="flow-step-body">
                                 <span class="flow-step-name" th:text="${step.stepName}">部门经理审批</span>
-                                <span class="flow-step-role" th:text="${step.approverRole.label}">部门经理</span>
+                                <span class="flow-step-role" th:text="|${step.approverRole.label}${step.joint ? ' · 全员会签' : ''}${step.route == 'HIGH' ? ' · 仅加审' : (step.route == 'LOW' ? ' · 仅常规' : '')}|">部门经理</span>
                             </span>
                         </div>
                         <div class="mini-empty" th:if="${#lists.isEmpty(steps)}" style="font-size: 12px;">

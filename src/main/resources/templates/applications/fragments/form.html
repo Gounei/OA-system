@@ -20,6 +20,7 @@
                   th:with="available=${!#lists.isEmpty(activeSteps)}">
                 <input type="hidden" th:field="*{submissionId}">
                 <input type="hidden" th:field="*{type}">
+                <input type="hidden" name="flowRevision" th:value="${currentVersion}">
                 <input type="hidden" th:field="*{draftVersion}">
                 <input type="hidden" th:field="*{previousId}">
                 <section class="panel form-main" aria-label="申请信息">
@@ -50,6 +51,13 @@
                         <div id="chosenFiles" aria-live="polite"></div>
                         <p id="uploadError" class="field-error" role="alert" hidden></p>
                     </div>
+                    <div class="form-field cc-picker" th:if="${available}">
+                        <label for="ccIds">抄送人</label>
+                        <select multiple th:field="*{ccIds}" aria-describedby="ccHelp">
+                            <option th:each="p : ${people}" th:value="${p.id}" th:text="|${p.fullName} · ${p.department.name} · ${p.employeeNo}|"></option>
+                        </select>
+                        <p class="field-hint" id="ccHelp">选填，最多 20 人。提交后发送标题与进度摘要，正文和附件不会随抄送发送。</p>
+                    </div>
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary btn-lg" th:disabled="${!available}">提交申请</button>
                         <button class="btn btn-secondary btn-lg" id="saveDraft" th:formaction="@{/applications/drafts}" formnovalidate>存草稿</button>
@@ -60,16 +68,20 @@
                 <aside class="panel request-route" aria-labelledby="routeTitle">
                     <div class="route-heading">
                         <h2 id="routeTitle">审批流程</h2>
-                        <span th:if="${available}" th:text="'共 ' + ${#lists.size(activeSteps)} + ' 级'">共 2 级</span>
+                        <span id="routeCount" th:if="${available}" th:text="'共 ' + ${#lists.size(activeSteps)} + ' 级'">共 2 级</span>
                     </div>
-                    <ol id="flowPreview" class="flow-preview" th:if="${available}">
-                        <li class="flow-preview-step" th:each="step : ${activeSteps}">
+                    <div id="routeMatch" class="route-match" role="status" th:if="${available and !#strings.isEmpty(threshold)}"
+                         th:text="|加审阈值 ${threshold} ${form.type.conditionUnit}|"></div>
+                    <ol id="flowPreview" class="flow-preview" th:if="${available}"
+                        th:attr="data-threshold=${threshold},data-unit=${form.type.conditionUnit}">
+                        <li class="flow-preview-step" th:attr="data-route=${step.route}" th:each="step : ${activeSteps}">
                             <strong th:text="${step.stepName}">直属经理审批</strong>
                             <span th:text="${step.approverLabel}">部门经理</span>
+                            <small th:if="${step.route != 'BOTH'}" th:text="${step.route == 'HIGH' ? '仅加审' : '仅常规'}"></small>
                         </li>
                     </ol>
                     <p th:unless="${available}">流程未启用或尚未配置审批步骤。</p>
-                    <p th:if="${available}">审批中可撤回。<a class="text-primary" th:href="@{/applications/drafts}">查看草稿箱</a></p>
+                    <p th:if="${available}"><span th:text="|流程 V${currentVersion} · 审批中可撤回|"></span> · <a class="text-primary" th:href="@{/applications/drafts}">查看草稿箱</a></p>
                 </aside>
             </form>
         </main>
@@ -81,7 +93,7 @@
     <script th:src="@{/webjars/air-datepicker/3.6.0/air-datepicker.js}"></script>
     <script th:src="@{/js/date-range.js}"></script>
 </th:block>
-<script th:src="@{/js/request.js}"></script>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/request.js}"></script>
 </body>
 </html>

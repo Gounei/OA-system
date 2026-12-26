@@ -54,4 +54,13 @@ public enum ApplicationType {
     public boolean requiresPeriod() {
         return this == LEAVE || this == TRIP;
     }
+
+    public String getConditionLabel() {
+        if (requiresAmount()) return "申请金额（元）";
+        return requiresPeriod() ? "申请天数（自然日）" : "用印份数";
+    }
+
+    public String getConditionUnit() {
+        return requiresAmount() ? "元" : requiresPeriod() ? "天" : "份";
+    }
 }

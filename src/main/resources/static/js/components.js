@@ -5,6 +5,16 @@ const FlowUI = (() => {
     function enhanceSelect(select) {
         if (!window.TomSelect || select.tomselect) return;
         const label = select.labels[0]?.textContent.replace('*', '').trim() || select.getAttribute('aria-label');
+        if (select.multiple) {
+            const control = new TomSelect(select, {
+                plugins: { remove_button: { title: '移除' } },
+                maxItems: 20, maxOptions: 80, closeAfterSelect: false, hideSelected: true,
+                placeholder: '搜索姓名、部门或工号',
+                render: { no_results: () => '<div class="no-results">没有匹配的员工</div>' }
+            });
+            control.control_input.setAttribute('aria-label', label);
+            return;
+        }
         const search = select.options.length > 5 || ['managerId', 'departmentId', 'action'].includes(select.name);
         const plugins = ['change_listener', 'no_backspace_delete'];
         if (search) plugins.push('dropdown_input');
@@ -174,10 +184,14 @@ const FlowUI = (() => {
         for (const name of ['pointerdown', 'keydown', 'scroll', 'resize']) window.addEventListener(name, hide, true);
     }
 
-    function money(input) {
-        // 不丢弃超出精度的数字，也不将非法分组的金额直接拼接成更大的金额。
-        const number = () => input.value.normalize('NFKC').trim().replace(/^¥\s*/, '')
+    // 路径预览、格式化和提交共用金额解析，非法千分位不能直接拼接。
+    function moneyValue(input) {
+        return input.value.normalize('NFKC').trim().replace(/^¥\s*/, '')
             .replace(/^\./, '0.').replace(/^(\d{1,3}(?:,\d{3})+)(?=\.|$)/, s => s.replaceAll(',', ''));
+    }
+
+    function money(input) {
+        const number = () => moneyValue(input);
         const validate = () => {
             const value = number();
             let error = '';
@@ -208,5 +222,5 @@ const FlowUI = (() => {
     document.querySelectorAll('[data-flash]').forEach(mountToast);
     confirmations();
     tooltips();
-    return { enhanceSelect, notify };
+    return { enhanceSelect, notify, moneyValue };
 })();

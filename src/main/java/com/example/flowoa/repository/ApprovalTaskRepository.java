@@ -33,12 +33,16 @@ public interface ApprovalTaskRepository extends JpaRepository<ApprovalTask, Long
     @EntityGraph(attributePaths = { "approver" })
     List<ApprovalTask> findByApplicationIdOrderByStepOrderAsc(Long applicationId);
 
-    Optional<ApprovalTask> findByApplicationIdAndStepOrder(Long applicationId, int stepOrder);
+    List<ApprovalTask> findByApplicationIdAndStepOrderOrderById(Long applicationId, int stepOrder);
+
+    boolean existsByApproverIdAndStatusInAndAddPositionIsNotNull(Long id, Collection<TaskStatus> statuses);
+    boolean existsByApproverIdAndStatusInAndJointReviewTrue(Long id, Collection<TaskStatus> statuses);
 
     String ELIGIBLE = """
             from ApprovalTask t where t.status = :status
               and t.application.applicant.id <> :employeeId
-              and (t.approver.id = :employeeId or (t.approver is null and t.approverRole = :role
+              and t.approverRole = :role
+              and (t.approver.id = :employeeId or (t.approver is null
                    and t.approverRole <> com.example.flowoa.domain.Role.MANAGER))
               and not exists (select prev.id from ApprovalTask prev
                   where prev.application = t.application and prev.approver.id = :employeeId

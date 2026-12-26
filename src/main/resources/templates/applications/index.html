@@ -40,7 +40,7 @@
                     <span class="directory-flow">
                         <span th:each="step, iter : ${steps}">
                             <svg th:unless="${iter.first}" class="icon-sm" aria-hidden="true"><use href="/icons.svg#chevron-right"></use></svg>
-                            <span th:text="${step.stepName}">直属经理审批</span>
+                            <span th:text="|${step.stepName}${step.route == 'HIGH' ? '（加审）' : (step.route == 'LOW' ? '（常规）' : '')}|">直属经理审批</span>
                         </span>
                         <span th:unless="${available}" th:text="${steps == null ? '流程未启用' : '尚未配置审批步骤'}">流程未启用</span>
                     </span>

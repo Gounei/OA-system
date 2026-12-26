@@ -79,6 +79,8 @@
         selected.removeAttribute('aria-current');
         selected = link;
         selected.setAttribute('aria-current', 'true');
+        const collaborate = reader.querySelector('[data-collaborate]');
+        collaborate.hidden = true;
         open.href = link.href;
         jump.disabled = true;
         body.replaceChildren();
@@ -88,6 +90,11 @@
             const doc = await getPage(link.href, { signal });
             if (signal.aborted) return;
             const detail = doc.querySelector('.detail-content');
+            if (doc.getElementById('collaboration')) {
+                collaborate.href = link.href + '#collaboration';
+                collaborate.textContent = doc.getElementById('signerForm') ? '加签 / 抄送' : '抄送';
+                collaborate.hidden = false;
+            }
             if (!detail) throw new Error('单据不可用');
             body.append(detail);
             body.scrollTop = 0;

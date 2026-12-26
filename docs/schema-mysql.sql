@@ -75,6 +75,8 @@ CREATE TABLE IF NOT EXISTS `approval_flows` (
     `enabled` BIT(1) NOT NULL DEFAULT b'1' COMMENT '是否启用',
     `created_at` DATETIME(6) NOT NULL COMMENT '创建时间',
     `updated_at` DATETIME(6) NULL COMMENT '更新时间',
+    threshold_value DECIMAL(12,2) NULL,
+    revision BIGINT NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_flow_type` (`type`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '审批流程模板';
@@ -85,6 +87,8 @@ CREATE TABLE IF NOT EXISTS `approval_flow_steps` (
     `step_order` INT NOT NULL COMMENT '节点顺序，从 1 开始',
     `step_name` VARCHAR(60) NOT NULL COMMENT '节点名称',
     `approver_role` VARCHAR(20) NOT NULL COMMENT '审批角色',
+    route VARCHAR(10) NULL,
+    joint_review BIT(1) NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_flow_step_order` (`flow_id`, `step_order`),
     CONSTRAINT `fk_step_flow` FOREIGN KEY (`flow_id`) REFERENCES `approval_flows` (`id`) ON DELETE CASCADE
@@ -124,6 +128,10 @@ CREATE TABLE IF NOT EXISTS `applications` (
     `submitted_at` DATETIME(6) NULL COMMENT '提交时间',
     `completed_at` DATETIME(6) NULL COMMENT '办结时间',
     `updated_at` DATETIME(6) NULL COMMENT '更新时间',
+    route_note VARCHAR(160) NULL,
+    flow_revision BIGINT NULL,
+    flow_published_at DATETIME(6) NULL,
+    initial_copies VARCHAR(500) NULL,
     PRIMARY KEY (`id`),
     UNIQUE KEY uk_application_previous (previous_id),
     UNIQUE KEY uk_application_receipt (receipt_no),
@@ -156,6 +164,10 @@ CREATE TABLE IF NOT EXISTS `approval_tasks` (
     activated_at DATETIME(6) NULL COMMENT '实际进入待办的时间，历史值未知时为空',
     reminded_at DATETIME(6) NULL,
     `handled_at` DATETIME(6) NULL COMMENT '处理时间',
+    joint_review BIT(1) NULL,
+    add_position VARCHAR(10) NULL,
+    requested_by VARCHAR(60) NULL,
+    add_reason VARCHAR(300) NULL,
     PRIMARY KEY (`id`),
     KEY `idx_task_application` (`application_id`, `step_order`),
     KEY `idx_task_pending_role` (`status`, `approver_role`),
@@ -255,3 +267,36 @@ CREATE TABLE IF NOT EXISTS execution_entries (
     CONSTRAINT fk_execution_app FOREIGN KEY (application_id) REFERENCES applications(id),
     CONSTRAINT fk_execution_actor FOREIGN KEY (actor_id) REFERENCES employees(id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '逐行收货和用印批次';
+
+CREATE TABLE IF NOT EXISTS flow_revisions (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    flow_id BIGINT NOT NULL,
+    revision BIGINT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    description VARCHAR(300),
+    enabled BIT(1) NOT NULL,
+    threshold_value DECIMAL(12,2),
+    steps_text VARCHAR(1000) NOT NULL,
+    publisher VARCHAR(60),
+    published_at DATETIME(6),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_workflow_revision (flow_id, revision),
+    CONSTRAINT fk_revision_flow FOREIGN KEY (flow_id) REFERENCES approval_flows(id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '审批模板发布历史';
+
+CREATE TABLE IF NOT EXISTS application_copies (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    application_id BIGINT NOT NULL,
+    recipient_id BIGINT NOT NULL,
+    recipient_name VARCHAR(60) NOT NULL,
+    sender_id BIGINT NOT NULL,
+    sender_name VARCHAR(60) NOT NULL,
+    created_at DATETIME(6) NOT NULL,
+    read_at DATETIME(6),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_copy_recipient (application_id, recipient_id),
+    KEY idx_copy_inbox (recipient_id, read_at, created_at),
+    CONSTRAINT fk_copy_app FOREIGN KEY (application_id) REFERENCES applications(id),
+    CONSTRAINT fk_copy_sender FOREIGN KEY (sender_id) REFERENCES employees(id),
+    CONSTRAINT fk_copy_recipient FOREIGN KEY (recipient_id) REFERENCES employees(id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '抄送送达与阅读记录';

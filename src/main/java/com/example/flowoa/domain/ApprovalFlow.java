@@ -1,5 +1,6 @@
 package com.example.flowoa.domain;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import jakarta.persistence.Column;
@@ -100,4 +101,14 @@ public class ApprovalFlow {
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
     }
+
+    @Column(precision = 12, scale = 2)
+    private BigDecimal thresholdValue;
+    private Long revision;
+
+    public long getRevision() { return revision == null ? 1L : revision; }
+    public void setRevision(long revision) { this.revision = revision; }
+
+    public BigDecimal getThresholdValue() { return thresholdValue; }
+    public void setThresholdValue(BigDecimal thresholdValue) { this.thresholdValue = thresholdValue; }
 }

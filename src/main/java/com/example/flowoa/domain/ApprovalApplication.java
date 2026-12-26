@@ -301,4 +301,23 @@ public class ApprovalApplication {
 
     public String getPaidBy() { return paidBy; }
     public void setPaidBy(String paidBy) { this.paidBy = paidBy; }
+
+    @Column(length = 160)
+    private String routeNote;
+    private Long flowRevision;
+    private LocalDateTime flowPublishedAt;
+    @Column(length = 500)
+    private String initialCopies;
+
+    public String getRouteNote() { return routeNote; }
+    public void setRouteNote(String routeNote) { this.routeNote = routeNote; }
+
+    public Long getFlowRevision() { return flowRevision; }
+    public void setFlowRevision(Long flowRevision) { this.flowRevision = flowRevision; }
+
+    public LocalDateTime getFlowPublishedAt() { return flowPublishedAt; }
+    public void setFlowPublishedAt(LocalDateTime flowPublishedAt) { this.flowPublishedAt = flowPublishedAt; }
+
+    public String getInitialCopies() { return initialCopies; }
+    public void setInitialCopies(String initialCopies) { this.initialCopies = initialCopies; }
 }

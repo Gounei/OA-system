@@ -22,7 +22,7 @@ public class AuditService {
     public static final List<String> ACTIONS = List.of(
             "登录", "提交申请", "审批通过", "审批驳回", "撤回申请", "退回补正", "催办", "下载附件", "登记付款", "采购收货", "用印登记",
             "新建员工", "编辑员工", "启用账号", "停用账号", "重置密码", "修改密码",
-            "新建部门", "编辑部门", "删除部门", "更新审批流程", "清空缓存");
+            "新建部门", "编辑部门", "删除部门", "更新审批流程", "前加签", "后加签", "会签通过", "抄送申请", "已阅抄送", "清空缓存");
 
     private final AuditLogRepository auditLogRepository;
     private final EmployeeRepository employeeRepository;

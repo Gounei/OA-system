@@ -51,4 +51,9 @@ public class FlowStepView {
     public void setApproverLabel(String approverLabel) {
         this.approverLabel = approverLabel;
     }
+
+    private String route = "BOTH";
+
+    public String getRoute() { return route; }
+    public void setRoute(String route) { this.route = route; }
 }

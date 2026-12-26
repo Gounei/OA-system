@@ -148,4 +148,26 @@ public class ApprovalTask {
 
     public LocalDateTime getRemindedAt() { return remindedAt; }
     public void setRemindedAt(LocalDateTime remindedAt) { this.remindedAt = remindedAt; }
+
+    private Boolean jointReview;
+    @Column(length = 10)
+    private String addPosition;
+    @Column(length = 60)
+    private String requestedBy;
+    @Column(length = 300)
+    private String addReason;
+
+    public boolean isJoint() { return Boolean.TRUE.equals(jointReview); }
+    public void setJoint(boolean joint) { this.jointReview = joint; }
+    public boolean isExtra() { return addPosition != null; }
+    public boolean isNamed() { return isExtra() || (isJoint() && approver != null); }
+
+    public String getAddPosition() { return addPosition; }
+    public void setAddPosition(String addPosition) { this.addPosition = addPosition; }
+
+    public String getRequestedBy() { return requestedBy; }
+    public void setRequestedBy(String requestedBy) { this.requestedBy = requestedBy; }
+
+    public String getAddReason() { return addReason; }
+    public void setAddReason(String addReason) { this.addReason = addReason; }
 }

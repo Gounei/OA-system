@@ -26,4 +26,9 @@ public class ApprovalDecisionResult {
     public boolean isFinished() {
         return finished;
     }
+
+    private boolean waitingForOthers;
+
+    public boolean isWaitingForOthers() { return waitingForOthers; }
+    public void setWaitingForOthers(boolean waiting) { waitingForOthers = waiting; }
 }

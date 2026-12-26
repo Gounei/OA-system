@@ -129,6 +129,100 @@ async function checkWorkspace(owner, manager, finance) {
     console.log('PASS 草稿、明细、附件、催办、补正重提、付款登记、行程重叠与窄屏布局');
 }
 
+async function checkCollaboration(browser, owner, manager, finance, admin) {
+    const [finance2, hr, recipient] = await Promise.all([
+        login(browser, 'finance2', 'finance123'), login(browser, 'hr', 'hr123'), login(browser, 'lina', '123456')
+    ]);
+    const pick = (page, selector, name) => page.locator(selector).evaluate((select, name) => {
+        const option = [...select.options].find(o => o.value === name || o.text.includes(name));
+        if (!option) throw new Error('未找到选项 ' + name);
+        select.tomselect.setValue(option.value);
+    }, name);
+    await admin.goto('/workflow/EXPENSE/edit');
+    await admin.fill('#threshold', '1000');
+    await admin.fill('#description', '部门经理核实业务，财务共同复核。单笔满 1,000 元需追加预算终审。');
+    await pick(admin, '#stepRows .step-row:nth-child(2) select[data-mode]', 'ALL');
+    await admin.click('#addStep');
+    const row = '#stepRows .step-row:nth-child(3) ';
+    await admin.fill(row + 'input[aria-label="节点名称"]', '预算终审');
+    await pick(admin, row + 'select[aria-label="审批角色"]', 'ADMIN');
+    await pick(admin, row + 'select[data-route]', 'HIGH');
+    await pick(admin, '#person', '张伟');
+    await admin.fill('#trialValue', '1000');
+    await admin.click('#trial');
+    await admin.locator('#trialResult li').last().waitFor();
+    assert.match(await admin.innerText('#trialResult'), /财务审核.*全员会签 2 人/);
+    assert.match(await admin.innerText('#trialResult'), /预算终审/);
+    await admin.click('button[type=submit].btn-primary.btn-lg');
+    await admin.waitForURL('**/workflow');
+    await admin.goto('/workflow/EXPENSE/edit');
+    assert.ok(await admin.locator('.version-card details').count() >= 2);
+
+    await owner.goto('/applications/new/expense');
+    await owner.fill('#title', '上海客户回访差旅费');
+    await owner.fill('#reason', '客户现场需求调研，往返高铁及住宿费用。');
+    await owner.fill('#amount', '999.99');
+    assert.equal(await owner.locator('#flowPreview li:visible').count(), 2);
+    await owner.fill('#amount', '1000');
+    assert.equal(await owner.locator('#flowPreview li:visible').count(), 3);
+    await owner.locator('.cc-picker .ts-control input').fill('李娜');
+    await owner.locator('.cc-picker .option').filter({hasText: '李娜'}).click();
+    await owner.locator('#title').click();
+    assert.match(await owner.innerText('#routeMatch'), /加审 · 1000 ≥ 1000/);
+    await owner.click('[data-application] button[type=submit]');
+    await owner.waitForURL(/\/applications\/\d+$/);
+    const path = new URL(owner.url()).pathname;
+    await recipient.goto('/copies?unread=true');
+    await recipient.locator('.draft-link').filter({hasText: '上海客户回访差旅费'}).first().click();
+    await recipient.locator('.copy-summary').waitFor();
+    assert.doesNotMatch(await recipient.innerText('main'), /客户现场需求调研|1,000|去审批/);
+    await owner.reload();
+    assert.match(await owner.innerText('.cc-receipt'), /已读/);
+
+    await manager.goto(path);
+    await manager.click('#collaboration details:first-child summary');
+    await pick(manager, '#position', 'AFTER');
+    await pick(manager, '#signer', '林晓雯');
+    await manager.fill('#signReason', '请核实本次差旅的出勤记录。');
+    await manager.click('#signerForm button[type=submit]');
+    await manager.locator('.flash-success').waitFor();
+    await approve(manager, path);
+    await approve(hr, path);
+    await approve(finance, path);
+    await finance2.goto(path);
+    assert.match(await finance2.innerText('.timeline'), /会签 1\/2/);
+    await approve(finance2, path);
+    await approve(admin, path);
+    await owner.goto(path);
+    assert.match(await owner.innerText('.detail-status'), /已通过/);
+    await recipient.goto('/copies?unread=true');
+    assert.equal(await recipient.locator('.draft-link').filter({hasText: '上海客户回访差旅费'}).count(), 0);
+    const second = await submit(owner, '前加签与抄送回归');
+    await manager.goto(second);
+    await manager.click('#collaboration details:last-child summary');
+    await pick(manager, '#ccIds', '李娜');
+    await manager.click('#copyForm button[type=submit]');
+    await manager.locator('.flash-success').waitFor();
+    await manager.click('#collaboration details:first-child summary');
+    await pick(manager, '#signer', '林晓雯');
+    await manager.fill('#signReason', '请先核实考勤');
+    await manager.click('#signerForm button[type=submit]');
+    await manager.waitForURL('**/approvals');
+    await approve(hr, second);
+    await approve(manager, second);
+    assert.match(await manager.innerText('.cc-receipt'), /李娜/);
+    await owner.goto(second);
+    await owner.click('.withdraw-box button');
+    await owner.click('#confirmDialog button[value=confirm]');
+    await owner.locator('.flash-success').filter({hasText: '申请已撤回'}).waitFor();
+    await admin.goto('/workflow/EXPENSE/edit');
+    for (const page of [owner, admin, recipient]) {
+        await page.setViewportSize({width: 375, height: 812});
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    console.log('PASS 流程试算、分支预览、前后加签、财务会签、抄送收件与回执');
+}
+
 async function check(browser) {
     const [owner, manager, finance, admin] = await Promise.all([
         login(browser, 'zhangwei', '123456'), login(browser, 'manager', 'manager123'),
@@ -201,6 +295,7 @@ async function check(browser) {
     assert.equal(await manager.locator('.pending-row').filter({hasText: oldTitle}).count(), 0);
     assert.equal(await count('pending'), sameCount);
     await checkWorkspace(owner, manager, finance);
+    await checkCollaboration(browser, owner, manager, finance, admin);
     assert.deepEqual(errors, []);
     console.log('PASS 角色汇总、日期边界、角标与列表轮询、经理及财务审批、撤回提醒');
 }

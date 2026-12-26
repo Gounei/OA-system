@@ -82,6 +82,10 @@
             <svg class="icon"><use href="/icons.svg#clock"></use></svg>
             <span>审批记录</span>
         </a>
+        <a class="nav-link" th:href="@{/copies}" th:classappend="${active == 'copies'} ? 'active'">
+            <svg class="icon"><use href="/icons.svg#mail"></use></svg>
+            <span>抄送给我</span>
+        </a>
         <a class="nav-link" th:href="@{/applications/drafts}" th:classappend="${active == 'drafts'} ? 'active'">
             <svg class="icon"><use href="/icons.svg#edit"></use></svg>
             <span>草稿箱</span>

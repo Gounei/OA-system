@@ -48,4 +48,13 @@ public class FlowEditForm {
     public void setStepsText(String stepsText) {
         this.stepsText = stepsText;
     }
+
+    private Long revision;
+    private String threshold;
+
+    public Long getRevision() { return revision; }
+    public void setRevision(Long revision) { this.revision = revision; }
+
+    public String getThreshold() { return threshold; }
+    public void setThreshold(String threshold) { this.threshold = threshold; }
 }

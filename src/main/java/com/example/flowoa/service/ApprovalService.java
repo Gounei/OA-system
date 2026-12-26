@@ -10,6 +10,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.flowoa.domain.ApplicationStatus;
@@ -82,7 +83,7 @@ public class ApprovalService {
      *
      * @param decision approve、return 或 reject
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @Caching(evict = {
             @CacheEvict(cacheNames = CacheNames.DASHBOARD, allEntries = true),
             @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true),
@@ -99,7 +100,7 @@ public class ApprovalService {
         Employee actor = employeeRepository.findById(actorId)
                 .orElseThrow(() -> new BusinessException("审批人账号不存在"));
 
-        if (task.getStatus() != TaskStatus.PENDING) {
+        if (task.getStatus() != TaskStatus.PENDING || task.getStepOrder() != application.getCurrentStep()) {
             throw new BusinessException("该审批任务已处理，请刷新页面查看最新进度");
         }
         if (application.getStatus() != ApplicationStatus.PENDING) {
@@ -117,9 +118,11 @@ public class ApprovalService {
             throw new BusinessException("审批意见不能超过 500 个字符");
         }
         if ("approve".equalsIgnoreCase(decision)) {
-            approve(application, task, actor, normalizedComment.isEmpty() ? null : normalizedComment);
-            return new ApprovalDecisionResult(application.getId(), true,
+            boolean waiting = approve(application, task, actor, normalizedComment.isEmpty() ? null : normalizedComment);
+            var result = new ApprovalDecisionResult(application.getId(), true,
                     application.getStatus() != ApplicationStatus.PENDING);
+            result.setWaitingForOthers(waiting);
+            return result;
         }
         boolean correction = "return".equalsIgnoreCase(decision);
         if (correction || "reject".equalsIgnoreCase(decision)) {
@@ -132,26 +135,29 @@ public class ApprovalService {
         throw new BusinessException("不支持的审批操作");
     }
 
-    private void approve(ApprovalApplication application, ApprovalTask task, Employee actor, String comment) {
+    private boolean approve(ApprovalApplication application, ApprovalTask task, Employee actor, String comment) {
         LocalDateTime now = LocalDateTime.now();
-        notificationService.closeTodos(application, null, "已处理");
         task.setStatus(TaskStatus.APPROVED);
         task.setApprover(actor);
         task.setComment(comment);
         task.setHandledAt(now);
         taskRepository.save(task);
 
-        ApprovalTask nextTask = taskRepository
-                .findByApplicationIdAndStepOrder(application.getId(), task.getStepOrder() + 1)
-                .orElse(null);
+        if (task.isJoint() && taskRepository.findByApplicationIdAndStepOrderOrderById(
+                application.getId(), task.getStepOrder()).stream().anyMatch(t -> t.getStatus() == TaskStatus.PENDING)) {
+            notificationService.closeTodos(application, actor.getId(), "已会签");
+            auditService.record(actor, "会签通过", "申请", application.getId(),
+                    "通过「" + task.getStepName() + "」，等待其余会签人处理");
+            return true;
+        }
+        notificationService.closeTodos(application, null, "已处理");
+        var nextStage = taskRepository.findByApplicationIdAndStepOrderOrderById(application.getId(), task.getStepOrder() + 1);
         String link = "/applications/" + application.getId();
         String applicantName = application.getApplicantName();
 
-        if (nextTask != null) {
-            List<Employee> recipients = routing.assign(nextTask);
-            nextTask.setActivatedAt(now);
-            nextTask.setStatus(TaskStatus.PENDING);
-            taskRepository.save(nextTask);
+        if (!nextStage.isEmpty()) {
+            var nextTask = nextStage.getFirst();
+            List<Employee> recipients = routing.activate(nextStage, now);
             application.setCurrentStep(nextTask.getStepOrder());
             applicationRepository.save(application);
 
@@ -183,6 +189,7 @@ public class ApprovalService {
                     "通过「" + application.getTitle() + "」的「" + task.getStepName()
                             + "」节点，申请审批完成" + (comment == null ? "" : "，审批意见：" + comment));
         }
+        return false;
     }
 
     private void reject(ApprovalApplication application, ApprovalTask task, Employee actor, String comment,
@@ -198,7 +205,7 @@ public class ApprovalService {
         taskRepository.save(task);
 
         for (ApprovalTask other : taskRepository.findByApplicationIdOrderByStepOrderAsc(application.getId())) {
-            if (!other.getId().equals(task.getId()) && other.getStatus() == TaskStatus.WAITING) {
+            if (other.getStatus() == TaskStatus.PENDING || other.getStatus() == TaskStatus.WAITING) {
                 other.setStatus(TaskStatus.CANCELLED);
                 other.setHandledAt(now);
                 taskRepository.save(other);
@@ -228,5 +235,63 @@ public class ApprovalService {
         var actor = getEmployee(userId);
         return taskRepository.searchPending(TaskStatus.PENDING, userId, actor.getRole(),
                 "%" + keyword.strip().toLowerCase(java.util.Locale.ROOT) + "%", PageRequest.of(Math.max(page, 0), 6));
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Caching(evict = {
+            @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true),
+            @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
+    })
+    public Long addSigner(Long taskId, Long actorId, Long employeeId, String position, String reason) {
+        boolean before = "BEFORE".equals(position);
+        if (!before && !"AFTER".equals(position)) throw new BusinessException("请选择前加签或后加签");
+        if (reason == null || reason.isBlank() || reason.strip().length() > 300) {
+            throw new BusinessException("请填写 1 至 300 字的加签原因");
+        }
+        var id = taskRepository.findApplicationIdByTaskId(taskId)
+                .orElseThrow(() -> new BusinessException("任务不存在"));
+        var app = applicationRepository.findByIdForUpdate(id).orElseThrow();
+        var task = taskRepository.findByIdForUpdate(taskId).orElseThrow();
+        var actor = getEmployee(actorId);
+        if (app.getStatus() != ApplicationStatus.PENDING || task.getStatus() != TaskStatus.PENDING
+                || task.getStepOrder() != app.getCurrentStep() || !routing.mayAct(task, actor) || task.isExtra()) {
+            throw new BusinessException("只有当前原审批节点的审批人可以加签");
+        }
+        var chain = taskRepository.findByApplicationIdOrderByStepOrderAsc(id);
+        if (chain.stream().filter(ApprovalTask::isExtra).count() >= 6) {
+            throw new BusinessException("每份申请最多增加 6 个加签节点");
+        }
+        var signer = routing.additionalCandidates(task, chain).stream().filter(e -> e.getId().equals(employeeId))
+                .findFirst().orElseThrow(() -> new BusinessException("不能选择申请人、已有审批人或后续节点所需的人员"));
+        var extra = new ApprovalTask();
+        extra.setApplication(app);
+        extra.setStepOrder(app.getCurrentStep() + (before ? 0 : 1));
+        extra.setApprover(signer);
+        extra.setApproverRole(signer.getRole());
+        extra.setAddPosition(position);
+        extra.setRequestedBy(actor.getFullName());
+        extra.setAddReason(reason.strip());
+        String action = before ? "前加签" : "后加签";
+        extra.setStepName(action + " · " + signer.getFullName());
+        extra.setStatus(TaskStatus.WAITING);
+        for (var other : chain) {
+            if (other.getStepOrder() >= extra.getStepOrder()) other.setStepOrder(other.getStepOrder() + 1);
+            if (before && other.getStatus() == TaskStatus.PENDING) other.setStatus(TaskStatus.WAITING);
+        }
+        app.setTotalSteps(app.getTotalSteps() + 1);
+        taskRepository.save(extra);
+        if (before) {
+            notificationService.closeTodos(app, null, "暂缓审批");
+            routing.activate(List.of(extra), LocalDateTime.now());
+            notificationService.notifyEmployee(signer, "加签待办：" + app.getTitle(),
+                    actor.getFullName() + " 请您先行审批「" + app.getTitle() + "」。",
+                    NotificationType.TODO, "/applications/" + id);
+        }
+        notificationService.notifyEmployee(app.getApplicant(), "审批进度更新：" + app.getTitle(),
+                actor.getFullName() + " 已为「" + app.getTitle() + "」增加" + action + "节点。",
+                NotificationType.APPROVAL, "/applications/" + id);
+        auditService.record(actor, action, "申请", id, "原任务 " + taskId + "，加签人 " + signer.getFullName()
+                + "，原因 " + reason.strip());
+        return id;
     }
 }

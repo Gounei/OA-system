@@ -2,6 +2,7 @@ package com.example.flowoa.dto;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -137,4 +138,13 @@ public class ApplicationForm {
 
     public List<Long> getRemoved() { return removed; }
     public void setRemoved(List<Long> removed) { this.removed = removed; }
+
+    private Long flowRevision;
+    private List<Long> ccIds = new ArrayList<>();
+
+    public Long getFlowRevision() { return flowRevision; }
+    public void setFlowRevision(Long flowRevision) { this.flowRevision = flowRevision; }
+
+    public List<Long> getCcIds() { return ccIds; }
+    public void setCcIds(List<Long> ccIds) { this.ccIds = ccIds; }
 }

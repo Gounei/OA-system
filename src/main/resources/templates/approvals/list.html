@@ -51,7 +51,7 @@
                                 <span th:text="${app.type.label}"></span>
                                 <strong th:if="${app.amount != null}" th:text="'¥' + ${@fmt.money(app.amount)}"></strong>
                                 <strong th:if="${app.startDate != null}" th:text="${@fmt.days(app.startDate,app.endDate)} + ' 天'"></strong>
-                                <span th:text="${task.stepName} + ' · ' + ${task.stepOrder} + '/' + ${app.totalSteps}"></span>
+                                <span th:text="|${task.stepName}${task.joint ? ' · 会签' : ''} · ${task.stepOrder}/${app.totalSteps}|"></span>
                             </span>
                         </a>
                     </div>
@@ -60,6 +60,7 @@
                     <div class="reader-head">
                         <strong>申请详情</strong>
                         <button type="button" class="reader-jump" disabled>审批进度</button>
+                        <a class="panel-link" data-collaborate hidden></a>
                         <a class="panel-link" data-open-detail>查看完整单据 <svg class="icon-sm"><use href="/icons.svg#arrow-up-right"></use></svg></a>
                     </div>
                     <div class="reader-body" role="region" tabindex="0" aria-label="单据内容"></div>

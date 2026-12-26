@@ -14,7 +14,8 @@
             enabled.checked ? '启用流程，允许提交该类申请' : '停用流程，暂停接收该类新申请';
     });
     if (initial.length > maxSteps || initial.some(parts =>
-        parts.length !== 2 || !parts[1] || !roles.includes(parts[1]) || parts[0].length > 60)) return;
+        ![2, 4].includes(parts.length) ||
+        (parts.length === 4 && (!['ALL', 'ANY'].includes(parts[2]) || !['BOTH', 'HIGH', 'LOW'].includes(parts[3]))) || !parts[1] || !roles.includes(parts[1]) || parts[0].length > 60)) return;
 
     function sync() {
         const entries = Array.from(rows.children);
@@ -28,23 +29,25 @@
             row.querySelector('[data-move="-1"]').disabled = index === 0;
             row.querySelector('[data-move="1"]').disabled = index === entries.length - 1;
             row.querySelector('[data-remove]').disabled = entries.length === 1;
-            return name + '|' + role;
+            return [name, role, row.querySelector('[data-mode]').value, row.querySelector('[data-route]').value].join('|');
         });
         text.value = lines.join('\n');
         add.disabled = entries.length >= maxSteps;
         document.getElementById('stepCount').textContent = '已配置 ' + entries.length + ' / ' + maxSteps + ' 个节点';
     }
 
-    function append(name = '', role = '') {
+    function append(name = '', role = '', mode = 'ANY', route = 'BOTH') {
         const row = template.content.firstElementChild.cloneNode(true);
         row.querySelector('input').value = name;
         row.querySelector('select').value = role;
+        row.querySelector('[data-mode]').value = mode;
+        row.querySelector('[data-route]').value = route;
         rows.append(row);
-        FlowUI.enhanceSelect(row.querySelector('select'));
+        row.querySelectorAll('select').forEach(FlowUI.enhanceSelect);
         return row;
     }
 
-    initial.forEach(([name, role]) => append(name, role));
+    initial.forEach(parts => append(...parts));
     if (!rows.children.length) append();
     add.addEventListener('click', () => {
         if (rows.children.length >= maxSteps) return;
@@ -58,7 +61,7 @@
         const row = btn.closest('.step-row');
         if (btn.hasAttribute('data-remove')) {
             const target = row.nextElementSibling || row.previousElementSibling;
-            row.querySelector('select').tomselect?.destroy();
+            row.querySelectorAll('select').forEach(s => s.tomselect?.destroy());
             row.remove();
             target.querySelector('input').focus();
         } else {
@@ -74,6 +77,47 @@
     sync();
     text.required = false;
     document.getElementById('textConfig').hidden = true;
-    document.getElementById('stepExample').hidden = true;
+    const trial = document.getElementById('trial');
+    const result = document.getElementById('trialResult');
+    const threshold = document.getElementById('threshold');
+    let revision = 0;
+    function resetTrial() {
+        revision++;
+        result.replaceChildren();
+        document.getElementById('trialCondition').hidden = !threshold.value.trim();
+    }
+    resetTrial();
+    text.form.addEventListener('input', resetTrial);
+    text.form.addEventListener('change', resetTrial);
+    rows.addEventListener('click', e => { if (e.target.closest('button')) resetTrial(); });
+    add.addEventListener('click', resetTrial);
+    trial.addEventListener('click', async () => {
+        sync();
+        const revisionAtStart = revision;
+        trial.disabled = true;
+        result.textContent = '正在试算…';
+        try {
+            const response = await fetch(text.form.action + '/trial', { method: 'POST', body: new FormData(text.form) });
+            const data = await response.json();
+            if (revision !== revisionAtStart) return;
+            result.classList.toggle('field-error', !response.ok);
+            if (!response.ok) {
+                result.textContent = data.error || '请检查流程配置';
+                return;
+            }
+            result.textContent = data.explanation;
+            const list = document.createElement('ol');
+            data.nodes.forEach(name => {
+                const li = document.createElement('li');
+                li.textContent = name;
+                list.append(li);
+            });
+            result.append(list);
+        } catch {
+            if (revision === revisionAtStart) result.textContent = '试算失败，请检查登录状态后重试';
+        } finally {
+            trial.disabled = false;
+        }
+    });
     document.getElementById('stepEditor').hidden = false;
 })();

@@ -18,6 +18,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.flowoa.domain.ApplicationStatus;
@@ -49,6 +50,7 @@ public class ApplicationService {
     private final EmployeeRepository employeeRepository;
     private final WorkflowService workflowService;
     private final NotificationService notificationService;
+    private final CopyService copies;
     private final RequestDocuments documents;
     private final RequestRules rules;
     private final ExecutionService execution;
@@ -61,7 +63,8 @@ public class ApplicationService {
                               WorkflowService workflowService,
                               NotificationService notificationService,
                               AuditService auditService, ApprovalRouting routing,
-                              RequestDocuments documents, RequestRules rules, ExecutionService execution) {
+                              RequestDocuments documents, RequestRules rules, ExecutionService execution, CopyService copies) {
+        this.copies = copies;
         this.execution = execution;
         this.documents = documents;
         this.rules = rules;
@@ -75,9 +78,9 @@ public class ApplicationService {
     }
 
     /**
-     * 提交申请：生成多级审批任务，激活第一级，并通知第一级审批候选人。
+     * 提交申请，冻结有效路径和版本，激活首级任务。
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @Caching(evict = {
             @CacheEvict(cacheNames = CacheNames.DASHBOARD, allEntries = true),
             @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true),
@@ -99,6 +102,7 @@ public class ApplicationService {
         String data = rules.normalize(form);
         var uploads = documents.uploads(form);
         String fingerprint = documents.fingerprint(form, uploads);
+        copies.normalize(form);
         normalizeAndValidate(form);
         String submissionId = form.getSubmissionId() == null ? null : form.getSubmissionId().toString();
         if (submissionId != null) {
@@ -116,11 +120,15 @@ public class ApplicationService {
         }
 
         rules.checkLinks(form, applicantId);
-        List<ApprovalFlowStep> steps = workflowService.getEnabledSteps(form.getType());
-        routing.validate(steps, applicant);
+        var route = workflowService.route(form, applicant);
+        List<ApprovalFlowStep> steps = route.selected().steps();
 
         ApprovalApplication application = new ApprovalApplication();
         application.setSubmissionId(submissionId);
+        application.setFlowRevision(route.revision());
+        application.setFlowPublishedAt(route.publishedAt());
+        application.setRouteNote(route.selected().explanation());
+        application.setInitialCopies(copies.signature(form));
         application.setBusinessData(data);
         application.setFileFingerprint(fingerprint);
         application.setPreviousId(form.getPreviousId());
@@ -151,16 +159,17 @@ public class ApplicationService {
             ApprovalFlowStep step = steps.get(i);
             ApprovalTask task = new ApprovalTask();
             task.setApplication(application);
-            task.setStepOrder(step.getStepOrder());
+            task.setStepOrder(i + 1);
+            task.setJoint(step.isJoint());
             task.setStepName(step.getStepName());
             task.setApproverRole(step.getApproverRole());
-            task.setStatus(i == 0 ? TaskStatus.PENDING : TaskStatus.WAITING);
+            task.setStatus(TaskStatus.WAITING);
             tasks.add(task);
         }
         ApprovalTask firstTask = tasks.get(0);
-        firstTask.setActivatedAt(now);
-        List<Employee> recipients = routing.assign(firstTask);
         taskRepository.saveAll(tasks);
+        List<Employee> recipients = routing.activate(List.of(firstTask), now);
+        copies.send(application, applicant, form.getCcIds());
         String title = "待办审批：" + applicant.getFullName() + "的" + application.getType().getLabel();
         String content = applicant.getFullName() + "（" + applicant.getDepartment().getName() + "）提交了「"
                 + application.getTitle() + "」，当前节点：" + firstTask.getStepName() + "，请及时处理。";
@@ -290,6 +299,7 @@ public class ApplicationService {
     private boolean sameRequest(ApprovalApplication app, ApplicationForm form, String data, String fingerprint) {
         return app.getType() == form.getType() && app.getPriority() == form.getPriority()
                 && app.getTitle().equals(form.getTitle().trim()) && app.getReason().equals(form.getReason().trim())
+                && Objects.equals(app.getInitialCopies(), copies.signature(form))
                 && Objects.equals(app.getPreviousId(), form.getPreviousId())
                 && Objects.equals(app.getTripId(), form.getTripId())
                 && Objects.equals(app.getBusinessData() == null ? documents.encode(documents.decode(null)) : app.getBusinessData(), data)
@@ -375,11 +385,16 @@ public class ApplicationService {
         if (task.getRemindedAt() != null && task.getRemindedAt().plusMinutes(30).isAfter(now)) {
             throw new BusinessException("已发送提醒，30 分钟内无需重复催办");
         }
-        var recipients = routing.assign(task);
+        var recipients = new ArrayList<Employee>();
+        for (var pending : taskRepository.findByApplicationIdAndStepOrderOrderById(id, task.getStepOrder())) {
+            if (pending.getStatus() == TaskStatus.PENDING) {
+                recipients.addAll(routing.assign(pending));
+                pending.setRemindedAt(now);
+            }
+        }
         notificationService.notifyTaskCandidates(recipients, "催办提醒：" + app.getTitle(),
                 app.getApplicantName() + " 提醒您处理「" + task.getStepName() + "」。",
                 NotificationType.TODO, "/applications/" + id);
-        task.setRemindedAt(now);
         auditService.record(app.getApplicant(), "催办", "申请", id, "提醒处理「" + task.getStepName() + "」");
     }
 }

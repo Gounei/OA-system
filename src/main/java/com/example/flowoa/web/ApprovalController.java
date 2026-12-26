@@ -56,6 +56,8 @@ public class ApprovalController {
             message = "已通知申请人补正，原单据和审批意见已保留";
         } else if (!result.isApproved()) {
             message = "申请已驳回，并已通知申请人";
+        } else if (result.isWaitingForOthers()) {
+            message = "已记录您的意见，等待其他会签人审批";
         } else if (result.isFinished()) {
             message = "申请已通过，全部审批流程已完成";
         } else {
@@ -63,5 +65,14 @@ public class ApprovalController {
         }
         redirectAttributes.addFlashAttribute("success", message);
         return "redirect:/applications/" + result.getApplicationId();
+    }
+
+    @PostMapping("/tasks/{taskId}/signers")
+    public String addSigner(@PathVariable Long taskId, @AuthenticationPrincipal OaUserDetails user,
+                            @RequestParam Long employeeId, @RequestParam String position, @RequestParam String reason,
+                            RedirectAttributes flash) {
+        Long id = approvalService.addSigner(taskId, user.getId(), employeeId, position, reason);
+        flash.addFlashAttribute("success", "BEFORE".equals(position) ? "已通知加签人，完成后将恢复原节点" : "已添加后加签，请继续处理当前审批");
+        return "BEFORE".equals(position) ? "redirect:/approvals" : "redirect:/applications/" + id;
     }
 }

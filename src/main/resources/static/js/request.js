@@ -84,6 +84,41 @@
         check();
     }
 
+    const preview = document.getElementById('flowPreview');
+    if (preview?.dataset.threshold) {
+        const {unit, threshold} = preview.dataset;
+        function condition() {
+            if (unit === '天') {
+                const from = form.elements.startDate.value;
+                const to = form.elements.endDate.value;
+                if (from.length !== 10 || to.length !== 10 ||
+                    !form.elements.startDate.validity.valid || !form.elements.endDate.validity.valid) return 0;
+                return (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
+            }
+            const raw = unit === '份' ? form.elements['details.copies'].value : FlowUI.moneyValue(form.elements.amount);
+            const pattern = unit === '份' ? /^[1-9]\d{0,4}$/ : /^\d{1,10}(\.\d{1,2})?$/;
+            return pattern.test(raw) ? Number(raw) : 0;
+        }
+        function updatePath() {
+            const v = condition();
+            const valid = v > 0;
+            const high = v >= Number(threshold);
+            let count = 0;
+            for (const row of preview.children) {
+                row.hidden = valid && row.dataset.route === (high ? 'LOW' : 'HIGH');
+                if (!row.hidden) count++;
+            }
+            document.getElementById('routeMatch').textContent = (valid
+                ? (high ? '加审 · ' : '常规 · ') + v + (high ? ' ≥ ' : ' < ')
+                : '加审阈值 ') + threshold + ' ' + unit;
+            document.getElementById('routeCount').textContent = valid ? '共 ' + count + ' 级' : '待匹配';
+        }
+        form.addEventListener('input', updatePath);
+        form.addEventListener('change', updatePath);
+        form.addEventListener('validitychange', updatePath);
+        updatePath();
+    }
+
     const uploads = document.getElementById('uploads');
     const chosen = document.getElementById('chosenFiles');
     const error = document.getElementById('uploadError');

@@ -47,4 +47,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, JpaSp
     long countByRoleAndEnabledTrue(Role role);
 
     List<Employee> findByRoleAndEnabledTrueOrderByFullNameAsc(Role role);
+
+    @Query("select e from Employee e join fetch e.department where e.enabled = true order by e.fullName, e.id")
+    List<Employee> directory();
 }

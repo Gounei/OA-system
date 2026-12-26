@@ -37,9 +37,12 @@ import com.example.flowoa.repository.ApprovalApplicationRepository;
 import com.example.flowoa.repository.EmployeeRepository;
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.ApplicationService;
+import com.example.flowoa.service.ApprovalRouting;
+import com.example.flowoa.service.CopyService;
 import com.example.flowoa.service.ExecutionService;
 import com.example.flowoa.service.RequestDocuments;
 import com.example.flowoa.service.RequestRules;
+import com.example.flowoa.service.RoutePlan;
 import com.example.flowoa.service.WorkflowService;
 
 import jakarta.validation.Valid;
@@ -57,10 +60,15 @@ public class ApplicationController {
     private final EmployeeRepository employees;
     private final ApprovalApplicationRepository applications;
     private final ApplicationFileRepository files;
+    private final ApprovalRouting routing;
+    private final CopyService copies;
 
     public ApplicationController(ApplicationService applicationService, WorkflowService workflowService,
             RequestDocuments documents, RequestRules rules, ApprovalApplicationRepository applications,
-            ApplicationFileRepository files, ExecutionService execution, EmployeeRepository employees) {
+            ApplicationFileRepository files, ExecutionService execution, EmployeeRepository employees,
+            ApprovalRouting routing, CopyService copies) {
+        this.routing = routing;
+        this.copies = copies;
         this.execution = execution;
         this.employees = employees;
         this.documents = documents;
@@ -110,7 +118,7 @@ public class ApplicationController {
         Map<ApplicationType, List<FlowStepView>> steps = new EnumMap<>(ApplicationType.class);
         for (ApprovalFlow flow : workflowService.findAll()) {
             if (flow.isEnabled()) {
-                steps.put(flow.getType(), workflowService.getStepViews(flow.getType()));
+                steps.put(flow.getType(), workflowService.getStepViews(flow));
             }
         }
         model.addAttribute("types", ApplicationType.values());
@@ -173,6 +181,24 @@ public class ApplicationController {
         boolean owner = app.getApplicant().getId().equals(user.getId());
         model.addAttribute("view", view);
         model.addAttribute("owner", owner);
+        view.getTasks().stream().filter(t -> !t.isExtra() && t.getId().equals(view.getActionableTaskId()))
+                .findFirst().ifPresent(t -> model.addAttribute("signers", routing.additionalCandidates(t, view.getTasks())));
+        if (owner || view.getActionableTaskId() != null) {
+            var records = copies.recipients(id);
+            var excluded = new java.util.HashSet<Long>();
+            excluded.add(app.getApplicant().getId());
+            excluded.add(user.getId());
+            records.forEach(c -> excluded.add(c.getRecipientId()));
+            model.addAttribute("ccRecords", records);
+            model.addAttribute("people", employees.directory().stream()
+                    .filter(e -> !excluded.contains(e.getId())).toList());
+        } else {
+            var sent = copies.sentBy(id, user.getId());
+            if (!sent.isEmpty()) {
+                model.addAttribute("ccRecords", sent);
+                model.addAttribute("people", List.of());
+            }
+        }
         if (app.getStatus() == ApplicationStatus.APPROVED && (app.getType() == ApplicationType.PROCUREMENT
                 || app.getType() == ApplicationType.SEAL)) {
             model.addAttribute("progress", execution.progress(app, employees.findById(user.getId()).orElseThrow()));
@@ -222,8 +248,13 @@ public class ApplicationController {
         }
         List<FlowStepView> steps = List.of();
         try {
-            if (workflowService.getFlow(type).isEnabled()) {
-                steps = workflowService.getStepViews(type);
+            var flow = workflowService.getFlow(type);
+            model.addAttribute("currentVersion", flow.getRevision());
+            model.addAttribute("threshold", RoutePlan.number(flow.getThresholdValue()));
+            model.addAttribute("people", employees.directory().stream()
+                    .filter(e -> !e.getId().equals(user.getId())).toList());
+            if (flow.isEnabled()) {
+                steps = workflowService.getStepViews(flow);
             }
         } catch (BusinessException exception) {
             model.addAttribute("formError", exception.getMessage());
