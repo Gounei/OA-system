@@ -154,12 +154,6 @@
     .schedule .page-head { flex-direction: row; align-items: center; }
     .schedule .page-head .page-actions { width: auto; gap: 4px; }
     .schedule .page-head .page-title { font-size: 18px; white-space: nowrap; }
-    .weekday { font-size: 12px; padding: 7px 0; }
-    .day { text-align: center; padding: 5px 0; min-height: 58px; }
-    .day strong { margin: 0 auto; }
-    .day span { display: inline-block; width: 6px; height: 6px; padding: 0; margin: 0 1px; text-indent: -100px; }
-    .day .leave { background: var(--primary); }
-    .day .trip { background: var(--green); }
     .entry-row { grid-template-columns: repeat(2,minmax(0,1fr)) 24px; gap: 8px; margin-bottom: 12px; }
     .entry-row .form-field:first-child { grid-column: span 2; }
     .entry-row .form-field { margin: 0; }

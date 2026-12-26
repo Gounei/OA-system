@@ -620,6 +620,11 @@ async function checkDailyWork(owner, manager, admin) {
     const other = date.slice(0, 8) + (date.endsWith('01') ? '02' : '01');
     await manager.goto('/calendar?date=' + other);
     const scheduled = manager.locator('.day[data-date="' + date + '"]');
+    const cells = await manager.locator('.month .day').evaluateAll(days =>
+        days.map(day => ({ width: day.offsetWidth, height: day.offsetHeight })));
+    assert.equal(new Set(cells.map(cell => cell.height)).size, 1, '日程标记不能撑高所在周');
+    assert.ok(cells.every(cell => cell.height >= 44 && cell.height <= cell.width * 1.25),
+        '手机月历应保留点按空间，避免日期格过长');
     assert.notEqual(await scheduled.locator('.task').first().evaluate(el => getComputedStyle(el).backgroundColor),
         'rgba(0, 0, 0, 0)');
     await scheduled.click();

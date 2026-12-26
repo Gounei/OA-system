@@ -112,6 +112,7 @@
     .calendar-head { flex-wrap: wrap; align-items: center; }
 }
 @media (min-width: 621px) and (max-width: 700px) {
+    .schedule .day { min-height: 72px; }
     .schedule .day span { padding-inline: 2px; }
 }
 @media (max-width: 700px) {
@@ -119,7 +120,6 @@
     .month-nav h1, .calendar-head .panel-link { margin-right: auto; }
     .calendar-head .btn { font-size: 13px; padding-inline: 10px; }
     .schedule .calendar-head .page-actions { width: 100%; gap: 8px; flex-wrap: nowrap; }
-    .schedule .day { min-height: 72px; }
     .entry-sheet .request-period { column-gap: 10px; }
     .entry-sheet .request-period.all-day { grid-template-columns: minmax(0,1fr); }
     .entry-sheet .date-control input[type="text"] { padding-inline: 8px 32px; }
@@ -136,6 +136,30 @@
 }
 
 @media (max-width: 620px) {
+    .schedule .month { padding-bottom: 6px; }
+    .weekday { background: transparent; padding: 11px 0 7px; font-size: 12px; }
+    .schedule .day {
+        /* 以月历内宽决定行高。日期、农历与标记共占 48px，空日也保持同一基线。 */
+        --day-size: clamp(54px, 16cqi, 66px);
+        min-height: var(--day-size);
+        padding: calc((var(--day-size) - 48px) / 2) 0 0;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-content: flex-start;
+        align-items: center;
+        column-gap: 3px;
+        border: 0;
+    }
+    .day.selected { background: transparent; box-shadow: none; }
+    .day.today:not(.selected) strong { color: var(--primary); background: var(--primary-soft); }
+    .day.selected strong { color: #fff; background: var(--primary); }
+    .day.selected em:not(.festival) { color: var(--primary); }
+    .day-number { position: relative; width: 100%; min-width: 0; margin: 0; line-height: 15px; }
+    .day-number strong { width: 26px; height: 26px; font-size: 15px; }
+    .day-number i { top: 0; right: max(0px, 50% - 22px); font-size: 9px; line-height: 1; }
+    .day span { width: 4px; height: 4px; margin: 3px 0 0; padding: 0; font-size: 0; }
+    .day small { font-size: 10px; line-height: 10px; }
     .day .leave { background: #bf7f23; }
     .day .trip { background: var(--muted); }
     .day .personal { background: var(--green); }
