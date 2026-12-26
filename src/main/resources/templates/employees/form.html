@@ -78,7 +78,7 @@
                             <div class="form-section-head">
                                 <div>
                                     <h3 th:text="${editingId == null ? '设置登录密码' : '重置登录密码'}">设置登录密码</h3>
-                                    <p th:text="${editingId == null ? '为新员工设置初始密码，密码经 BCrypt 加密后保存' : '如不修改密码，请保持以下两项为空'}">密码说明</p>
+                                    <p th:text="${editingId == null ? '为新员工设置初始密码' : '如不修改密码，请保持以下两项为空'}">密码说明</p>
                                 </div>
                             </div>
                             <div class="form-grid">
@@ -180,7 +180,6 @@
                         <div class="tip-card">
                             <h3><svg class="icon" style="color: var(--primary);"><use href="/icons.svg#info"></use></svg> 操作提示</h3>
                             <ul class="tip-list">
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>系统使用 BCrypt 保存密码哈希，任何页面都不会回显密码明文。</span></li>
                                 <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>人事专员不能创建或修改系统管理员账号，避免权限越级。</span></li>
                                 <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>被停用或角色调整的员工，其当前登录会话会在下一次请求时立即失效。</span></li>
                                 <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>系统始终保留至少一名启用中的系统管理员。</span></li>

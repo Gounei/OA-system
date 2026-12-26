@@ -674,6 +674,38 @@ async function checkOrganization(admin, owner, manager) {
     console.log('PASS 角色筛选、组织树、限时代理、停用交接及会话失效');
 }
 
+async function checkPasswordFeedback(page) {
+    const original = page.url();
+    await page.goto('/profile');
+    const sample = 'Example-42';
+    const warning = '新密码不能与当前密码相同';
+    const group = page.locator('.form-field:has(#newPassword)');
+    const error = group.locator('.field-error').filter({hasText: warning});
+    const hint = group.locator('.field-hint');
+    const initial = await page.innerText('.profile-form');
+    assert.doesNotMatch(initial, /BCrypt/i);
+    assert.ok(!initial.includes(warning));
+    await page.fill('#currentPassword', sample);
+    assert.ok(await error.isHidden());
+    await page.fill('#newPassword', sample);
+    assert.ok(await error.isVisible());
+    assert.ok(await hint.isHidden());
+    await page.fill('#currentPassword', sample + 'x');
+    assert.ok(await error.isHidden());
+    assert.ok(await hint.isVisible());
+    await page.fill('#currentPassword', sample);
+    assert.ok(await error.isVisible());
+    await page.fill('#newPassword', sample + 'x');
+    assert.ok(await error.isHidden());
+    await page.fill('#newPassword', sample);
+    await page.fill('#confirmPassword', sample);
+    await page.click('.profile-form button[type=submit]');
+    assert.equal(new URL(page.url()).pathname, '/profile');
+    await page.locator('#newPassword:focus').waitFor();
+    assert.ok(await error.isVisible());
+    await page.goto(original);
+}
+
 async function checkWorkspaceNavigation(owner, admin, finance) {
     const workspace = owner.getByRole('navigation', {name: '工作空间', exact: true});
     const groups = {
@@ -755,6 +787,7 @@ async function check(browser) {
     assert.equal(await manager.locator('.scope').innerText(), '仅本人');
     assert.equal(await finance.locator('.scope').innerText(), '全公司');
     assert.equal(await finance.locator('a[href="/employees"]').count(), 0);
+    await checkPasswordFeedback(owner);
     await checkWorkspaceNavigation(owner, admin, finance);
     const count = kind => manager.locator('[data-' + kind + '-count]').first().innerText().then(Number);
     const before = { unread: await count('unread'), pending: await count('pending') };

@@ -343,6 +343,12 @@
 .profile-facts span { flex: 1; color: var(--muted); font-size: 12px; }
 .profile-facts strong { color: var(--ink-2); font-size: 13px; font-weight: 500; text-align: right; word-break: break-all; }
 .profile-form { padding: 24px 26px 26px; }
+.profile-form .field-error { line-height: 1.6; }
+.profile-form .field-error:not([hidden]) + .field-hint { display: none; }
+@media (max-width: 380px) {
+    .profile-form .detail-section-head { display: grid; grid-template-columns: auto 1fr; row-gap: 4px; }
+    .profile-form .detail-section-head small { grid-column: 2; margin-left: 0; }
+}
 .profile-security-note { display: flex; align-items: flex-start; gap: 10px; margin-top: 18px; padding: 12px 14px; border-radius: 8px; background: var(--surface-soft); border: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.7; }
 .profile-security-note .icon { width: 17px; height: 17px; margin-top: 2px; color: var(--primary); flex: none; }
 

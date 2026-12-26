@@ -76,6 +76,16 @@ class SessionTests {
     }
 
     @Test
+    void passwordReuseIsRejectedEvenWithoutBrowserValidation() throws Exception {
+        var session = login("123456");
+        var result = mvc.perform(post("/profile/password").session(session).with(csrf())
+                        .param("currentPassword", "123456").param("newPassword", "123456").param("confirmPassword", "123456"))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(result.getContentAsString()).contains("新密码不能与当前密码相同").doesNotContain("BCrypt");
+        assertThat(session.isInvalid()).isFalse();
+    }
+
+    @Test
     void passwordChangeExpiresOtherSessions() throws Exception {
         var other = login("123456");
         change(login("123456"), "123456");

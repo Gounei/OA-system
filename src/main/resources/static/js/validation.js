@@ -6,6 +6,11 @@
     let sequence = 0;
     let firstInvalid;
 
+    function repeatsCurrentPassword(field) {
+        return field.name === 'newPassword' && field.value.trim() !== ''
+            && field.value === field.form?.elements.currentPassword?.value;
+    }
+
     function message(field) {
         const state = field.validity;
         const label = field.getAttribute('aria-label') || field.labels?.[0]?.textContent.replace(/\s*\*\s*$/, '').trim()
@@ -18,6 +23,7 @@
             if (field.matches('select')) return '请选择' + label;
             return (field.matches('textarea') ? '请填写' : '请输入') + label;
         }
+        if (repeatsCurrentPassword(field)) return '新密码不能与当前密码相同';
         if (state.typeMismatch) return '请输入正确的邮箱地址';
         if (state.patternMismatch) return field.id === 'code'
             ? '部门编码需为 2–30 位字母、数字、下划线或短横线'
@@ -89,10 +95,15 @@
         if (!field.form || !field.willValidate || !field.matches('input, textarea, select')) return;
         const leftField = event.type === 'focusout' && field.value && !event.relatedTarget?.matches('button[type=submit]');
         const invalidDate = event.type === 'validitychange' && field.value.length === 10 && !field.validity.valid;
-        if (errors.has(field) || field.classList.contains('is-invalid') || leftField || invalidDate) {
+        if (errors.has(field) || field.classList.contains('is-invalid') || leftField || invalidDate
+                || repeatsCurrentPassword(field)) {
             show(field, message(field));
         }
-        const confirm = field.form.elements.confirmPassword;
+        const { newPassword, confirmPassword: confirm } = field.form.elements;
+        if (field.name === 'currentPassword' && newPassword
+                && (errors.has(newPassword) || repeatsCurrentPassword(newPassword))) {
+            show(newPassword, message(newPassword));
+        }
         if (confirm && confirm !== field && errors.has(confirm)) show(confirm, message(confirm));
     }
     for (const event of ['input', 'change', 'focusout', 'validitychange']) {
