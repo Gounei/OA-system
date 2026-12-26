@@ -1,6 +1,7 @@
 'use strict';
 function createMailComposer({$, state, request, toast, icon, element, size, fullNames, date, onEdit}) {
     const box = $('mailComposer'), picker = $('mailPicker'), suggestions = $('mailSuggestions');
+    const {restore, minimize, close: closeWindow} = createMailWindow($, () => { suggestions.hidden = true; });
     const inputs = {to: $('mailTo'), cc: $('mailCc')};
     let draft, timer, busy = false, picking, chosen, matches = [], highlight = 0;
     const address = p => p.email.toLowerCase();
@@ -68,7 +69,7 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
     function finish() {
         clearTimeout(timer);
         box.hidden = true;
-        box.classList.remove('minimized', 'expanded');
+        closeWindow();
         suggestions.hidden = true;
         draft = null;
         setBusy(false);
@@ -145,16 +146,6 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
         }
     }
 
-    function restore() {
-        box.classList.remove('minimized');
-        $('mailMinimize').setAttribute('aria-label', '最小化');
-    }
-    function minimize() {
-        if (box.classList.contains('minimized')) return restore();
-        suggestions.hidden = true;
-        box.classList.add('minimized');
-        $('mailMinimize').setAttribute('aria-label', '展开写信窗口');
-    }
     function active(id) {
         if (!draft || (id && draft.id !== id)) return false;
         restore();
@@ -172,7 +163,7 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
         $('mailBody').value = message?.body || '';
         $('mailSubject').value = message?.subject || '';
         $('mailSaveState').textContent = '';
-        $('mailRestore').firstElementChild.textContent = message?.id ? '编辑草稿' : '写邮件';
+        $('mailRestore').textContent = message?.id ? '编辑草稿' : '写邮件';
         inputs.to.value = inputs.cc.value = '';
         error();
         setCc(draft.cc.length > 0);
@@ -493,12 +484,6 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
     $('mailClose').onclick = $('mailSave').onclick = () => complete('save');
     $('mailDiscard').onclick = () => complete('discard');
     $('mailSend').onclick = () => complete('send');
-    $('mailRestore').onclick = $('mailMinimize').onclick = minimize;
-    $('mailExpand').onclick = () => {
-        const expanded = box.classList.toggle('expanded');
-        $('mailExpand').title = expanded ? '还原窗口' : '放大窗口';
-        $('mailExpand').setAttribute('aria-label', $('mailExpand').title);
-    };
     document.addEventListener('keydown', event => {
         if (!draft || event.isComposing || busy || document.querySelector('dialog[open]') || box.classList.contains('minimized')) return;
         if (event.key === 'Escape') minimize();

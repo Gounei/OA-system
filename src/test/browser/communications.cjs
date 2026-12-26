@@ -128,6 +128,58 @@ async function conversations(browser) {
     }
 }
 
+function checkBounds(actual, expected, stage) {
+    for (const [key, value] of Object.entries(expected)) {
+        assert.ok(Math.abs(actual[key] - value) <= 2, stage + ' ' + key + ' 预期 ' + value + '，实际 ' + actual[key]);
+    }
+}
+
+async function arrangeComposer(page) {
+    const box = page.locator('#mailComposer'), title = page.locator('#mailRestore');
+    const drag = async (x, y, dx, dy) => {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + dx, y + dy, {steps: 4});
+        await page.mouse.up();
+    };
+    const initial = await box.boundingBox(), handle = await title.boundingBox();
+    await drag(handle.x + handle.width / 2, handle.y + handle.height / 2, -140, -96);
+    const moved = await box.boundingBox();
+    checkBounds(moved, {...initial, x: initial.x - 140, y: initial.y - 96}, '拖动标题栏');
+    // 从实际可见边缘按下。每次缩小一小段，同时检查对边没有跟着移动。
+    for (const side of ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se']) {
+        const {x, y, width, height} = await box.boundingBox();
+        const dx = side.includes('w') ? 10 : side.includes('e') ? -10 : 0;
+        const dy = side.includes('n') ? 12 : side.includes('s') ? -12 : 0;
+        const fromX = x + (dx > 0 ? 3 : dx < 0 ? width - 3 : width / 2);
+        const fromY = y + (dy > 0 ? 3 : dy < 0 ? height - 3 : height / 2);
+        await drag(fromX, fromY, dx, dy);
+        checkBounds(await box.boundingBox(), {x: x + Math.max(0, dx), y: y + Math.max(0, dy),
+            width: width - Math.abs(dx), height: height - Math.abs(dy)}, '调整写信窗口 ' + side);
+    }
+    const resized = await box.boundingBox();
+    await page.mouse.move(resized.x + 70, resized.y + 24);
+    await page.mouse.down();
+    await page.mouse.move(100, 90, {steps: 3});
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    checkBounds(await box.boundingBox(), resized, '撤销本次拖动');
+
+    await title.dblclick();
+    await page.waitForSelector('#mailComposer.expanded');
+    const large = await box.boundingBox();
+    assert.ok(large.width > resized.width && large.height > resized.height);
+    await title.dblclick();
+    checkBounds(await box.boundingBox(), resized, '双击标题栏还原');
+    await page.click('#mailMinimize');
+    await page.waitForSelector('#mailComposer.minimized');
+    assert.ok(await page.isHidden('#mailBody'));
+    await title.click();
+    await page.waitForSelector('#mailComposer:not(.minimized):not(.expanded) #mailBody');
+    checkBounds(await box.boundingBox(), resized, '最小化后点击标题恢复');
+    return resized;
+}
+
 async function mail(browser) {
     const page = await login(browser, 'zhangwei', '123456');
     const me = {name: '张伟', email: 'zhangwei@flowoa.test'};
@@ -195,6 +247,8 @@ async function mail(browser) {
     await page.fill('#mailSubject', '不应出现在浏览器地址中');
     await page.fill('#mailBody', '测试长列表存稿');
     await page.locator('#mailSaveState').filter({hasText: '已保存'}).waitFor();
+    const layout = await arrangeComposer(page);
+    assert.equal(await page.inputValue('#mailBody'), '测试长列表存稿');
     assert.equal(await page.locator('.mail-row').count(), 36);
     assert.equal(await page.getAttribute('.mail-row[aria-current]', 'data-id'), 'sent36');
     assert.equal(await top(), before);
@@ -208,6 +262,25 @@ async function mail(browser) {
     await page.reload();
     await page.locator('#mailContent').filter({hasText: 'sent36'}).waitFor();
     console.log('PASS 跨页选人、保存草稿、滚动位置与已选邮件、刷新恢复文件夹和阅读区');
+
+    const desktop = page.viewportSize();
+    const resize = async size => {
+        await page.setViewportSize(size);
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    };
+    await page.click('#mailCompose');
+    const box = page.locator('#mailComposer');
+    checkBounds(await box.boundingBox(), layout, '刷新后重新打开写信窗口');
+    await resize(mobile);
+    await page.waitForSelector('#mailExpand', {state: 'hidden'});
+    checkBounds(await box.boundingBox(), {x: 0, y: 0, ...mobile}, '手机写信窗口');
+    assert.ok(await box.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth));
+    await resize(desktop);
+    await page.waitForSelector('#mailExpand');
+    checkBounds(await box.boundingBox(), layout, '从手机切回桌面');
+    await page.click('#mailClose');
+    await box.waitFor({state: 'hidden'});
+    console.log('PASS 写信窗口拖动、缩放、双击还原、最小化恢复、刷新记忆及手机切换');
 
     await page.setViewportSize(mobile);
     await page.goto('/mail?composeTo=11');

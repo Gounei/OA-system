@@ -76,10 +76,10 @@
             </div>
             <section id="mailComposer" role="dialog" aria-label="撰写邮件" hidden>
                 <header>
-                    <button id="mailRestore" title="切换写信窗口"><strong>写邮件</strong></button>
+                    <strong id="mailRestore" tabindex="0">写邮件</strong>
                     <span id="mailSaveState" role="status"></span>
                     <button id="mailMinimize" class="mail-icon" aria-label="最小化" title="最小化"><svg class="icon-sm"><use href="/icons.svg#mail-minus"/></svg></button>
-                    <button id="mailExpand" class="mail-icon" aria-label="放大窗口" title="放大窗口"><svg class="icon-sm"><use href="/icons.svg#mail-max"/></svg></button>
+                    <button id="mailExpand" class="mail-icon" aria-label="最大化" title="最大化"><svg class="icon-sm"><use href="/icons.svg#mail-max"/></svg></button>
                     <button id="mailClose" class="mail-icon" aria-label="保存并关闭" title="保存并关闭"><svg class="icon"><use href="/icons.svg#x"/></svg></button>
                 </header>
                 <div class="mail-fields">
@@ -128,6 +128,7 @@
     </div>
 </div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/mail-window.js}"></script>
 <script th:src="@{/js/mail-compose.js}"></script>
 <script th:src="@{/js/mail.js}"></script>
 </body>
