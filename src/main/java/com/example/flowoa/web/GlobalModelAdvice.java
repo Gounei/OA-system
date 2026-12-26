@@ -1,5 +1,7 @@
 package com.example.flowoa.web;
 
+import java.util.Optional;
+
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.ui.Model;
@@ -9,7 +11,9 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import jakarta.servlet.http.HttpServletRequest;
 
 import com.example.flowoa.repository.DirectMessageRepository;
+import com.example.flowoa.security.OaOidcUser;
 import com.example.flowoa.security.OaUserDetails;
+import com.example.flowoa.security.SsoAccounts;
 import com.example.flowoa.service.ApprovalService;
 import com.example.flowoa.service.NotificationService;
 
@@ -23,9 +27,11 @@ public class GlobalModelAdvice {
     private final ApprovalService approvalService;
 
     private final DirectMessageRepository messages;
+    private final Optional<SsoAccounts> sso;
 
     public GlobalModelAdvice(NotificationService notificationService, ApprovalService approvalService,
-                             DirectMessageRepository messages) {
+                             DirectMessageRepository messages, Optional<SsoAccounts> sso) {
+        this.sso = sso;
         this.messages = messages;
         this.notificationService = notificationService;
         this.approvalService = approvalService;
@@ -34,6 +40,9 @@ public class GlobalModelAdvice {
     @ModelAttribute
     public void addCommonAttributes(Model model, HttpServletRequest request, @AuthenticationPrincipal OaUserDetails user,
                                     @RequestAttribute(required = false) OaUserDetails currentProfile) {
+        model.addAttribute("ssoEnabled", sso.isPresent());
+        model.addAttribute("ssoAuthenticated", user instanceof OaOidcUser);
+        sso.ifPresent(config -> model.addAttribute("ssoPortalUrl", config.portalUrl()));
         if (user == null || request.getServletPath().startsWith("/api/chat")) {
             return;
         }

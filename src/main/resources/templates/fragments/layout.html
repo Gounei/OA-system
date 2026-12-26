@@ -187,7 +187,8 @@
             </span>
         </a>
         <form th:action="@{/logout}" method="post" class="inline-form">
-            <button type="submit" class="nav-link" data-tip="退出登录" aria-label="退出登录">
+            <button type="submit" class="nav-link" th:with="logoutLabel=${ssoAuthenticated == true ? '统一退出登录' : '退出登录'}"
+                    th:attr="data-tip=${logoutLabel},aria-label=${logoutLabel}">
                 <svg class="icon"><use href="/icons.svg#logout"></use></svg>
             </button>
         </form>

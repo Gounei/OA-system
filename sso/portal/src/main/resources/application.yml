@@ -1,0 +1,28 @@
+server:
+  address: 127.0.0.1
+  port: ${SSO_PORTAL_PORT:18092}
+  servlet:
+    session:
+      cookie:
+        same-site: lax
+
+portal:
+  oa-url: http://127.0.0.1:${SSO_OA_PORT:18090}
+  issuer: http://127.0.0.1:${SSO_IDP_PORT:18080}/realms/flowoa
+
+spring:
+  application:
+    name: flow-portal
+  security:
+    oauth2:
+      client:
+        registration:
+          keycloak:
+            client-id: flow-portal
+            client-secret: ${SSO_PORTAL_SECRET}
+            authorization-grant-type: authorization_code
+            redirect-uri: http://localhost:${server.port}/login/oauth2/code/keycloak
+            scope: openid,profile,email
+        provider:
+          keycloak:
+            issuer-uri: ${portal.issuer}

@@ -11,6 +11,9 @@
 .trail { width: 32%; height: 37%; left: 2%; top: 39%; background: url("../img/flight.svg") center / contain no-repeat; }
 .paper-plane { width: 10%; left: 33%; top: 19%; transform: rotate(-7deg); }
 .welcome-copy { max-width: 55%; padding: 22px 0; overflow-wrap: anywhere; }
+.welcome-heading { display: flex; align-items: center; gap: 0 16px; flex-wrap: wrap; }
+.welcome-heading a { display: inline-flex; align-items: center; gap: 2px; margin-bottom: 7px; color: var(--primary); font-size: 13px; font-weight: 500; }
+.welcome-heading a:hover { text-decoration: underline; }
 .welcome h1 { font-size: clamp(23px,1.85vw,30px); font-weight: 650; letter-spacing: -.02em; line-height: 1.4; margin-bottom: 7px; }
 .welcome p { display: flex; align-items: center; gap: 13px; margin: 0; font-size: 13px; color: var(--muted); }
 .welcome p strong { color: var(--primary); font-size: 14px; margin-inline: 2px; }

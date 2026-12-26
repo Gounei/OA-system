@@ -1,0 +1,36 @@
+# 仅由 start-sso.sh 启用。三个进程仅监听本机，演示账号和会话均为临时数据。
+server:
+  address: 127.0.0.1
+  port: ${SSO_OA_PORT:18090}
+
+spring:
+  datasource:
+    url: jdbc:h2:mem:flowoa-sso;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+  cache:
+    type: none
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://127.0.0.1:${SSO_IDP_PORT:18080}/realms/flowoa
+          audiences: flow-oa
+      client:
+        registration:
+          keycloak:
+            client-id: flow-oa
+            client-secret: ${SSO_OA_SECRET}
+            authorization-grant-type: authorization_code
+            redirect-uri: http://127.0.0.1:${server.port}/login/oauth2/code/keycloak
+            scope: openid,profile,email
+        provider:
+          keycloak:
+            issuer-uri: ${spring.security.oauth2.resourceserver.jwt.issuer-uri}
+
+oa:
+  sso:
+    portal-url: http://localhost:${SSO_PORTAL_PORT:18092}/
+    # 仅在上述 issuer 下匹配 sub，右侧为 OA 中创建后不可更改的登录账号。
+    accounts:
+      10000000-0000-4000-8000-000000000001: admin
+      10000000-0000-4000-8000-000000000002: zhangwei
+      10000000-0000-4000-8000-000000000003: manager

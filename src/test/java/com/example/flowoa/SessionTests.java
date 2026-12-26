@@ -58,7 +58,8 @@ class SessionTests {
         assertThat(session.isInvalid()).isTrue();
 
         assertThat(loginPage("/login?logout")).contains("已安全退出登录", "role=\"status\"", "使用员工账号和密码进入工作台");
-        assertThat(loginPage("/login")).contains("使用员工账号和密码进入工作台").doesNotContain("已安全退出登录");
+        assertThat(loginPage("/login")).contains("使用员工账号和密码进入工作台")
+                .doesNotContain("已安全退出登录", "sso-login", "/oauth2/authorization");
     }
 
     @Test

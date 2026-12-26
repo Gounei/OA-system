@@ -5,6 +5,15 @@
     <section class="app-group" th:each="group : ${groups}" th:attr="data-category=${group.key}">
         <h2 th:text="${group.key}"></h2>
         <div class="app-grid">
+            <div class="app-item" th:if="${ssoAuthenticated == true and group.key == '个人设置'}">
+                <a th:href="${ssoPortalUrl}" data-sso-portal target="_blank" rel="noopener noreferrer">
+                    <svg class="icon" aria-hidden="true"><use href="/icons.svg#building"></use></svg>
+                    <span>
+                        <strong>员工服务门户</strong>
+                        <small>在新窗口打开</small>
+                    </span>
+                </a>
+            </div>
             <div class="app-item" th:each="app : ${group.value}">
                 <a th:href="${app.url}">
                     <svg aria-hidden="true" th:class="${app.icon.startsWith('quick-') ? 'app-quick' : 'icon'}">

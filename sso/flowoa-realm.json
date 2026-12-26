@@ -1,0 +1,88 @@
+{
+  "realm": "flowoa",
+  "displayName": "FlowOA 统一身份认证",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": false,
+  "internationalizationEnabled": true,
+  "loginTheme": "flowoa",
+  "supportedLocales": ["zh-CN"],
+  "defaultLocale": "zh-CN",
+  "clients": [
+    {
+      "clientId": "flow-oa",
+      "name": "FlowOA",
+      "fullScopeAllowed": false,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${SSO_OA_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://127.0.0.1:${SSO_OA_PORT}/login/oauth2/code/keycloak"],
+      "frontchannelLogout": false,
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://127.0.0.1:${SSO_OA_PORT}/login?logout",
+        "backchannel.logout.url": "http://127.0.0.1:${SSO_OA_PORT}/logout/connect/back-channel/keycloak",
+        "backchannel.logout.session.required": "true"
+      }
+    },
+    {
+      "clientId": "flow-portal",
+      "name": "员工服务门户",
+      "fullScopeAllowed": false,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${SSO_PORTAL_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:${SSO_PORTAL_PORT}/login/oauth2/code/keycloak"],
+      "protocolMappers": [
+        {
+          "name": "员工名片",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "flow-oa",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ],
+      "frontchannelLogout": false,
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://127.0.0.1:${SSO_OA_PORT}/login?logout",
+        "backchannel.logout.url": "http://127.0.0.1:${SSO_PORTAL_PORT}/logout/connect/back-channel/keycloak",
+        "backchannel.logout.session.required": "true"
+      }
+    }
+  ],
+  "users": [
+    {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "username": "admin", "lastName": "陈", "firstName": "明远", "enabled": true,
+      "email": "admin@flowoa.local", "emailVerified": true,
+      "credentials": [{"type": "password", "value": "admin123", "temporary": false}]
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "username": "zhangwei", "lastName": "张", "firstName": "伟", "enabled": true,
+      "email": "zhangwei@flowoa.local", "emailVerified": true,
+      "credentials": [{"type": "password", "value": "123456", "temporary": false}]
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000003",
+      "username": "manager", "lastName": "周", "firstName": "启航", "enabled": true,
+      "email": "manager@flowoa.local", "emailVerified": true,
+      "credentials": [{"type": "password", "value": "manager123", "temporary": false}]
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000004",
+      "username": "visitor", "lastName": "访", "firstName": "客", "enabled": true,
+      "email": "visitor@flowoa.local", "emailVerified": true,
+      "credentials": [{"type": "password", "value": "visitor123", "temporary": false}]
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 package com.example.flowoa.config;
 
+import java.util.Optional;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -12,6 +14,7 @@ import org.springframework.security.web.context.SecurityContextHolderFilter;
 
 import com.example.flowoa.security.AccountStatusFilter;
 import com.example.flowoa.security.OaUserDetailsService;
+import com.example.flowoa.security.SsoLogin;
 
 @Configuration
 @EnableWebSecurity
@@ -26,7 +29,8 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    OaUserDetailsService userDetailsService,
-                                                   AccountStatusFilter accountStatusFilter) throws Exception {
+                                                   AccountStatusFilter accountStatusFilter,
+                                                   Optional<SsoLogin> sso) throws Exception {
         http
                 .userDetailsService(userDetailsService)
                 .authorizeHttpRequests(auth -> auth
@@ -56,6 +60,7 @@ public class SecurityConfig {
                 .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
                 .addFilterAfter(accountStatusFilter, SecurityContextHolderFilter.class);
 
+        if (sso.isPresent()) sso.get().configure(http);
         return http.build();
     }
 }

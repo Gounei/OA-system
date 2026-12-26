@@ -1,0 +1,112 @@
+/* 沿用 Keycloak 的表单、校验和密码显示控件。 */
+.login-pf body {
+    --primary: #265ee0;
+    --line: #d6dae1;
+    --muted: #646b78;
+    margin: 0;
+    height: auto;
+    color: #1b1f26;
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #f6f9ff url("../img/skyline.webp") center bottom / 100% auto no-repeat;
+}
+.login-pf-page {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    padding: 40px 20px max(40px, 10vh);
+}
+.login-pf-page #kc-header { padding: 0; margin: 0; text-align: center; }
+#kc-header-wrapper {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: #152442;
+    letter-spacing: -.03em;
+    text-transform: none;
+    padding: 0;
+    font-size: 26px;
+    font-weight: 700;
+}
+#kc-header-wrapper::before {
+    content: "";
+    width: 36px;
+    height: 36px;
+    background: url("../img/favicon.svg") center / contain no-repeat;
+}
+.login-pf-page .card-pf {
+    width: 100%;
+    max-width: 432px;
+    margin: 0;
+    padding: 36px 38px 40px;
+    background: white;
+    border: 1px solid #e4e9f1;
+    border-radius: 14px;
+    box-shadow: 0 8px 30px #243d680c;
+}
+.login-pf-page .login-pf-header { margin: 0 0 24px; }
+h1#kc-page-title { margin: 0; color: inherit; font-family: inherit; font-size: 23px; font-weight: 600; line-height: 1.45; }
+#kc-content-wrapper, #kc-form-wrapper { margin-top: 0; }
+#kc-form-login .form-group { margin-bottom: 18px; }
+#kc-form-login .login-pf-settings:not(:has(a, input, button)) { display: none; }
+#kc-form-login label { margin-bottom: 7px; color: #363d49; font-size: 13px; font-weight: 600; }
+#kc-form-login .pf-c-form-control {
+    height: 46px;
+    font: inherit;
+    color: inherit;
+    padding: 0 13px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #fff;
+}
+#kc-form-login .pf-c-form-control:focus { outline: 2px solid transparent; border-color: var(--primary); box-shadow: 0 0 0 3px #2c5fe224; }
+#kc-form-login [aria-invalid="true"] { border-color: #c2544c; }
+#kc-form-login .kc-feedback-text { display: block; margin-top: 6px; font-size: 13px; color: #b5473e; }
+#kc-form-login .pf-c-input-group { position: relative; }
+#kc-form-login #password { padding-right: 48px; }
+#kc-form-login [data-password-toggle] {
+    position: absolute;
+    inset: 2px 2px 2px auto;
+    z-index: 4;
+    width: 42px;
+    color: var(--muted);
+    background: transparent;
+    border: none;
+}
+#kc-form-login [data-password-toggle]::after { border: none; }
+#kc-form-login [data-password-toggle]:hover { color: var(--primary); }
+#kc-form-buttons { margin-top: 25px; }
+.login-pf-page .pf-c-button.pf-m-primary {
+    background: var(--primary);
+    border-radius: 6px;
+    min-height: 46px;
+    font-size: 15px;
+    font-weight: 600;
+}
+.login-pf-page .pf-c-button.pf-m-primary:hover { background: #1f4cbb; }
+.login-pf-page :is(button, a, [type="submit"]):focus-visible { outline: 3px solid #8baaf7; outline-offset: 2px; }
+
+/* 重新认证会锁定先前的用户名，将 Keycloak 原有的切换链接直接显示为文字。 */
+#kc-username { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0; }
+#kc-attempted-username { margin: 0; padding: 0; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+#reset-login { flex: none; color: var(--primary); padding-block: 6px; }
+#reset-login i, #reset-login .kc-tooltip-text::after { display: none; }
+#reset-login .kc-tooltip-text { all: unset; font-size: 14px; }
+#kc-content .pf-c-alert { margin-bottom: 18px; }
+#kc-content .pf-c-alert.alert-info {
+    background: transparent;
+    padding: 0;
+    border: none;
+    display: block;
+    box-shadow: none;
+}
+#kc-content .alert-info .pf-c-alert__icon { display: none; }
+#kc-content .alert-info .kc-feedback-text { color: var(--muted); font-size: 13px; font-weight: 400; }
+@media (max-width: 520px) {
+    .login-pf-page { gap: 22px; padding-inline: 16px; }
+    .login-pf-page .card-pf { padding: 28px 24px 30px; }
+    #kc-form-login .pf-c-form-control { font-size: 16px; }
+}

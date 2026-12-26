@@ -35,6 +35,11 @@
                             <span>登录账号</span>
                             <strong th:text="${employee.username}">admin</strong>
                         </li>
+                        <li th:if="${ssoEnabled == true}">
+                            <svg class="icon"><use href="/icons.svg#shield"></use></svg>
+                            <span>登录方式</span>
+                            <strong th:text="${ssoAuthenticated == true ? '统一身份认证' : '账号密码'}"></strong>
+                        </li>
                         <li>
                             <svg class="icon"><use href="/icons.svg#building"></use></svg>
                             <span>所属部门</span>
@@ -66,8 +71,8 @@
                 <section class="panel profile-form">
                     <div class="detail-section-head">
                         <svg class="icon"><use href="/icons.svg#lock"></use></svg>
-                        <h2>修改登录密码</h2>
-                        <small>密码修改后所有设备需重新登录</small>
+                        <h2 th:text="${ssoEnabled == true ? '修改本地密码' : '修改登录密码'}"></h2>
+                        <small th:text="${ssoEnabled == true ? '需重新登录，不影响统一认证密码' : '密码修改后所有设备需重新登录'}"></small>
                     </div>
 
                     <div class="section-note danger" th:if="${passwordError != null}" style="margin-bottom: 18px;">
@@ -79,7 +84,8 @@
                         <div class="form-field">
                             <label for="currentPassword">当前密码 <span class="required-mark">*</span></label>
                             <input type="password" id="currentPassword" name="currentPassword" required
-                                   autocomplete="current-password" maxlength="64" placeholder="请输入当前登录密码"
+                                   autocomplete="current-password" maxlength="64"
+                                   th:placeholder="${ssoEnabled == true ? '请输入 FlowOA 本地密码' : '请输入当前登录密码'}"
                                    th:errorclass="${#fields.hasErrors('currentPassword')} ? 'is-invalid' : ''">
                             <p class="field-error" th:if="${#fields.hasErrors('currentPassword')}" th:errors="*{currentPassword}">当前密码有误</p>
                         </div>
@@ -102,7 +108,7 @@
                         <div class="form-actions">
                             <button type="submit" class="btn btn-primary">
                                 <svg class="icon"><use href="/icons.svg#key"></use></svg>
-                                更新登录密码
+                                <span th:text="${ssoEnabled == true ? '更新本地密码' : '更新登录密码'}"></span>
                             </button>
                         </div>
                     </form>

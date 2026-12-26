@@ -25,11 +25,13 @@
         </div>
     </section>
     <main class="login-panel">
-        <div class="login-card" th:with="showStatus=${param.error == null and param.expired == null and (param.logout != null or param.changed != null)},
+        <div class="login-card" th:with="ssoError=${ssoEnabled == true and param.ssoError != null},
+                                         showStatus=${param.error == null and param.expired == null and !ssoError and (param.logout != null or param.changed != null)},
                                          loggedOut=${showStatus and param.changed == null}">
             <div class="login-card-head">
                 <h2>登录 FlowOA</h2>
-                <p th:if="${!showStatus or loggedOut}">使用员工账号和密码进入工作台</p>
+                <p th:if="${!showStatus or loggedOut}"
+                   th:text="${ssoEnabled == true ? '使用员工账号或统一身份认证登录' : '使用员工账号和密码进入工作台'}"></p>
                 <p th:if="${showStatus}" id="loginStatus" role="status" th:classappend="${loggedOut} ? 'logout-toast'">
                     <svg th:if="${loggedOut}" class="icon" aria-hidden="true"><use href="/icons.svg#check"></use></svg>
                     <span th:text="${loggedOut ? '已安全退出登录' : '密码已更新，请使用新密码登录。'}"></span>
@@ -43,6 +45,10 @@
             <div class="login-alert warning" th:if="${param.expired != null}" role="alert">
                 <svg class="icon"><use href="/icons.svg#info"></use></svg>
                 <span>当前会话已失效，请重新登录。</span>
+            </div>
+            <div class="login-alert error" th:if="${ssoError and param.error == null and param.expired == null}" role="alert">
+                <svg class="icon" aria-hidden="true"><use href="/icons.svg#alert-triangle"></use></svg>
+                <span>统一身份认证未完成，请切换账号或使用本地密码登录。</span>
             </div>
 
             <form class="login-form" th:action="@{/login}" method="post" id="loginForm">
@@ -71,6 +77,11 @@
                     <svg class="icon"><use href="/icons.svg#arrow-up-right"></use></svg>
                 </button>
             </form>
+            <a th:if="${ssoEnabled == true}" class="btn btn-secondary btn-lg btn-block sso-login"
+               th:href="${ssoError} ? @{/oauth2/authorization/keycloak(switch=true)} : @{/oauth2/authorization/keycloak}">
+                <svg class="icon" aria-hidden="true"><use href="/icons.svg#building"></use></svg>
+                <span th:text="${ssoError ? '切换统一身份账号' : '统一身份认证'}"></span>
+            </a>
         </div>
 
         <p class="login-footnote">© 2026 FlowOA · 企业员工 OA 审批管理系统</p>

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>无法访问 · 员工服务门户</title>
+    <link rel="icon" href="/favicon.svg">
+    <link rel="stylesheet" href="/portal.css">
+</head>
+<body>
+<main>
+    <section>
+        <h1>无法访问员工服务门户</h1>
+        <p th:if="${unavailable}">暂时无法核验员工资料，请稍后<a href="/">重试</a>。</p>
+        <p th:unless="${unavailable}" th:text="${signedIn ? '当前账号没有访问权限，请切换账号或联系管理员。' : '未能完成统一身份认证，请重新登录。'}"></p>
+        <form th:if="${signedIn}" th:action="@{/logout}" method="post">
+            <button type="submit" class="primary">退出并切换账号</button>
+        </form>
+        <a th:unless="${signedIn}" th:href="${oaUrl}">返回 OA 登录页</a>
+    </section>
+</main>
+</body>
+</html>

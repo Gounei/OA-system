@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>员工服务门户 · FlowOA</title>
+    <link rel="icon" href="/favicon.svg">
+    <link rel="stylesheet" href="/portal.css">
+</head>
+<body>
+<header>
+    <div class="bar">
+        <div class="brand"><img src="/favicon.svg" width="32" height="32" alt="">FlowOA</div>
+        <span>员工服务门户</span>
+        <form th:action="@{/logout}" method="post">
+            <button type="submit">退出登录</button>
+        </form>
+    </div>
+</header>
+<main>
+    <div class="heading">
+        <h1>我的名片</h1>
+        <a th:href="${oaUrl}">返回 OA 工作台</a>
+    </div>
+    <section aria-label="员工名片">
+        <div class="identity">
+            <span class="avatar" aria-hidden="true" th:text="${#strings.substring(employee.fullName, 0, 1)}"></span>
+            <div>
+                <h2 th:text="${employee.fullName}"></h2>
+                <span class="source">企业统一身份</span>
+            </div>
+        </div>
+        <dl>
+            <dt>员工账号</dt><dd th:text="${employee.username}"></dd>
+            <dt>所属部门</dt><dd th:text="${employee.department}"></dd>
+            <dt>系统角色</dt><dd th:text="${employee.role}"></dd>
+            <dt>工作邮箱</dt><dd th:text="${employee.email}"></dd>
+        </dl>
+        <a class="primary" href="/card.vcf">下载电子名片</a>
+    </section>
+</main>
+</body>
+</html>

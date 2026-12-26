@@ -15,7 +15,13 @@
                     <img class="paper-plane" src="/img/plane.svg" alt="">
                 </div>
                 <div class="welcome-copy">
-                    <h1><span th:text="${@fmt.greeting()}">你好</span>，<span th:text="${loginUser.fullName}">陈明远</span></h1>
+                    <div class="welcome-heading">
+                        <h1><span th:text="${@fmt.greeting()}">你好</span>，<span th:text="${loginUser.fullName}">陈明远</span></h1>
+                        <a th:if="${ssoAuthenticated == true}" th:href="${ssoPortalUrl}" data-sso-portal
+                           target="_blank" rel="noopener noreferrer" title="在新窗口打开员工服务门户">
+                            员工服务门户 <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-up-right"></use></svg>
+                        </a>
+                    </div>
                     <p>
                         <a th:if="${loginUser.role.name() != 'EMPLOYEE' or pendingApprovalCount > 0}" th:href="@{/approvals}">待我审批 <strong data-pending-count th:text="${pendingApprovalCount}">0</strong> 项</a>
                         <a th:if="${loginUser.role.name() == 'EMPLOYEE' and pendingApprovalCount == 0}" th:href="@{/applications(status='PENDING')}">我的申请 <strong th:text="${stats.pendingApplications}"></strong> 份审批中</a>
