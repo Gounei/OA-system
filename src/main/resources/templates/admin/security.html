@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('安全设置')}"></head>
+<body>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('security')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('安全设置')}"></header>
+        <main class="page-content security-settings">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <h1 class="page-title">安全设置</h1>
+                <a class="panel-link" th:href="@{/audit(action='聊天水印设置')}">查看变更记录</a>
+            </div>
+            <section class="panel" aria-labelledby="watermarkTitle">
+                <div class="panel-body">
+                    <div class="watermark-setting">
+                        <h2 class="panel-title" id="watermarkTitle">聊天水印</h2>
+                        <form method="post" th:action="@{/admin/security/chat-watermark}">
+                            <input type="hidden" name="enabled" th:value="${!chatWatermarkEnabled}">
+                            <button class="switch" type="submit" role="switch" aria-labelledby="watermarkTitle"
+                                    aria-describedby="watermarkScope" th:attr="aria-checked=${chatWatermarkEnabled}">
+                                <span th:text="${chatWatermarkEnabled ? '已开启' : '已关闭'}"></span>
+                                <span class="switch-track" aria-hidden="true"></span>
+                            </button>
+                        </form>
+                    </div>
+                    <p id="watermarkScope">单聊和全员群会显示当前查看人的姓名和工号，便于追溯截图来源。</p>
+                    <figure class="watermark-example">
+                        <figcaption>开启效果预览</figcaption>
+                        <div class="watermark-preview">
+                            <span>周四的评审会定在几点？</span>
+                            <span>下午两点，会议邀请已发出。</span>
+                            <th:block th:replace="~{fragments/watermark :: overlay(${loginUser.watermarkLabel})}"></th:block>
+                        </div>
+                    </figure>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

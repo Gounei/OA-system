@@ -391,9 +391,14 @@ class RoleRouteTests {
         }
         var admin = actor.getRole().isAdmin();
         for (String path : List.of("/workflow", "/workflow/LEAVE/edit", "/audit", "/admin/cache", "/admin/mail/status",
-                "/calendar/rooms", "/calendar/rooms?edit=1")) {
+                "/admin/security", "/calendar/rooms", "/calendar/rooms?edit=1")) {
             if (admin) getPage(path);
             else denied(get(path));
+        }
+        for (String enabled : List.of("false", "true")) {
+            var update = post("/admin/security/chat-watermark").param("enabled", enabled);
+            if (admin) assertThat(save(update)).isEqualTo("/admin/security");
+            else denied(update);
         }
         var add = post("/calendar/rooms").param("name", "北区会议室").param("capacity", "8");
         var rename = post("/calendar/rooms/1").param("revision", "0").param("name", "东区会议室").param("capacity", "20");

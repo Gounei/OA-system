@@ -17,6 +17,7 @@
     <link rel="stylesheet" th:if="${pageKey == 'calendar/minutes'}" th:href="@{/css/minutes.css}">
     <link rel="stylesheet" th:if="${(pageSection == 'notifications' or pageSection == 'bulletins') or noticeReader == true}" th:href="@{/css/bulletins.css}">
     <link rel="stylesheet" th:if="${pageKey == 'chat'}" th:href="@{/css/chat.css}">
+    <link rel="stylesheet" th:if="${pageKey == 'chat' or pageKey == 'admin/security'}" th:href="@{/css/watermark.css}">
     <link rel="stylesheet" th:if="${pageKey == 'mail'}" th:href="@{/css/mail.css}">
     <link rel="stylesheet" th:href="@{/css/fulfillment.css}">
     <link rel="stylesheet" th:href="@{/css/organization.css}">
@@ -171,6 +172,10 @@
                     <span>会议室管理</span>
                 </a>
                 <div class="nav-section">系统管理</div>
+                <a class="nav-link" th:href="@{/admin/security}" th:classappend="${active == 'security'} ? ' active' : ''">
+                    <svg class="icon"><use href="/icons.svg#lock"></use></svg>
+                    <span>安全设置</span>
+                </a>
                 <a class="nav-link" th:href="@{/audit}" th:classappend="${active == 'audit'} ? ' active' : ''">
                 <svg class="icon"><use href="/icons.svg#shield"></use></svg>
                 <span>审计日志</span>

@@ -77,6 +77,7 @@
                     <p class="chat-quiet" id="peerDisabled" th:unless="${peer.enabled}">该同事的账号已停用，无法发送消息。</p>
                 </section>
                 <p id="chatStatus" role="status" hidden></p>
+                <th:block th:replace="~{fragments/watermark :: overlay(${chatWatermarkEnabled ? loginUser.watermarkLabel : null})}"></th:block>
             </section>
         </main>
     </div>

@@ -126,7 +126,7 @@ mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
 
 **先停止应用并备份数据库。** MySQL 的 DDL 会自动提交。若之前通过 Hibernate 改动了结构，或曾中断迁移，先对照表结构核实已执行的部分。每份增量脚本只执行一次。
 
-找到当前库对应的起始版本，从该行开始依次执行到末尾。若正在使用 `9680743` 的全员群版本，请执行表格最后两行。原有单聊消息和回执会保留。
+找到当前库对应的起始版本，从该行开始依次执行到末尾。若正在使用 `9680743` 的全员群版本，请执行表格最后三行。已升级至 `36c1cfe` 时只需执行最后一行。原有单聊消息和回执会保留。
 
 | 起始版本与脚本 | 主要变更 |
 | --- | --- |
@@ -141,6 +141,7 @@ mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
 | [1a058ce](upgrade-1a058ce-mysql.sql) | 全员群、群消息和每位员工的已读进度共 3 张表 |
 | [9680743 员工](upgrade-9680743-employees-mysql.sql) | 员工档案与授权变更的并发版本 |
 | [9680743 通知与办理](upgrade-9680743-notifications-mysql.sql) | 业务来源、审批任务编号、会议室版本、采购和用印待办索引 |
+| [36c1cfe](upgrade-36c1cfe-mysql.sql) | 安全设置。聊天水印默认开启，保留已保存的开关 |
 
 ```bash
 # 仅从 53c837f 升级时需要执行首行，其他版本从对应文件名所在行开始
@@ -155,6 +156,7 @@ mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-eb02759-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-1a058ce-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-9680743-employees-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-9680743-notifications-mysql.sql
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-36c1cfe-mysql.sql
 ```
 
 升级后首次启动时，应用以每批 100 条补录可识别的通知来源与办理状态。无法还原具体审批任务的旧提醒按申请和接收人处理。缺少或损坏的历史明细仍可查阅，需先核实才能办理。建议升级前先用备份在隔离环境试跑。

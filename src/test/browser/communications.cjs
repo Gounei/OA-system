@@ -23,6 +23,37 @@ async function login(browser, username, password) {
     return page;
 }
 
+async function chatWatermark(browser) {
+    const admin = await login(browser, 'admin', 'admin123');
+    const group = await login(browser, 'zhangwei', '123456');
+    const peer = await login(browser, 'manager', 'manager123');
+    await admin.goto('/admin/security');
+    const toggle = admin.locator('.watermark-setting [role=switch]');
+    assert.equal(await toggle.getAttribute('aria-checked'), 'true');
+    await group.goto('/chat/company');
+    await peer.setViewportSize(mobile);
+    await peer.goto('/chat/' + await group.getAttribute('#chat', 'data-actor'));
+    await peer.fill('#chatBody', '保留这条未发送的消息');
+    for (const enabled of [true, false, true]) {
+        if (await toggle.getAttribute('aria-checked') !== String(enabled)) {
+            await toggle.click();
+            await admin.waitForSelector('.watermark-setting [aria-checked="' + enabled + '"]');
+        }
+        for (const [page, name] of [[group, '张伟'], [peer, '周启航']]) {
+            const mark = page.locator('#chat .chat-watermark');
+            await mark.waitFor({state: enabled ? 'visible' : 'hidden'});
+            const text = await mark.locator('text').textContent();
+            if (enabled) {
+                assert.ok(text.startsWith(name + ' · EMP'));
+                assert.equal(await mark.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+            } else assert.equal(text, '');
+        }
+        assert.equal(await peer.inputValue('#chatBody'), '保留这条未发送的消息');
+    }
+    await Promise.all([admin.close(), group.close(), peer.close()]);
+    console.log('PASS 全员群和手机单聊默认显示查看人水印，开关同步不影响输入');
+}
+
 async function chat(browser) {
     const sender = await login(browser, 'manager', 'manager123');
     await sender.goto('/chat/company');
@@ -304,6 +335,7 @@ async function mail(browser) {
     const browser = await chromium.launch({channel: 'chrome'});
     try {
         await mail(browser);
+        await chatWatermark(browser);
         await chat(browser);
         await conversations(browser);
         assert.deepEqual(errors, []);

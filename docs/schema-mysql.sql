@@ -541,3 +541,12 @@ CREATE TABLE IF NOT EXISTS bulletin_recipients (
     CONSTRAINT fk_recipient_bulletin FOREIGN KEY (bulletin_id) REFERENCES bulletins(id),
     CONSTRAINT ck_bulletin_read CHECK (signed_at IS NULL OR read_at IS NOT NULL)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- 全局安全策略。未配置时默认开启聊天水印，管理员首次关闭时写入。
+CREATE TABLE IF NOT EXISTS security_settings (
+    id BIGINT NOT NULL,
+    revision BIGINT NOT NULL DEFAULT 0,
+    chat_watermark_enabled BIT(1) NOT NULL DEFAULT b'1',
+    PRIMARY KEY (id),
+    CONSTRAINT ck_security_settings_company CHECK (id = 1)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '全局安全设置';

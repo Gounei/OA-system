@@ -20,7 +20,7 @@ public class PageLayout implements WebMvcConfigurer, HandlerInterceptor {
             "tasks/list", "notifications/list", "applications/list", "contacts/list");
     private static final Set<String> READERS = Set.of("notifications/list", "dashboard", "todos", "search");
     private static final Set<String> MANAGEMENT = Set.of("manage", "employees", "departments", "roles",
-            "delegations", "workflow", "audit", "cache");
+            "delegations", "workflow", "audit", "cache", "admin");
 
     private final NavigationCounts badges;
 

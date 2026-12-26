@@ -9,21 +9,29 @@ import org.springframework.web.bind.annotation.*;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.ChatService;
+import com.example.flowoa.service.SecuritySettingsService;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
 @RestController
 @RequestMapping("/api/chat")
 public class ChatApiController {
     private final ChatService chat;
+    private final SecuritySettingsService settings;
 
-    public ChatApiController(ChatService chat) {
+    public ChatApiController(ChatService chat, SecuritySettingsService settings) {
         this.chat = chat;
+        this.settings = settings;
     }
 
+    // 随现有会话同步刷新查看人水印，不把身份标记写入消息或发给对方。
+    public record ChatSync(@JsonUnwrapped ChatService.Sync data, String watermark) {}
+
     @GetMapping
-    public ChatService.Sync sync(@AuthenticationPrincipal OaUserDetails user,
+    public ChatSync sync(@RequestAttribute("currentProfile") OaUserDetails viewer,
             @RequestParam(required = false) Long peer, @RequestParam(required = false) Long after,
             @RequestParam(defaultValue = "false") boolean resume) {
-        return chat.sync(user.getId(), peer, after, resume);
+        return new ChatSync(chat.sync(viewer.getId(), peer, after, resume),
+                settings.chatWatermarkEnabled() ? viewer.getWatermarkLabel() : null);
     }
 
     // 检索词可能包含私聊正文，仅通过 POST 请求体传递。

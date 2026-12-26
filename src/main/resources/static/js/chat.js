@@ -1,6 +1,8 @@
 (() => {
     const $ = id => document.getElementById(id);
     const root = $('chat');
+    const watermark = root.querySelector('.chat-watermark');
+    const watermarkLabel = watermark.querySelector('text');
     const peer = Number(root.dataset.peer);
     const company = peer === 0;
     const url = '/api/chat/' + peer;
@@ -283,6 +285,9 @@
                 }
             }
             const data = await api('/api/chat' + query);
+            const label = data.watermark || '';
+            if (watermarkLabel.textContent !== label) watermarkLabel.textContent = label;
+            watermark.hidden = !label;
             failures = 0;
             $('chatStatus').hidden = true;
             if (!company && !data.chats.some(c => c.peer.id === peer)) {

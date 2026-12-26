@@ -24,6 +24,7 @@ public class OaUserDetails implements UserDetails, CredentialsContainer, Seriali
     private transient String password;
     private final String sessionVersion;
     private final String fullName;
+    private final String employeeNo;
     private final Role role;
     private final String departmentName;
     private final boolean enabled;
@@ -33,6 +34,7 @@ public class OaUserDetails implements UserDetails, CredentialsContainer, Seriali
         this.username = employee.getUsername();
         this.password = employee.getPasswordHash();
         this.fullName = employee.getFullName();
+        this.employeeNo = employee.getEmployeeNo();
         this.role = employee.getRole();
         this.departmentName = employee.getDepartment().getName();
         this.enabled = employee.isEnabled();
@@ -53,6 +55,13 @@ public class OaUserDetails implements UserDetails, CredentialsContainer, Seriali
 
     public String getFullName() {
         return fullName;
+    }
+
+    public String getWatermarkLabel() {
+        // 为工号保留空间。旧档案没有工号时用内部编号，不暴露登录名或联系方式。
+        String name = fullName.codePointCount(0, fullName.length()) > 8
+                ? fullName.substring(0, fullName.offsetByCodePoints(0, 8)) + "…" : fullName;
+        return name + " · " + (employeeNo == null || employeeNo.isBlank() ? "ID " + id : employeeNo);
     }
 
     public Role getRole() {
