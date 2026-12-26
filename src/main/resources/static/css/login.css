@@ -31,6 +31,29 @@
 .login-card-head { margin-bottom: 30px; }
 .login-card-head h2 { font-size: 29px; letter-spacing: -.035em; font-weight: 700; line-height: 1.3; margin: 0 0 9px; }
 .login-card-head p { color: var(--muted); margin: 0; font-size: 15px; }
+.login-card-head .logout-toast {
+    position: absolute;
+    z-index: 3;
+    top: 32px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 17px;
+    border: 1px solid #e3e7ef;
+    border-radius: 8px;
+    background: var(--surface);
+    box-shadow: 0 3px 12px rgba(23,45,82,.08), 0 1px 3px rgba(23,45,82,.04);
+    color: #303948;
+    font-size: 14px;
+    line-height: 22px;
+    white-space: nowrap;
+    pointer-events: none;
+    animation: logout-fade .2s ease 3s forwards;
+}
+.logout-toast .icon { width: 16px; height: 16px; color: #3865c9; }
+@keyframes logout-fade { to { opacity: 0; visibility: hidden; } }
 .login-alert { display: flex; gap: 9px; align-items: start; margin: 0 0 18px; padding: 12px 14px; border-radius: var(--radius-sm); font-size: 13px; }
 .login-alert.error { background: var(--red-soft); color: var(--red); }
 .login-alert.warning { background: var(--amber-soft); color: var(--amber); }
@@ -64,7 +87,8 @@
     .login-copy { position: relative; top: auto; margin-top: 10px; }
     .login-copy h1 { font-size: 16px; margin: 0; font-weight: 550; }
     .login-copy p { display: none; }
-    .login-panel { grid-template-rows: auto 1fr; min-height: calc(100dvh - clamp(123px, 27vw, 175px)); padding: 40px 24px 24px; }
+    .login-panel { position: relative; grid-template-rows: auto 1fr; min-height: calc(100dvh - clamp(123px, 27vw, 175px)); padding: 40px 24px 24px; }
+    .login-card-head .logout-toast { top: 0; transform: translate(-50%, -50%); }
     .login-card { grid-row: 1; }
     .login-card-head h2 { font-size: 25px; }
     .login-card-head p { font-size: 14px; }

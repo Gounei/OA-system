@@ -25,12 +25,15 @@
         </div>
     </section>
     <main class="login-panel">
-        <div class="login-card" th:with="showStatus=${param.error == null and param.expired == null and (param.logout != null or param.changed != null)}">
+        <div class="login-card" th:with="showStatus=${param.error == null and param.expired == null and (param.logout != null or param.changed != null)},
+                                         loggedOut=${showStatus and param.changed == null}">
             <div class="login-card-head">
                 <h2>登录 FlowOA</h2>
-                <p th:unless="${showStatus}">使用员工账号和密码进入工作台</p>
-                <p th:if="${showStatus}" id="loginStatus" role="status"
-                   th:text="${param.changed != null ? '密码已更新，请使用新密码登录。' : '已安全退出登录'}"></p>
+                <p th:if="${!showStatus or loggedOut}">使用员工账号和密码进入工作台</p>
+                <p th:if="${showStatus}" id="loginStatus" role="status" th:classappend="${loggedOut} ? 'logout-toast'">
+                    <svg th:if="${loggedOut}" class="icon" aria-hidden="true"><use href="/icons.svg#check"></use></svg>
+                    <span th:text="${loggedOut ? '已安全退出登录' : '密码已更新，请使用新密码登录。'}"></span>
+                </p>
             </div>
 
             <div class="login-alert error" th:if="${param.error != null}" role="alert">
