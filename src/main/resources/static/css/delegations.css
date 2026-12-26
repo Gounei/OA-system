@@ -1,0 +1,28 @@
+.delegations {
+    display: grid;
+    grid-template-columns: minmax(348px, 2fr) minmax(0, 3fr);
+    align-items: start;
+    gap: 20px;
+}
+.delegations h2 { margin: 0; font-size: 16px; font-weight: 650; }
+.delegation-form { padding: 22px; }
+.delegation-form h2, .delegation-form .section-note { margin-bottom: 18px; }
+.delegation-form .request-period { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px; margin-bottom: 18px; }
+.delegation-form .request-period .form-field { min-width: 0; margin: 0; }
+.delegation-form .request-period .field-hint { grid-column: 1 / -1; margin-top: 0; }
+.delegation-log .panel-head, .delegation-row { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 18px 22px; }
+.delegation-row { border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.delegation-row strong { font-weight: 600; font-size: 15px; }
+.delegation-row time { display: block; margin: 5px 0; color: var(--ink-2); font-size: 13px; }
+.delegation-row p { margin: 4px 0; color: var(--ink-2); }
+.delegation-row small { color: var(--muted); font-size: 12px; }
+.delegation-state { flex: none; text-align: right; color: var(--muted); font-size: 13px; }
+.delegation-state .open { color: var(--green); font-weight: 550; }
+.delegation-state button { color: var(--primary); margin-right: -10px; }
+@media (max-width: 1050px) {
+    .delegations { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+    .delegation-form, .delegation-row, .delegation-log .panel-head { padding: 16px; }
+    .delegation-form .date-control > input[type="text"] { padding-inline: 8px 32px; }
+}

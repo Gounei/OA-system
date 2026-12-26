@@ -15,7 +15,6 @@ import com.example.flowoa.domain.ApplicationStatus;
 import com.example.flowoa.domain.ApplicationType;
 import com.example.flowoa.domain.ApprovalApplication;
 import com.example.flowoa.domain.Employee;
-import com.example.flowoa.domain.Role;
 import com.example.flowoa.dto.DashboardStats;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.ApprovalApplicationRepository;
@@ -86,7 +85,7 @@ public class DashboardService {
     public List<ApprovalApplication> recent(Long userId) {
         Employee actor = employeeRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException("员工账号不存在"));
-        if (actor.getRole() == Role.ADMIN || actor.getRole() == Role.HR) {
+        if (actor.getRole().isCompanyApplications()) {
             return applicationRepository.findTop5ByOrderByCreatedAtDesc();
         }
         return applicationRepository.findTop5ByApplicantIdOrderByCreatedAtDesc(userId);

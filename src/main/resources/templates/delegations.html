@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('审批代理')}"></head>
+<body>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('delegations')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('审批代理')}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <div>
+                    <h1 class="page-title">审批代理</h1>
+                    <p class="page-subtitle">代理期间，新到达的部门经理审批优先交给代理经理。已分配的待办保持不变。</p>
+                </div>
+                <a class="panel-link" th:href="@{/departments}">管理部门负责人</a>
+            </div>
+            <div class="delegations">
+                <section class="panel delegation-form">
+                    <h2>新建代理</h2>
+                    <p role="alert" th:if="${formError}" class="section-note danger" th:text="${formError}"></p>
+                    <p th:if="${choices.empty}" class="page-subtitle">请先在部门管理中为同一部门指定两位在职经理，分别担任负责人和代理经理。</p>
+                    <form th:unless="${choices.empty}" method="post" th:action="@{/delegations}" th:object="${form}">
+                        <div class="form-field">
+                            <label for="pair">部门 · 负责人 → 代理经理</label>
+                            <select required th:field="*{pair}">
+                                <option value="">选择部门及代理人</option>
+                                <option th:each="choice : ${choices}" th:value="${choice.key}" th:text="${choice.label}"></option>
+                            </select>
+                        </div>
+                        <div class="request-period" data-schedule="true">
+                            <div th:replace="~{applications/fragments/fields :: dateField('startDate', '开始日期')}"></div>
+                            <div class="form-field">
+                                <label for="startTime">开始时间</label>
+                                <input type="text" required autocomplete="off" inputmode="numeric" placeholder="09:00"
+                                       maxlength="5" th:field="*{startTime}" data-delegation-time>
+                            </div>
+                            <div th:replace="~{applications/fragments/fields :: dateField('endDate', '结束日期')}"></div>
+                            <div class="form-field">
+                                <label for="endTime">结束时间</label>
+                                <input type="text" required autocomplete="off" inputmode="numeric" placeholder="18:00"
+                                       maxlength="5" th:field="*{endTime}" data-delegation-time>
+                            </div>
+                            <p id="duration" class="field-hint">按北京时间执行。开始时间已过的安排将在保存后立即生效。</p>
+                        </div>
+                        <div class="form-field">
+                            <label for="reason">代理事由</label>
+                            <textarea th:field="*{reason}" rows="2" maxlength="200" placeholder="选填，例如负责人出差"></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary">保存安排</button>
+                    </form>
+                </section>
+                <section class="panel delegation-log">
+                    <div class="panel-head">
+                        <h2>代理记录</h2><span class="page-subtitle" th:text="|共 ${history.totalElements} 条|"></span>
+                    </div>
+                    <article th:each="r : ${history}" class="delegation-row">
+                        <div>
+                            <strong th:text="|${r.departmentName} · ${r.managerName} → ${r.delegateName}|"></strong>
+                            <time th:text="|${@fmt.dateTime(r.startsAt)} 至 ${@fmt.dateTime(r.endsAt)}|"></time>
+                            <p th:if="${!#strings.isEmpty(r.reason)}" th:text="${r.reason}"></p>
+                            <small th:text="|${r.createdBy} 于 ${@fmt.smartTime(r.createdAt)} 设置|"></small>
+                            <small th:if="${r.revokedAt != null}" th:text="${r.revokedBy == null
+                                ? ' · 人员变更后自动失效' : ' · ' + r.revokedBy + ' 于 ' + @fmt.smartTime(r.revokedAt) + ' 撤销'}"></small>
+                        </div>
+                        <div class="delegation-state">
+                            <span th:text="${r.status(now)}" th:classappend="${r.open(now)} ? 'open'"></span>
+                            <form th:if="${r.open(now)}" method="post" th:action="@{/delegations/{id}/revoke(id=${r.id})}"
+                                  data-action="撤销代理" th:attr="data-confirm=|撤销${r.departmentName}的代理安排？已分配的待办保持不变。|">
+                                <button class="btn btn-ghost btn-sm" type="submit">撤销</button>
+                            </form>
+                        </div>
+                    </article>
+                    <div class="empty-state" th:if="${history.empty}"><h3>暂无代理记录</h3></div>
+                    <nav class="pagination" aria-label="代理记录分页" th:if="${history.totalPages > 1 or history.number > 0}">
+                        <a class="page-link" th:if="${history.hasPrevious()}" th:href="@{/delegations(page=${history.number - 1})}">上一页</a>
+                        <a class="page-link" th:if="${history.hasNext()}" th:href="@{/delegations(page=${history.number + 1})}">下一页</a>
+                    </nav>
+                </section>
+            </div>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/webjars/imask/7.6.1/dist/imask.min.js}"></script>
+<link rel="stylesheet" th:href="@{/webjars/air-datepicker/3.6.0/air-datepicker.css}">
+<script th:src="@{/webjars/air-datepicker/3.6.0/air-datepicker.js}"></script>
+<script th:src="@{/js/date-range.js}"></script>
+<script>
+    for (const field of document.querySelectorAll('[data-delegation-time]')) {
+        if (window.IMask) IMask(field, { mask: '00:00', overwrite: true, prepare: v => v.normalize('NFKC') });
+        field.addEventListener('input', () => {
+            field.setCustomValidity(!field.value || /^([01]\d|2[0-3]):[0-5]\d$/.test(field.value)
+                ? '' : '请输入有效时间，例如 09:30');
+        });
+    }
+</script>
+</body>
+</html>

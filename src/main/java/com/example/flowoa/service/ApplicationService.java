@@ -186,7 +186,7 @@ public class ApplicationService {
     public Page<ApprovalApplication> search(Long actorId, String scope, ApplicationStatus status,
                                             ApplicationType type, String keyword, int page) {
         Employee actor = getEmployee(actorId);
-        boolean allScope = "all".equals(scope) && (actor.getRole() == Role.ADMIN || actor.getRole() == Role.HR);
+        boolean allScope = "all".equals(scope) && (actor.getRole().isCompanyApplications());
         Specification<ApprovalApplication> specification = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             if (!allScope) {
@@ -220,7 +220,7 @@ public class ApplicationService {
         List<ApprovalTask> tasks = taskRepository.findByApplicationIdOrderByStepOrderAsc(applicationId);
 
         boolean applicant = application.getApplicant().getId().equals(actorId);
-        boolean privileged = actor.getRole() == Role.ADMIN || actor.getRole() == Role.HR;
+        boolean privileged = actor.getRole().isCompanyApplications();
         // 尚未激活或已取消的节点不授予查看权限；已处理节点的审批人仍可回看申请。
         boolean involved = tasks.stream()
                 .filter(task -> task.getStatus() != TaskStatus.WAITING && task.getStatus() != TaskStatus.CANCELLED)
@@ -290,7 +290,7 @@ public class ApplicationService {
     @Transactional(readOnly = true)
     public List<ApprovalApplication> recent(Long actorId) {
         Employee actor = getEmployee(actorId);
-        if (actor.getRole() == Role.ADMIN || actor.getRole() == Role.HR) {
+        if (actor.getRole().isCompanyApplications()) {
             return applicationRepository.findTop5ByOrderByCreatedAtDesc();
         }
         return applicationRepository.findTop5ByApplicantIdOrderByCreatedAtDesc(actorId);

@@ -28,9 +28,12 @@ public class ApprovalRouting {
     private final DepartmentRepository departments;
     private final ApprovalTaskRepository tasks;
     private final NotificationService notifications;
+    private final DelegationService delegations;
 
     public ApprovalRouting(EmployeeRepository employees, DepartmentRepository departments,
-                           ApprovalTaskRepository tasks, NotificationService notifications) {
+                           ApprovalTaskRepository tasks, NotificationService notifications,
+                           DelegationService delegations) {
+        this.delegations = delegations;
         this.employees = employees;
         this.departments = departments;
         this.tasks = tasks;
@@ -52,10 +55,11 @@ public class ApprovalRouting {
     public List<String> validate(List<ApprovalFlowStep> steps, Employee applicant) {
         var counts = new EnumMap<Role, Integer>(Role.class);
         List<String> preview = new ArrayList<>();
+        var now = LocalDateTime.now();
         for (var step : steps) {
             Role role = step.getApproverRole();
             int prior = counts.getOrDefault(role, 0);
-            var candidates = eligible(role, applicant.getDepartment().getId(), Set.of(applicant.getId()));
+            var candidates = eligible(role, applicant.getDepartment().getId(), Set.of(applicant.getId()), now);
             int available = candidates.size() - prior;
             if (available < 1) throw unavailable(step.getStepName(), role);
             if (step.isJoint() && available < 2) throw tooFew(step.getStepName());
@@ -71,10 +75,11 @@ public class ApprovalRouting {
         return new BusinessException("节点「" + name + "」会签至少需要两名独立审批人");
     }
 
-    private List<Employee> eligible(Role role, Long departmentId, Set<Long> excluded) {
+    private List<Employee> eligible(Role role, Long departmentId, Set<Long> excluded, LocalDateTime now) {
         if (role == Role.MANAGER) {
             return departments.findById(departmentId).stream()
-                    .flatMap(d -> Stream.of(d.getManager(), d.getDelegate()))
+                    .flatMap(d -> delegations.prefersDelegate(d, now)
+                            ? Stream.of(d.getDelegate(), d.getManager()) : Stream.of(d.getManager(), d.getDelegate()))
                     .filter(e -> e != null && e.isEnabled() && e.getRole() == Role.MANAGER)
                     .filter(e -> !excluded.contains(e.getId())).distinct().toList();
         }
@@ -88,11 +93,15 @@ public class ApprovalRouting {
     }
 
     public List<Employee> assign(ApprovalTask task) {
+        return assign(task, LocalDateTime.now());
+    }
+
+    private List<Employee> assign(ApprovalTask task, LocalDateTime now) {
         var app = task.getApplication();
         var excluded = new HashSet<>(tasks.previousApprovers(app.getId()));
         excluded.add(app.getApplicant().getId());
         Role role = task.getApproverRole();
-        var candidates = eligible(role, app.getApplicantDepartmentId(), excluded);
+        var candidates = eligible(role, app.getApplicantDepartmentId(), excluded, now);
         if (candidates.isEmpty()) throw unavailable(task.getStepName(), role);
         if (task.isNamed()) {
             return List.of(candidates.stream().filter(e -> e.getId().equals(task.getApprover().getId())).findFirst()
@@ -103,6 +112,11 @@ public class ApprovalRouting {
             return candidates;
         }
         if (role == Role.MANAGER) {
+            // 催办、前加签后恢复节点等路径都会再次调用 assign，不能因代理起止而换掉已指派人员。
+            var assigned = task.getApprover();
+            if (assigned != null && candidates.stream().anyMatch(e -> e.getId().equals(assigned.getId()))) {
+                return List.of(assigned);
+            }
             task.setApprover(candidates.get(0));
             return List.of(task.getApprover());
         }
@@ -120,10 +134,19 @@ public class ApprovalRouting {
     /** 无法交接时回滚人员调整，防止最后一位候选人离开后无人可审。 */
     public void onAccessRemoved(Employee employee, Role previousRole) {
         if (previousRole == Role.EMPLOYEE) return;
+        if (previousRole == Role.MANAGER) delegations.accessRemoved(employee.getId());
         var live = List.of(TaskStatus.PENDING, TaskStatus.WAITING);
         if (tasks.existsByApproverIdAndStatusInAndAddPositionIsNotNull(employee.getId(), live)
                 || tasks.existsByApproverIdAndStatusInAndJointReviewTrue(employee.getId(), live)) {
             throw new BusinessException("该人员仍有未完成的会签或加签，完成或撤回对应申请后方可调整");
+        }
+        for (var waiting : tasks.waitingJointReviews(previousRole, employee.getId())) {
+            if (previousRole == Role.MANAGER) {
+                var dept = departments.findById(waiting.getApplication().getApplicantDepartmentId());
+                if (dept.isEmpty() || Stream.of(dept.get().getManager(), dept.get().getDelegate())
+                        .noneMatch(e -> e != null && e.getId().equals(employee.getId()))) continue;
+            }
+            checkWaitingJoint(waiting);
         }
         for (ApprovalTask task : tasks.findByStatusAndApproverRoleOrderById(TaskStatus.PENDING, previousRole)) {
             if (task.getApprover() != null && !employee.getId().equals(task.getApprover().getId())) continue;
@@ -148,11 +171,15 @@ public class ApprovalRouting {
                 List.of(TaskStatus.WAITING, TaskStatus.PENDING))) {
             throw new BusinessException("该部门仍有待处理的经理审批节点，暂不能删除");
         }
+        delegations.departmentChanged(departmentId, true);
     }
 
     public void onDepartmentChange(Long departmentId) {
+        delegations.departmentChanged(departmentId, false);
         for (ApprovalTask waiting : tasks.findByStatusAndApproverRoleOrderById(TaskStatus.WAITING, Role.MANAGER)) {
-            if (waiting.isNamed() && departmentId.equals(waiting.getApplication().getApplicantDepartmentId())) assign(waiting);
+            if (!departmentId.equals(waiting.getApplication().getApplicantDepartmentId())) continue;
+            if (waiting.isNamed()) assign(waiting);
+            else if (waiting.isJoint()) checkWaitingJoint(waiting);
         }
         for (ApprovalTask task : tasks.findByStatusAndApproverRoleOrderById(TaskStatus.PENDING, Role.MANAGER)) {
             var app = task.getApplication();
@@ -178,7 +205,7 @@ public class ApprovalRouting {
         var recipients = new ArrayList<Employee>();
         for (var task : stage) {
             if (task.getStatus() != TaskStatus.WAITING) continue;
-            var candidates = assign(task);
+            var candidates = assign(task, now);
             if (task.isJoint() && task.getApprover() == null) {
                 task.setApprover(candidates.getFirst());
                 for (Employee signer : candidates.subList(1, candidates.size())) {
@@ -217,9 +244,30 @@ public class ApprovalRouting {
         List<Employee> result = new ArrayList<>();
         for (var role : Role.values()) {
             if (role == Role.EMPLOYEE || (current.getApprover() == null && current.getApproverRole() == role)) continue;
-            var available = eligible(role, app.getApplicantDepartmentId(), blocked);
+            var available = eligible(role, app.getApplicantDepartmentId(), blocked, LocalDateTime.now());
             if (available.size() > required.getOrDefault(role, 0)) result.addAll(available);
         }
         return result;
+    }
+
+    /** 会签激活前只有占位节点。为之前的同角色单人审批预留名额，不提前冻结签名人。 */
+    private void checkWaitingJoint(ApprovalTask joint) {
+        var app = joint.getApplication();
+        var role = joint.getApproverRole();
+        var excluded = new HashSet<Long>();
+        excluded.add(app.getApplicant().getId());
+        int required = 2;
+        for (var step : tasks.findByApplicationIdOrderByStepOrderAsc(app.getId())) {
+            if (step.getApprover() != null && (step.getStatus() == TaskStatus.APPROVED || step.isNamed())) {
+                excluded.add(step.getApprover().getId());
+            } else if (step.getStepOrder() < joint.getStepOrder() && step.getApproverRole() == role
+                    && (step.getStatus() == TaskStatus.WAITING || step.getStatus() == TaskStatus.PENDING)) {
+                required++;
+            }
+        }
+        if (eligible(role, app.getApplicantDepartmentId(), excluded, LocalDateTime.now()).size() < required) {
+            throw new BusinessException("该调整会使后续会签「" + joint.getStepName()
+                    + "」缺少独立审批人，请先补充人员或处理对应申请");
+        }
     }
 }

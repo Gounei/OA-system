@@ -6,6 +6,7 @@ import java.util.Optional;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -19,6 +20,11 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, JpaSp
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from Employee e where e.id = :id")
     Optional<Employee> findByIdForUpdate(Long id);
+
+    /** 日程写入和停用使用同一顺序，避免组织者和参与人交叉加锁。 */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Employee e where e.id in :ids order by e.id")
+    List<Employee> lockParticipants(List<Long> ids);
 
     Optional<Employee> findByUsername(String username);
 
@@ -53,11 +59,27 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, JpaSp
     @Query("select e from Employee e join fetch e.department where e.enabled = true order by e.fullName, e.id")
     List<Employee> directory();
 
-    @Query("""
-            select e from Employee e where e.enabled = true and (:department is null or e.department.id = :department)
-              and (lower(e.fullName) like :term or lower(e.employeeNo) like :term
-               or lower(e.position) like :term or lower(e.department.name) like :term or lower(e.email) like :term)
-            order by e.department.id, e.fullName, e.id
-            """)
+    String DIRECTORY = """
+            select e from Employee e where e.enabled = true
+              and (lower(e.fullName) like :term escape '!' or lower(e.employeeNo) like :term escape '!'
+               or lower(e.position) like :term escape '!' or lower(e.department.name) like :term escape '!'
+               or lower(e.email) like :term escape '!')
+            """;
+    String DIRECTORY_ORDER = " order by e.department.id, e.fullName, e.id";
+
+    @EntityGraph(attributePaths = "department")
+    @Query(DIRECTORY + " and (:department is null or e.department.id = :department)" + DIRECTORY_ORDER)
     Page<Employee> colleagues(Long department, String term, Pageable page);
+
+    @EntityGraph(attributePaths = "department")
+    @Query(DIRECTORY + " and e.department.id in :departments" + DIRECTORY_ORDER)
+    Page<Employee> colleaguesIn(List<Long> departments, String term, Pageable page);
+
+    interface RoleCount {
+        Role getRole();
+        long getTotal();
+    }
+
+    @Query("select e.role as role, count(e) as total from Employee e where e.enabled = true group by e.role")
+    List<RoleCount> activeByRole();
 }

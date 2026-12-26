@@ -56,6 +56,11 @@ public class EventService {
         return employees.findById(id).filter(Employee::isEnabled).orElseThrow(() -> new BusinessException("账号不可用"));
     }
 
+    private Employee lockActive(Long id) {
+        return employees.findByIdForUpdate(id).filter(Employee::isEnabled)
+                .orElseThrow(() -> new BusinessException("账号不可用"));
+    }
+
     private BusinessException denied() { return new BusinessException("该安排不存在或您已无权访问"); }
 
     @Transactional(readOnly = true)
@@ -147,8 +152,19 @@ public class EventService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
     public Long save(Long actor, Long id, EventForm form) {
-        var user = active(actor);
         var slot = slot(form);
+        var ids = guests(form, actor);
+        var people = new ArrayList<>(ids);
+        people.add(actor);
+        // 必须先锁员工、再锁日程。停用若先提交，这里将读取到停用后的状态。
+        var locked = employees.lockParticipants(people).stream()
+                .collect(Collectors.toMap(Employee::getId, person -> person));
+        var user = locked.get(actor);
+        if (user == null || !user.isEnabled()) throw new BusinessException("账号不可用");
+        if (locked.size() != people.size() || locked.values().stream().anyMatch(e -> !e.isEnabled())) {
+            throw new BusinessException("有参与人已停用或不存在，请重新选择");
+        }
+        var attendees = ids.stream().map(locked::get).toList();
         var event = id == null ? new CalendarEvent() : lock(id, form.getRevision());
         if (id != null && (!event.getOrganizer().getId().equals(actor) || event.isMeeting() != form.isMeeting())) {
             throw denied();
@@ -156,12 +172,7 @@ public class EventService {
         String title = clean(form.getTitle(), 100);
         if (title.isEmpty()) throw new BusinessException("请填写主题");
         String location = clean(form.getLocation(), 200);
-        var ids = guests(form, actor);
-        var attendees = employees.findAllById(ids);
         MeetingRoom room = null;
-        if (attendees.size() != ids.size() || attendees.stream().anyMatch(e -> !e.isEnabled())) {
-            throw new BusinessException("有参与人已停用或不存在，请重新选择");
-        }
         if ((form.isMeeting() || !ids.isEmpty()) && !slot.end().isAfter(LocalDateTime.now())) {
             throw new BusinessException("有参与人的日程或会议须在当前时间之后结束");
         }
@@ -227,7 +238,7 @@ public class EventService {
         }
     }
 
-    private void notice(Employee to, CalendarEvent e, String action) {
+    void notice(Employee to, CalendarEvent e, String action) {
         String time = e.isAllDay() ? e.getStartsAt().toLocalDate() + " 全天" : e.getStartsAt().toString().replace('T', ' ');
         String place = e.getVenue() == null || e.getVenue().isBlank() ? "" : " · " + e.getVenue();
         notifications.notifyEmployee(to, action + "：" + e.getTitle(),
@@ -237,7 +248,7 @@ public class EventService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
     public void respond(Long id, Long actor, long revision, String response) {
-        var user = active(actor);
+        var user = lockActive(actor);
         var e = lock(id, revision);
         if (!e.getEndsAt().isAfter(LocalDateTime.now())
                 || !Set.of("ACCEPTED", "DECLINED").contains(response)) throw new BusinessException("无法回复此邀请");
@@ -253,6 +264,7 @@ public class EventService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
     public void cancel(Long id, Long actor, long revision) {
+        lockActive(actor);
         var e = lock(id, revision);
         if (!e.getOrganizer().getId().equals(actor)) throw denied();
         var participants = invites.findByEventIdOrderById(id);

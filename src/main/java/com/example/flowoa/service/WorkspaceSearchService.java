@@ -91,7 +91,7 @@ public class WorkspaceSearchService {
         Role role = actor.getRole();
         return switch (scope) {
             case APPLICATIONS -> repository.applications(term, id, role, TaskStatus.PENDING,
-                    role == Role.ADMIN || role == Role.HR, execution.isCustodian(actor.getUsername()), page)
+                    role.isCompanyApplications(), execution.isCustodian(actor.getUsername()), page)
                     .map(a -> new Row(a.getTitle(), join(a.getApplicationType().getLabel(), a.getApplicantName(),
                             a.getApplicationNo()), "/applications/" + a.getId(), a.getApplicationStatus().getLabel(), null));
             case PEOPLE -> repository.people(term, page).map(p -> {

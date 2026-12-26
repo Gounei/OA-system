@@ -2,6 +2,7 @@ package com.example.flowoa.service;
 
 import java.util.ArrayList;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.List;
 import java.util.Locale;
@@ -9,6 +10,7 @@ import java.util.Locale;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.flowoa.domain.Department;
@@ -42,6 +44,17 @@ public class DepartmentService {
     }
 
     @Transactional(readOnly = true)
+    public DepartmentTree tree() {
+        return new DepartmentTree(findAll());
+    }
+
+    private DepartmentTree lockedTree() {
+        // 锁后再读取最新结构，禁止使用表单打开时的快照判断父子关系。
+        departmentRepository.lockHierarchy();
+        return tree();
+    }
+
+    @Transactional(readOnly = true)
     public Department getById(Long id) {
         return departmentRepository.findById(id)
                 .orElseThrow(() -> new BusinessException("部门不存在或已被删除"));
@@ -58,15 +71,16 @@ public class DepartmentService {
         return employeeRepository.findByRoleAndEnabledTrueOrderByFullNameAsc(Role.MANAGER);
     }
 
-    @Cacheable(cacheNames = CacheNames.DEPARTMENTS, key = "'options'")
+    @Cacheable(cacheNames = CacheNames.DEPARTMENTS, key = "'hierarchy-options'")
     @Transactional(readOnly = true)
     public List<DepartmentOption> options() {
         List<DepartmentOption> options = new ArrayList<>();
-        for (Department department : departmentRepository.findAllByOrderByIdAsc()) {
+        for (var node : tree().nodes()) {
+            var department = node.department();
             options.add(new DepartmentOption(
                     department.getId(),
                     department.getCode(),
-                    department.getName(),
+                    node.path(),
                     department.getManager() == null ? null : department.getManager().getFullName()));
         }
         return options;
@@ -74,6 +88,8 @@ public class DepartmentService {
 
     public DepartmentForm toForm(Department department) {
         DepartmentForm form = new DepartmentForm();
+        form.setParentId(department.getParentId());
+        form.setRevision(department.getRevision());
         form.setCode(department.getCode());
         form.setName(department.getName());
         form.setDescription(department.getDescription());
@@ -82,9 +98,10 @@ public class DepartmentService {
         return form;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @CacheEvict(cacheNames = { CacheNames.DEPARTMENTS, CacheNames.DASHBOARD }, allEntries = true)
     public Long create(DepartmentForm form, Long actorId) {
+        Department parent = form.getParentId() == null ? null : lockedTree().parentFor(null, form.getParentId());
         String code = form.getCode().trim().toUpperCase(Locale.ROOT);
         String name = form.getName().trim();
         if (departmentRepository.findByCode(code).isPresent()) {
@@ -94,6 +111,7 @@ public class DepartmentService {
             throw new BusinessException("部门名称已存在，请更换名称");
         }
         Department department = new Department();
+        department.setParent(parent);
         apply(department, form, code, name);
         departmentRepository.save(department);
         Employee actor = employeeRepository.getReferenceById(actorId);
@@ -101,11 +119,19 @@ public class DepartmentService {
         return department.getId();
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @CacheEvict(cacheNames = { CacheNames.DEPARTMENTS, CacheNames.DASHBOARD,
             CacheNames.PENDING_COUNTS, CacheNames.UNREAD_COUNTS }, allEntries = true)
     public void update(Long id, DepartmentForm form, Long actorId) {
-        Department department = getById(id);
+        var tree = lockedTree();
+        Department department = tree.require(id).department();
+        verifyRevision(department, form.getRevision());
+        Long oldParent = department.getParentId();
+        // 旧版表单没有版本和层级字段，编辑基础信息时保留当前归属。
+        Long parentId = form.getRevision() == null && form.getParentId() == null ? oldParent : form.getParentId();
+        Department parent = tree.parentFor(id, parentId);
+        boolean leadsChanged = !Objects.equals(employeeId(department.getManager()), form.getManagerId())
+                || !Objects.equals(employeeId(department.getDelegate()), form.getDelegateId());
         String code = form.getCode().trim().toUpperCase(Locale.ROOT);
         String name = form.getName().trim();
         if (departmentRepository.existsByCodeAndIdNot(code, id)) {
@@ -114,17 +140,24 @@ public class DepartmentService {
         if (departmentRepository.existsByNameAndIdNot(name, id)) {
             throw new BusinessException("部门名称已被其他部门使用");
         }
+        department.setParent(parent);
         apply(department, form, code, name);
         departmentRepository.save(department);
-        Employee actor = employeeRepository.getReferenceById(actorId);
-        routing.onDepartmentChange(id);
-        auditService.record(actor, "编辑部门", "部门", department.getId(), "更新部门「" + department.getName() + "」");
+        if (leadsChanged) routing.onDepartmentChange(id);
+        String detail = "更新部门「" + department.getName() + "」";
+        if (!Objects.equals(oldParent, parentId)) {
+            detail += "，上级部门由「" + parentName(tree, oldParent) + "」调整为「" + parentName(tree, parentId) + "」";
+        }
+        auditService.record(employeeRepository.getReferenceById(actorId), "编辑部门", "部门", id, detail);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @CacheEvict(cacheNames = { CacheNames.DEPARTMENTS, CacheNames.DASHBOARD }, allEntries = true)
-    public void delete(Long id, Long actorId) {
-        Department department = getById(id);
+    public void delete(Long id, Long actorId, Long revision) {
+        var node = lockedTree().require(id);
+        Department department = node.department();
+        verifyRevision(department, revision);
+        if (node.hasChildren()) throw new BusinessException("该部门仍有下级部门，请先调整下级归属");
         routing.checkDepartmentRemoval(id);
         if (employeeRepository.countByDepartmentId(id) > 0) {
             throw new BusinessException("该部门下仍有员工，请先调整员工所属部门");
@@ -133,6 +166,20 @@ public class DepartmentService {
         departmentRepository.delete(department);
         Employee actor = employeeRepository.getReferenceById(actorId);
         auditService.record(actor, "删除部门", "部门", id, "删除部门「" + name + "」");
+    }
+
+    private void verifyRevision(Department department, Long revision) {
+        if (revision != null && revision != department.getRevision()) {
+            throw new BusinessException("部门信息已更新，请刷新后重试");
+        }
+    }
+
+    private Long employeeId(Employee employee) {
+        return employee == null ? null : employee.getId();
+    }
+
+    private String parentName(DepartmentTree tree, Long id) {
+        return id == null ? "无上级" : tree.require(id).department().getName();
     }
 
     private void apply(Department department, DepartmentForm form, String code, String name) {

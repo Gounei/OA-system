@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.example.flowoa.domain.Department;
@@ -33,14 +34,16 @@ public class DepartmentController {
 
     @GetMapping
     public String list(Model model) {
-        model.addAttribute("departments", departmentService.findAll());
+        model.addAttribute("departments", departmentService.tree().nodes());
         model.addAttribute("employeeCounts", departmentService.employeeCounts());
         return "departments/list";
     }
 
     @GetMapping("/new")
-    public String createForm(Model model) {
-        model.addAttribute("form", new DepartmentForm());
+    public String createForm(@RequestParam(required = false) Long parentId, Model model) {
+        var form = new DepartmentForm();
+        if (parentId != null) form.setParentId(departmentService.getById(parentId).getId());
+        model.addAttribute("form", form);
         prepareForm(model, null);
         return "departments/form";
     }
@@ -93,13 +96,14 @@ public class DepartmentController {
 
     @PostMapping("/{id}/delete")
     public String delete(@PathVariable Long id, @AuthenticationPrincipal OaUserDetails user,
-                         RedirectAttributes redirectAttributes) {
-        departmentService.delete(id, user.getId());
+                         @RequestParam(required = false) Long revision, RedirectAttributes redirectAttributes) {
+        departmentService.delete(id, user.getId(), revision);
         redirectAttributes.addFlashAttribute("success", "部门已删除");
         return "redirect:/departments";
     }
 
     private void prepareForm(Model model, Long editingId) {
+        model.addAttribute("parents", departmentService.tree().parentOptions(editingId));
         model.addAttribute("managers", departmentService.findAvailableManagers());
         model.addAttribute("editingId", editingId);
     }

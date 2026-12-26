@@ -16,12 +16,13 @@
             <div class="page-head">
                 <div>
                     <h1 class="page-title" th:text="${editingId == null ? '新增部门' : '编辑部门'}">新增部门</h1>
-                    <p class="page-subtitle" th:text="${editingId == null ? '填写部门基础信息并指定负责人，创建后即可在员工档案与审批流中使用。' : '更新部门基础信息、简介与负责人。'}">部门信息</p>
+                    <p class="page-subtitle" th:text="${editingId == null ? '填写部门基础信息并指定负责人，创建后即可在员工档案与审批流中使用。' : '调整上级部门、负责人和部门信息。'}">部门信息</p>
                 </div>
             </div>
 
             <form th:action="${editingId == null} ? @{/departments/new} : @{/departments/{id}(id=${editingId})}"
                   method="post" th:object="${form}">
+                <input th:if="${editingId != null}" type="hidden" th:field="*{revision}">
                 <div class="form-layout">
                     <section class="panel form-main">
                         <div class="section-note danger" th:if="${formError != null}" style="margin-bottom: 18px;">
@@ -52,6 +53,15 @@
                                     <p class="field-error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}">名称有误</p>
                                 </div>
                                 <div class="form-field span-2">
+                                    <label for="parentId">上级部门</label>
+                                    <select id="parentId" th:field="*{parentId}" th:errorclass="is-invalid">
+                                        <option value="">无上级（一级部门）</option>
+                                        <option th:each="node : ${parents}" th:value="${node.department.id}" th:text="${node.path}"></option>
+                                    </select>
+                                    <p class="field-error" th:if="${#fields.hasErrors('parentId')}" th:errors="*{parentId}"></p>
+                                    <p class="field-hint" th:if="${editingId != null}">调整上级时，下级部门将一并移动。直属员工和审批负责人保持不变。</p>
+                                </div>
+                                <div class="form-field span-2">
                                     <label for="managerId">部门负责人</label>
                                     <select id="managerId" th:field="*{managerId}" th:errorclass="is-invalid">
                                         <option value="">暂不指定</option>
@@ -59,7 +69,7 @@
                                                 th:text="${m.fullName} + ' · ' + ${m.position}">周启航 · 技术部经理</option>
                                     </select>
                                     <p class="field-error" th:if="${#fields.hasErrors('managerId')}" th:errors="*{managerId}">负责人有误</p>
-                                    <p class="field-hint">仅可选择启用中的「部门经理」账号，保存后该负责人将优先审批本部门员工的申请。</p>
+                                    <p class="field-hint">仅可选择启用中的「部门经理」账号，默认由负责人优先审批本部门员工的申请。</p>
                                 </div>
                                 <div class="form-field span-2">
                                     <label for="delegateId">代理经理</label>
@@ -68,7 +78,7 @@
                                         <option th:each="m : ${managers}" th:value="${m.id}"
                                                 th:text="${m.fullName} + ' · ' + ${m.position}"></option>
                                     </select>
-                                    <p class="field-hint">仅在负责人无法审批时接手，请选择另一位经理。</p>
+                                    <p class="field-hint">请选择另一位经理。负责人需要回避或离岗时可由其接手，也可在「审批代理」设置优先代理时段。</p>
                                 </div>
                                 <div class="form-field span-2">
                                     <label for="description">部门简介</label>
@@ -93,7 +103,7 @@
                         <div class="tip-card">
                             <h3><svg class="icon" style="color: var(--primary);"><use href="/icons.svg#workflow"></use></svg> 部门负责人如何生效</h3>
                             <ul class="tip-list">
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>员工提交申请进入「部门经理审批」节点时，系统优先匹配其所在部门的负责人。</span></li>
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>新到的经理审批默认交给所属部门负责人。限时代理生效期间，代理经理优先。</span></li>
                                 <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>负责人缺位、停用、本人申请或已审批过时，只由本部门指定的代理经理代审。</span></li>
                                 <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>两人都不可用时，请先调整负责人或代理经理，再重试。</span></li>
                             </ul>
@@ -101,9 +111,9 @@
                         <div class="tip-card">
                             <h3><svg class="icon" style="color: var(--primary);"><use href="/icons.svg#info"></use></svg> 删除与变更</h3>
                             <ul class="tip-list">
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>部门下仍有员工时不能删除，需要先调整员工的所属部门。</span></li>
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>部门名称变更后，员工档案与申请详情中展示的所属部门会同步更新。</span></li>
-                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>人员与部门变更会同步清理统计看板与部门选项缓存。</span></li>
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>删除前请先调整直属员工和下级部门的归属，并处理剩余审批。</span></li>
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>调整上级部门不会扩大审批权限或外部联系人的共享范围。</span></li>
+                                <li><svg class="icon"><use href="/icons.svg#check"></use></svg><span>历史申请保留提交时的部门名称。</span></li>
                             </ul>
                         </div>
                     </aside>

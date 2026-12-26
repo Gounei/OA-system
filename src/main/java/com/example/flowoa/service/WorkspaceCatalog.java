@@ -41,10 +41,10 @@ public class WorkspaceCatalog {
         apps.add(new Entry("抄送给我", "查看与我相关的申请", "/copies", "mail", "审批与办理"));
         apps.add(new Entry("草稿箱", "继续填写未提交的申请", "/applications/drafts", "edit", "审批与办理"));
         apps.add(new Entry("办理台账", "查看采购收货和用印记录", "/applications/ledger", "stamp", "审批与办理"));
-        if (user.getRole() == Role.FINANCE) {
+        if (user.getRole().isPaymentOperator()) {
             apps.add(new Entry("付款台账", "核对已通过的报销，登记付款回执", "/payments", "wallet", "审批与办理"));
         }
-        if (user.getRole() == Role.ADMIN || user.getRole() == Role.HR) {
+        if (user.getRole().isCompanyApplications()) {
             apps.add(new Entry("全部申请", "按类型和状态查询公司申请", "/applications?scope=all", "filter", "审批与办理"));
         }
         apps.add(new Entry("我的日历", "查看日程、会议和休假安排", "/calendar", "calendar", "日程与沟通"));
@@ -60,10 +60,12 @@ public class WorkspaceCatalog {
     }
 
     public List<Entry> management(OaUserDetails user) {
-        if (user.getRole() != Role.ADMIN && user.getRole() != Role.HR) return List.of();
+        if (!user.getRole().isOrganizationManager()) return List.of();
         List<Entry> entries = new ArrayList<>();
         entries.add(new Entry("员工管理", "维护员工档案、所属部门与账号状态", "/employees", "users", "组织管理"));
         entries.add(new Entry("部门管理", "配置部门、负责人和代理人", "/departments", "building", "组织管理"));
+        entries.add(new Entry("角色权限", "核对各角色可见数据和在职成员", "/roles", "badge", "组织管理"));
+        entries.add(new Entry("审批代理", "安排负责人临时代理和撤销授权", "/delegations", "clock", "组织管理"));
         if (user.getRole() == Role.ADMIN) {
             entries.add(new Entry("审批流程", "设置审批条件、节点和发布版本", "/workflow", "workflow", "业务配置"));
             entries.add(new Entry("会议室管理", "维护会议室容量和预订状态", "/calendar/rooms", "map-pin", "业务配置"));

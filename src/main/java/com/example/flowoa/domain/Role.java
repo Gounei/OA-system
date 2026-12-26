@@ -30,4 +30,26 @@ public enum Role {
     public boolean isAdmin() {
         return this == ADMIN;
     }
+
+    public boolean isCompanyApplications() {
+        return this == ADMIN || this == HR;
+    }
+
+    public boolean isOrganizationManager() {
+        return this == ADMIN || this == HR;
+    }
+
+    public boolean isPaymentOperator() {
+        return this == FINANCE;
+    }
+
+    public String getManagementScope() {
+        return switch (this) {
+            case ADMIN -> "组织、流程和系统配置";
+            case HR -> "组织管理，不可操作管理员";
+            case FINANCE -> "付款登记和回执";
+            case MANAGER -> "按部门指派审批";
+            case EMPLOYEE -> "本人申请和采购收货";
+        };
+    }
 }

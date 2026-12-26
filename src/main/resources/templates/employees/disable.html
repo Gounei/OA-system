@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('停用账号')}"></head>
+<body>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('employees')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('员工档案')}"></header>
+        <main class="page-content">
+            <a class="back-link" th:href="@{/employees(page=${page})}">
+                <svg class="icon"><use href="/icons.svg#arrow-left"></use></svg>返回员工列表
+            </a>
+            <div class="page-head">
+                <div>
+                    <h1 class="page-title" th:text="|停用${person.fullName}的账号|"></h1>
+                    <p class="page-subtitle" th:text="|${person.employeeNo} · ${person.department.name} · ${person.position}|"></p>
+                </div>
+            </div>
+            <div class="form-layout">
+                <form class="panel form-main" method="post" th:object="${form}"
+                      th:action="@{/employees/{id}/toggle(id=${person.id})}">
+                    <input type="hidden" name="page" th:value="${page}">
+                    <input type="hidden" name="expectedEnabled" value="true">
+                    <div class="section-note danger" role="alert" th:if="${formError != null}" th:text="${formError}"></div>
+                    <div class="form-section">
+                        <div class="form-section-head">
+                            <div>
+                                <h3>日程交接</h3>
+                                <p>停用时系统会同步更新日历。</p>
+                            </div>
+                        </div>
+                        <div class="span-2" th:fragment="calendar" data-handover>
+                            <div class="form-grid" th:if="${handover.hosted > 0}">
+                                <div class="form-field">
+                                    <label for="calendarAction">交接方式 <span class="required-mark">*</span></label>
+                                    <select id="calendarAction" th:field="*{calendarAction}" required>
+                                        <option value="">请选择交接方式</option>
+                                        <option value="transfer">转交给同事</option>
+                                        <option value="cancel">取消全部安排并释放会议室</option>
+                                    </select>
+                                    <p class="field-hint" th:text="|该员工组织了 ${handover.hosted} 项未结束的会议或共享日程。|"></p>
+                                </div>
+                                <div class="form-field" data-successor>
+                                    <label for="successorId">接手人 <span class="required-mark">*</span></label>
+                                    <select id="successorId" th:field="*{successorId}">
+                                        <option value="">请选择在职同事</option>
+                                        <option th:each="person : ${handover.candidates}" th:value="${person.id}"
+                                                th:text="|${person.fullName} · ${person.department.name} · ${person.employeeNo}|"></option>
+                                    </select>
+                                    <p class="field-hint">接手人可查看和修改这些安排。原预订和其他参与人的回复保留。</p>
+                                </div>
+                            </div>
+                            <p class="field-hint" th:if="${handover.hosted == 0}">没有需要转交的会议或共享日程。</p>
+                            <p class="field-hint" th:if="${handover.invited > 0}"
+                               th:text="|将撤回该员工收到的 ${handover.invited} 份未结束的邀请，并通知组织者。|"></p>
+                            <p class="field-hint">已结束的安排和个人日程不受影响。<span th:if="${handover.hosted > 0}">交接结果将通知相关人员。</span></p>
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-danger-solid">停用账号</button>
+                        <a class="btn btn-ghost" th:href="@{/employees(page=${page})}">返回</a>
+                    </div>
+                </form>
+                <aside class="form-side">
+                    <div class="tip-card blue">
+                        <h3>停用后</h3>
+                        <p>员工无法继续登录。系统将检查待办交接，若无人可接手审批任务，本次停用和日程变更都不会生效。</p>
+                    </div>
+                </aside>
+            </div>
+        </main>
+    </div>
+</div>
+<script th:src="@{/js/employee-handover.js}"></script>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

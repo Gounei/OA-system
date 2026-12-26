@@ -17,6 +17,21 @@ public interface CalendarEventRepository extends JpaRepository<CalendarEvent, Lo
     @Query("select e from CalendarEvent e where e.id = :id")
     Optional<CalendarEvent> lockById(Long id);
 
+    String HOSTED = """
+            e.organizer.id = :person and (e.meeting = true or exists
+                (select g.id from MeetingInvite g where g.event = e))
+            """;
+
+    @Query("select count(e) from CalendarEvent e where e.cancelled = false and e.endsAt > :now and " + HOSTED)
+    long countHosted(Long person, LocalDateTime now);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from CalendarEvent e where e.cancelled = false and e.endsAt > :now and ((" + HOSTED + """
+            ) or exists (select i.id from MeetingInvite i where i.event = e and i.employee.id = :person))
+            order by e.id
+            """)
+    List<CalendarEvent> lockForHandover(Long person, LocalDateTime now);
+
     @Query("""
             select e from CalendarEvent e where e.cancelled = false
             and e.startsAt < :until and e.endsAt > :since

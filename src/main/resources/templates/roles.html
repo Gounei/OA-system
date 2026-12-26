@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('角色权限')}"></head>
+<body class="catalog-page">
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('roles')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('角色权限')}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <h1 class="page-title">角色权限</h1>
+                <a class="btn btn-secondary" th:href="@{/employees}">管理成员</a>
+            </div>
+            <section class="panel permission-matrix" aria-label="角色数据范围">
+                <div class="role-row role-head" aria-hidden="true">
+                    <span>系统角色</span><span>工作台汇总</span><span>申请明细</span><span>主要职责</span><span>在职成员</span>
+                </div>
+                <a class="role-row" th:each="item : ${overview}" th:with="role=${item.role}"
+                   th:href="@{/employees(role=${role.name()},enabled=true)}">
+                    <strong th:text="${role.label}"></strong>
+                    <span data-caption="工作台汇总" th:text="${role.companyStats ? '全公司' : '仅本人'}"></span>
+                    <span data-caption="申请明细" th:text="${role.companyApplications ? '全公司' : '本人和经办申请'}"></span>
+                    <span data-caption="主要职责" th:text="${role.managementScope}"></span>
+                    <span class="role-members"><b th:text="|${item.members} 人|"></b><svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg></span>
+                </a>
+            </section>
+            <section class="panel access-notes">
+                <h2 class="panel-title">权限说明</h2>
+                <p>每个账号有一个系统角色。点击角色可查看在职成员，在员工档案中调整角色后，原会话失效。</p>
+                <p>调整部门层级不会扩大申请和外部联系人的可见范围。部门经理审批仍由申请人所属部门的负责人或代理经理处理。</p>
+                <p>附件下载还需核对申请人身份、审批节点和材料类型。已通过的用印单另按印章保管人配置授权。</p>
+            </section>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+
+
+</body>
+</html>

@@ -17,7 +17,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.example.flowoa.dto.ContactForm;
 import com.example.flowoa.exception.BusinessException;
-import com.example.flowoa.repository.DepartmentRepository;
+import com.example.flowoa.service.DepartmentService;
 import com.example.flowoa.repository.EmployeeRepository;
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.ContactService;
@@ -27,9 +27,9 @@ import com.example.flowoa.service.ContactService;
 public class ContactController {
     private final ContactService partners;
     private final EmployeeRepository employees;
-    private final DepartmentRepository departments;
+    private final DepartmentService departments;
 
-    public ContactController(ContactService partners, EmployeeRepository employees, DepartmentRepository departments) {
+    public ContactController(ContactService partners, EmployeeRepository employees, DepartmentService departments) {
         this.partners = partners;
         this.employees = employees;
         this.departments = departments;
@@ -38,6 +38,7 @@ public class ContactController {
     @GetMapping
     public String list(@AuthenticationPrincipal OaUserDetails user, @RequestParam(defaultValue = "internal") String group,
                        @RequestParam(required = false) Long dept, @RequestParam(defaultValue = "") String keyword,
+                       @RequestParam(defaultValue = "false") boolean includeChildren,
                        @RequestParam(defaultValue = "false") boolean archived, @RequestParam(defaultValue = "0") int page,
                        Model model) {
         model.addAttribute("group", group);
@@ -45,11 +46,17 @@ public class ContactController {
         model.addAttribute("keyword", keyword.strip());
         model.addAttribute("archived", archived);
         if ("internal".equals(group)) {
-            var units = departments.findAllByOrderByIdAsc();
-            model.addAttribute("units", units);
-            model.addAttribute("unit", units.stream().filter(d -> d.getId().equals(dept)).findFirst().orElse(null));
-            model.addAttribute("items", employees.colleagues(dept, "%" + keyword.strip().toLowerCase(Locale.ROOT) + "%",
-                    PageRequest.of(PageSupport.clamp(page), 12)));
+            var tree = departments.tree();
+            var unit = dept == null ? null : tree.require(dept);
+            model.addAttribute("units", tree.nodes());
+            model.addAttribute("unit", unit);
+            model.addAttribute("includeChildren", includeChildren);
+            String term = "%" + keyword.strip().toLowerCase(Locale.ROOT)
+                    .replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+            var paging = PageRequest.of(PageSupport.clamp(page), 12);
+            model.addAttribute("items", includeChildren && unit != null && unit.hasChildren()
+                    ? employees.colleaguesIn(tree.subtree(dept), term, paging)
+                    : employees.colleagues(dept, term, paging));
         } else {
             model.addAttribute("items", partners.search(user.getId(), group, archived, keyword, page));
         }

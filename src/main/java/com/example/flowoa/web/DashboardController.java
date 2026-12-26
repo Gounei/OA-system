@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 
-import com.example.flowoa.domain.Role;
 import com.example.flowoa.dto.DashboardStats;
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.FulfillmentService;
@@ -63,7 +62,7 @@ public class DashboardController {
         model.addAttribute("recentApplications", recent);
         model.addAttribute("fulfillment", fulfillment.summarize(recent));
         boolean globalView = user.getRole().isCompanyStats();
-        model.addAttribute("canViewAll", user.getRole() == Role.ADMIN || user.getRole() == Role.HR);
+        model.addAttribute("canViewAll", user.getRole().isCompanyApplications());
         model.addAttribute("globalView", globalView);
 
         model.addAttribute("deskQueue", todos.overview(user, PREVIEW_SIZE));

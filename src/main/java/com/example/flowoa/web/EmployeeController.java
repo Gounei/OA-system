@@ -117,11 +117,33 @@ public class EmployeeController {
         return "redirect:/employees";
     }
 
+    @GetMapping("/{id}/toggle")
+    public String disableForm(@PathVariable Long id, @RequestParam(defaultValue = "0") int page,
+                              @AuthenticationPrincipal OaUserDetails user, Model model) {
+        var preview = employeeService.handoverPreview(id, user.getId());
+        if (preview == null) throw new BusinessException("该账号已停用，请刷新员工列表");
+        model.addAttribute("handover", preview);
+        model.addAttribute("person", employeeService.getById(id));
+        model.addAttribute("page", Math.max(page, 0));
+        if (!model.containsAttribute("form")) model.addAttribute("form", new EmployeeForm());
+        return "employees/disable";
+    }
+
     @PostMapping("/{id}/toggle")
     public String toggle(@PathVariable Long id, @RequestParam(defaultValue = "0") int page,
-                         @AuthenticationPrincipal OaUserDetails user, RedirectAttributes redirectAttributes) {
-        boolean enabled = employeeService.toggleEnabled(id, user.getId());
-        redirectAttributes.addFlashAttribute("success", enabled ? "账号已启用" : "账号已停用，待办已重新分配");
+                         @RequestParam(required = false) Boolean expectedEnabled,
+                         @ModelAttribute("form") EmployeeForm form, @AuthenticationPrincipal OaUserDetails user,
+                         Model model, RedirectAttributes redirectAttributes) {
+        boolean enabled;
+        try {
+            enabled = employeeService.toggleEnabled(id, user.getId(), expectedEnabled,
+                    form.getCalendarAction(), form.getSuccessorId());
+        } catch (BusinessException exception) {
+            if (!Boolean.TRUE.equals(expectedEnabled)) throw exception;
+            model.addAttribute("formError", exception.getMessage());
+            return disableForm(id, page, user, model);
+        }
+        redirectAttributes.addFlashAttribute("success", enabled ? "账号已启用" : "账号已停用，待办和日程已处理");
         return "redirect:/employees?page=" + Math.max(page, 0);
     }
 
@@ -140,6 +162,9 @@ public class EmployeeController {
                 .toList();
         model.addAttribute("departments", departmentService.options());
         model.addAttribute("roles", roles);
+        if (editingId != null && !editingId.equals(user.getId())) {
+            model.addAttribute("handover", employeeService.handoverPreview(editingId, user.getId()));
+        }
         model.addAttribute("editingId", editingId);
         model.addAttribute("editingSelf", editingId != null && editingId.equals(user.getId()));
     }

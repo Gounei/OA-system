@@ -89,6 +89,18 @@ public interface ApprovalTaskRepository extends JpaRepository<ApprovalTask, Long
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<ApprovalTask> findByStatusAndApproverRoleOrderById(TaskStatus status, Role role);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select t from ApprovalTask t
+            where t.status = com.example.flowoa.domain.TaskStatus.WAITING
+              and t.approverRole = :role and t.jointReview = true and t.approver is null
+              and t.application.applicant.id <> :employeeId
+              and not exists (select p.id from ApprovalTask p where p.application = t.application
+                  and p.status = com.example.flowoa.domain.TaskStatus.APPROVED and p.approver.id = :employeeId)
+            order by t.id
+            """)
+    List<ApprovalTask> waitingJointReviews(Role role, Long employeeId);
+
     @EntityGraph(attributePaths = { "application", "application.applicant",
             "application.applicant.department", "approver" })
     Page<ApprovalTask> findByApproverIdAndStatusIn(Long approverId,

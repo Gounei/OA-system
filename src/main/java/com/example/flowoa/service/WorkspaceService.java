@@ -93,4 +93,13 @@ public class WorkspaceService {
     private boolean available(Employee e) {
         return e != null && e.isEnabled() && e.getRole() == Role.MANAGER;
     }
+
+    public record RoleOverview(Role role, long members) {}
+
+    public List<RoleOverview> permissions() {
+        var counts = employees.activeByRole().stream().collect(Collectors.toMap(
+                EmployeeRepository.RoleCount::getRole, EmployeeRepository.RoleCount::getTotal));
+        return java.util.Arrays.stream(Role.values())
+                .map(role -> new RoleOverview(role, counts.getOrDefault(role, 0L))).toList();
+    }
 }

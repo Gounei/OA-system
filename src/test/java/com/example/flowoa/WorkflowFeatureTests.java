@@ -260,4 +260,16 @@ class WorkflowFeatureTests {
         assertThat(chain(id)).hasSize(3).allMatch(t -> t.getStatus() == TaskStatus.CANCELLED);
         assertThat(notifications.findByLinkAndType("/applications/" + id, NotificationType.TODO)).isEmpty();
     }
+
+    @Test
+    void futureJointMustHaveEnoughPeopleAfterRoleChange(
+            @Autowired com.example.flowoa.service.EmployeeService people) {
+        configure("部门确认|MANAGER|ANY|BOTH\n" + JOINT, null);
+        var id = start("80.00");
+        var waiting = chain(id).getLast();
+        assertThat(waiting.isJoint()).isTrue();
+        assertThat(waiting.getApprover()).isNull();
+        assertThatThrownBy(() -> people.toggleEnabled(user("finance2"), user("admin")))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("后续会签");
+    }
 }

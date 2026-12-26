@@ -14,6 +14,14 @@ public class DepartmentForm {
     @Size(max = 80, message = "部门名称长度不能超过 80 个字符")
     private String name;
 
+    private Long parentId;
+    private Long revision;
+
+    public Long getParentId() { return parentId; }
+    public void setParentId(Long parentId) { this.parentId = parentId; }
+    public Long getRevision() { return revision; }
+    public void setRevision(Long revision) { this.revision = revision; }
+
     private Long delegateId;
 
     public Long getDelegateId() { return delegateId; }

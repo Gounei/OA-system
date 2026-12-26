@@ -27,7 +27,6 @@ import com.example.flowoa.domain.ApplicationType;
 import com.example.flowoa.domain.ApprovalApplication;
 import com.example.flowoa.domain.ApprovalFlow;
 import com.example.flowoa.domain.Priority;
-import com.example.flowoa.domain.Role;
 import com.example.flowoa.domain.TaskStatus;
 import com.example.flowoa.dto.ApplicationForm;
 import com.example.flowoa.dto.FlowStepView;
@@ -94,7 +93,7 @@ public class ApplicationController {
                        @RequestParam(required = false) ApplicationType type,
                        @RequestParam(required = false) String keyword,
                        @RequestParam(defaultValue = "0") int page, Model model) {
-        boolean canViewAll = user.getRole() == Role.ADMIN || user.getRole() == Role.HR;
+        boolean canViewAll = user.getRole().isCompanyApplications();
         String normalizedScope = canViewAll && "all".equals(scope) ? "all" : "mine";
         Page<ApprovalApplication> applications = applicationService.search(
                 user.getId(), normalizedScope, status, type, keyword, page);

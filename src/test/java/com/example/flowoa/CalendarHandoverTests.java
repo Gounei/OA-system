@@ -1,0 +1,247 @@
+package com.example.flowoa;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.test.context.support.WithUserDetails;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.WebApplicationContext;
+
+import com.example.flowoa.domain.ApprovalTask;
+import com.example.flowoa.domain.CalendarEvent;
+import com.example.flowoa.domain.Role;
+import com.example.flowoa.domain.TaskStatus;
+import com.example.flowoa.domain.Employee;
+import com.example.flowoa.domain.NotificationType;
+import com.example.flowoa.dto.EventForm;
+import com.example.flowoa.exception.BusinessException;
+import com.example.flowoa.repository.*;
+import com.example.flowoa.service.EmployeeService;
+import com.example.flowoa.service.EventService;
+
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:handover;MODE=MySQL;DATABASE_TO_LOWER=TRUE")
+@ActiveProfiles("test")
+@WithUserDetails("admin")
+class CalendarHandoverTests {
+    @Autowired private ApprovalApplicationRepository applications;
+    @Autowired private ApprovalTaskRepository tasks;
+    @Autowired private EmployeeRepository employees;
+    @Autowired private CalendarEventRepository events;
+    @Autowired private MeetingInviteRepository invites;
+    @Autowired private MeetingRoomRepository rooms;
+    @Autowired private NotificationRepository notifications;
+    @Autowired private AuditLogRepository audit;
+    @Autowired private EventService calendar;
+    @Autowired private EmployeeService people;
+
+    private MockMvc mvc;
+    private Long admin, host, other, successor;
+
+    @BeforeEach
+    void setup(@Autowired WebApplicationContext context) {
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        admin = employee("admin").getId();
+        host = employee("zhangwei").getId();
+        other = employee("manager").getId();
+        successor = employee("finance").getId();
+    }
+
+    private Employee employee(String username) {
+        return employees.findByUsername(username).orElseThrow();
+    }
+
+    private EventForm form(boolean meeting, Long... guests) {
+        var form = new EventForm();
+        form.setTitle("未公开合作方案");
+        form.setNotes("内部商谈纪要");
+        form.setStartDate(LocalDate.now().plusYears(2));
+        form.setEndDate(form.getStartDate());
+        form.setStartTime("09:00");
+        form.setEndTime("10:00");
+        form.setMeeting(meeting);
+        if (meeting) form.setRoomId(rooms.findByEnabledTrueOrderByName().getFirst().getId());
+        form.setInviteParticipants(guests.length > 0);
+        form.setGuestIds(List.of(guests));
+        return form;
+    }
+
+    private CalendarEvent event(Long id) {
+        return events.findById(id).orElseThrow();
+    }
+
+    @Test
+    @Transactional
+    void transferFromListPreservesBookingAndAnswersButDoesNotDisclosePrivateInfo() throws Exception {
+        Long meeting = calendar.save(host, null, form(true, successor, other));
+        var oldVersion = event(meeting).getRevision();
+        calendar.respond(meeting, other, oldVersion, "ACCEPTED");
+        Long shared = calendar.save(host, null, form(false, other));
+        Long personal = calendar.save(host, null, form(false));
+        Long past = calendar.save(host, null, form(false, other));
+        event(past).setStartsAt(LocalDateTime.now().minusDays(2));
+        event(past).setEndsAt(LocalDateTime.now().minusDays(1));
+        var preview = people.handoverPreview(host, admin);
+        assertThat(preview.hosted()).isEqualTo(2);
+        assertThat(preview.candidates()).extracting(Employee::getId).contains(successor).doesNotContain(host, admin);
+        String url = "/employees/" + host + "/toggle";
+        String html = mvc.perform(get(url)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("2 项未结束", "交接方式", "接手人", "取消全部安排", "name=\"_csrf\"")
+                .doesNotContain("未公开合作方案", "内部商谈纪要");
+        mvc.perform(post(url).with(csrf()).param("page", "2").param("expectedEnabled", "true")
+                        .param("calendarAction", "transfer").param("successorId", successor.toString()))
+                .andExpect(redirectedUrl("/employees?page=2"));
+        assertThat(employee("zhangwei").isEnabled()).isFalse();
+        assertThat(event(meeting).getOrganizer().getId()).isEqualTo(successor);
+        assertThat(event(shared).getOrganizer().getId()).isEqualTo(successor);
+        assertThat(event(meeting).getRevision()).isGreaterThan(oldVersion);
+        assertThat(invites.findByEventIdAndEmployeeId(meeting, successor)).isEmpty();
+        assertThat(invites.findByEventIdAndEmployeeId(meeting, other).orElseThrow().getResponse()).isEqualTo("ACCEPTED");
+        assertThat(event(personal).getOrganizer().getId()).isEqualTo(host);
+        assertThat(event(past).getOrganizer().getId()).isEqualTo(host);
+        assertThat(event(meeting).isCancelled()).isFalse();
+        assertThat(notifications.findByLinkAndType("/calendar/events/" + meeting, NotificationType.SYSTEM))
+                .anySatisfy(n -> {
+                    assertThat(n.getTitle()).contains("接手会议");
+                    assertThat(n.getRecipient().getId()).isEqualTo(successor);
+                });
+        assertThat(audit.findAll()).anySatisfy(log -> {
+            assertThat(log.getAction()).isEqualTo("转交会议");
+            assertThat(log.getActor().getId()).isEqualTo(admin);
+            assertThat(log.getDetail()).doesNotContain("未公开合作方案", "内部商谈纪要");
+        });
+        assertThatThrownBy(() -> calendar.detail(meeting, admin)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @Transactional
+    void editFormExplicitCancellationReleasesRoomAndRemovesOnlyFutureInvites() throws Exception {
+        var e = employee("zhangwei");
+        Long meeting = calendar.save(host, null, form(true));
+        Long incoming = calendar.save(other, null, form(false, host, successor));
+        Long past = calendar.save(other, null, form(false, host));
+        event(past).setStartsAt(LocalDateTime.now().minusDays(2));
+        event(past).setEndsAt(LocalDateTime.now().minusDays(1));
+        var url = "/employees/" + host;
+        String html = mvc.perform(get(url + "/edit")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("1 份未结束的邀请", "calendarAction").doesNotContain("未公开合作方案");
+        mvc.perform(post(url).with(csrf()).param("username", e.getUsername()).param("fullName", e.getFullName())
+                        .param("email", e.getEmail()).param("position", e.getPosition()).param("role", e.getRole().name())
+                        .param("departmentId", e.getDepartment().getId().toString())
+                        .param("_enabled", "on").param("calendarAction", "cancel"))
+                .andExpect(redirectedUrl("/employees"));
+        assertThat(e.isEnabled()).isFalse();
+        assertThat(event(meeting).isCancelled()).isTrue();
+        assertThat(events.occupied(event(meeting).getStartsAt(), event(meeting).getEndsAt(), -1L))
+                .doesNotContain(event(meeting).getRoom().getId());
+        assertThat(invites.findByEventIdAndEmployeeId(incoming, host)).isEmpty();
+        assertThat(invites.findByEventIdAndEmployeeId(incoming, successor)).isPresent();
+        assertThat(invites.findByEventIdAndEmployeeId(past, host)).isPresent();
+        assertThat(notifications.findByLinkAndType("/calendar/events/" + incoming, NotificationType.SYSTEM))
+                .anyMatch(n -> n.getRecipient().getId().equals(other) && n.getTitle().contains("撤回"));
+    }
+
+    @Test
+    @Transactional
+    void noImplicitCancellationNoSelfTransferAndNoSilentReactivation() {
+        Long shared = calendar.save(host, null, form(false, other));
+        assertThatThrownBy(() -> people.toggleEnabled(host, admin)).hasMessageContaining("转交或取消");
+        for (var id : List.of(host, admin, -1L)) {
+            assertThatThrownBy(() -> people.toggleEnabled(host, admin, true, "transfer", id)).hasMessageContaining("在职同事");
+        }
+        assertThat(event(shared).isCancelled()).isFalse();
+        assertThat(employee("zhangwei").isEnabled()).isTrue();
+        people.toggleEnabled(host, admin, true, "cancel", null);
+        assertThatThrownBy(() -> people.toggleEnabled(host, admin, true, "cancel", null)).hasMessageContaining("已变更");
+        assertThat(employee("zhangwei").isEnabled()).isFalse();
+    }
+
+    @Test
+    void blockedApprovalHandoverRollsBackCalendarNotificationsAndAccountTogether() {
+        var shared = calendar.save(successor, null, form(false, other));
+        var url = "/calendar/events/" + shared;
+        var before = notifications.findByLinkAndType(url, NotificationType.SYSTEM).size();
+        var task = new ApprovalTask();
+        task.setApplication(applications.findTop5ByOrderByCreatedAtDesc().getFirst());
+        task.setStepName("财务会签");
+        task.setStepOrder(1);
+        task.setApprover(employee("finance"));
+        task.setApproverRole(Role.FINANCE);
+        task.setStatus(TaskStatus.PENDING);
+        task.setJoint(true);
+        tasks.saveAndFlush(task);
+        try {
+            assertThatThrownBy(() -> people.toggleEnabled(successor, admin, true, "cancel", null))
+                    .hasMessageContaining("会签");
+            assertThat(employee("finance").isEnabled()).isTrue();
+            assertThat(event(shared).isCancelled()).isFalse();
+            assertThat(notifications.findByLinkAndType(url, NotificationType.SYSTEM)).hasSize(before);
+            assertThat(audit.findAll()).noneMatch(log ->
+                    "取消日程".equals(log.getAction()) && shared.equals(log.getTargetId()));
+        } finally {
+            tasks.deleteById(task.getId());
+        }
+    }
+
+    @Test
+    void concurrentBookingAndDisableCannotLeaveOrphanedEventsOrInvitations() throws Exception {
+        var barrier = new CyclicBarrier(3);
+        try (var pool = Executors.newFixedThreadPool(3)) {
+            var writes = List.of(host, other).stream().map(organizer -> pool.submit(() -> {
+                var request = form(false, organizer.equals(host) ? other : host);
+                barrier.await(10, TimeUnit.SECONDS);
+                try {
+                    return calendar.save(organizer, null, request);
+                } catch (BusinessException ex) {
+                    assertThat(ex.getMessage()).containsAnyOf("账号不可用", "已停用");
+                    return null;
+                }
+            })).toList();
+            var disable = pool.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return people.toggleEnabled(host, admin, true, "transfer", successor);
+            });
+            assertThat(disable.get(15, TimeUnit.SECONDS)).isFalse();
+            var owned = writes.getFirst().get(15, TimeUnit.SECONDS);
+            var invited = writes.getLast().get(15, TimeUnit.SECONDS);
+            if (owned != null) assertThat(event(owned).getOrganizer().getId()).isEqualTo(successor);
+            if (invited != null) assertThat(invites.findByEventIdAndEmployeeId(invited, host)).isEmpty();
+            assertThat(events.countHosted(host, LocalDateTime.now())).isZero();
+            assertThat(invites.upcoming(host, LocalDateTime.now())).isEmpty();
+        } finally {
+            if (!employee("zhangwei").isEnabled()) people.toggleEnabled(host, admin);
+        }
+    }
+
+    @Test
+    void staleProfileCannotReactivateDisabledEmployee() {
+        var old = people.toForm(employee("zhangwei"));
+        old.setPosition("架构师");
+        try {
+            people.toggleEnabled(host, admin, true, "cancel", null);
+            assertThatThrownBy(() -> people.update(host, old, admin)).hasMessageContaining("账号状态已变更");
+            assertThat(employee("zhangwei").isEnabled()).isFalse();
+        } finally {
+            if (!employee("zhangwei").isEnabled()) people.toggleEnabled(host, admin);
+        }
+    }
+}

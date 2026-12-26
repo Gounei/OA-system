@@ -5,7 +5,10 @@ import java.time.LocalDateTime;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.Index;
+import jakarta.persistence.Version;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -16,7 +19,8 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 @Entity
-@Table(name = "departments", uniqueConstraints = {
+@Table(name = "departments", indexes = @Index(name = "idx_department_parent", columnList = "parent_id"),
+        uniqueConstraints = {
         @UniqueConstraint(name = "uk_department_code", columnNames = "code"),
         @UniqueConstraint(name = "uk_department_name", columnNames = "name")
 })
@@ -25,6 +29,18 @@ public class Department {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Version
+    @Column(nullable = false, columnDefinition = "bigint default 0")
+    private long revision;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_id", foreignKey = @ForeignKey(name = "fk_department_parent"))
+    private Department parent;
+
+    public long getRevision() { return revision; }
+    public Long getParentId() { return parent == null ? null : parent.getId(); }
+    public void setParent(Department parent) { this.parent = parent; }
 
     @Column(nullable = false, length = 30)
     private String code;

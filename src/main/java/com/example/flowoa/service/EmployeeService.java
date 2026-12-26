@@ -12,6 +12,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.flowoa.domain.Department;
@@ -35,10 +36,12 @@ public class EmployeeService {
     private final PasswordEncoder passwordEncoder;
     private final ApprovalRouting routing;
     private final AuditService auditService;
+    private final CalendarHandoverService handover;
 
     public EmployeeService(EmployeeRepository employeeRepository, DepartmentRepository departmentRepository,
                            PasswordEncoder passwordEncoder,
-                           AuditService auditService, ApprovalRouting routing) {
+                           AuditService auditService, ApprovalRouting routing, CalendarHandoverService handover) {
+        this.handover = handover;
         this.routing = routing;
         this.employeeRepository = employeeRepository;
         this.departmentRepository = departmentRepository;
@@ -87,6 +90,29 @@ public class EmployeeService {
                 .orElseThrow(() -> new BusinessException("账号不存在"));
     }
 
+    @Transactional(readOnly = true)
+    public CalendarHandoverService.Preview handoverPreview(Long id, Long actorId) {
+        Employee actor = getById(actorId);
+        Employee target = getById(id);
+        ensureCanManage(actor, target, target.getRole());
+        if (!actor.isEnabled() || id.equals(actorId)) throw new BusinessException("不能停用当前登录账号");
+        return target.isEnabled() ? handover.preview(id, actorId) : null;
+    }
+
+    private record Accounts(Employee actor, Employee target, Employee successor) {}
+
+    private Accounts lockAccounts(Long id, Long actorId, String action, Long successorId) {
+        var ids = new ArrayList<>(List.of(id, actorId));
+        if ("transfer".equals(action) && successorId != null) ids.add(successorId);
+        var locked = employeeRepository.lockParticipants(ids).stream()
+                .collect(java.util.stream.Collectors.toMap(Employee::getId, e -> e));
+        var actor = locked.get(actorId);
+        var target = locked.get(id);
+        if (actor == null || !actor.isEnabled()) throw new BusinessException("当前账号已停用");
+        if (target == null) throw new BusinessException("员工不存在或已被删除");
+        return new Accounts(actor, target, successorId == null ? null : locked.get(successorId));
+    }
+
     public EmployeeForm toForm(Employee employee) {
         EmployeeForm form = new EmployeeForm();
         form.setUsername(employee.getUsername());
@@ -97,6 +123,7 @@ public class EmployeeService {
         form.setRole(employee.getRole());
         form.setDepartmentId(employee.getDepartment() == null ? null : employee.getDepartment().getId());
         form.setEnabled(employee.isEnabled());
+        form.setExpectedEnabled(employee.isEnabled());
         return form;
     }
 
@@ -137,17 +164,19 @@ public class EmployeeService {
         return employee.getId();
     }
 
-    @Transactional
-    @Caching(evict = {
-            @CacheEvict(cacheNames = CacheNames.DASHBOARD, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.DEPARTMENTS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true)
-    })
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.DEPARTMENTS, CacheNames.UNREAD_COUNTS,
+            CacheNames.PENDING_COUNTS}, allEntries = true)
     public void update(Long id, EmployeeForm form, Long actorId) {
-        Employee actor = getById(actorId);
-        Employee target = getById(id);
+        var accounts = lockAccounts(id, actorId, form.getCalendarAction(), form.getSuccessorId());
+        Employee actor = accounts.actor();
+        Employee target = accounts.target();
         ensureCanManage(actor, target, form.getRole());
+        Boolean expected = form.getExpectedEnabled();
+        if ((expected != null && expected != target.isEnabled())
+                || (expected == null && !target.isEnabled() && form.isEnabled())) {
+            throw new BusinessException("账号状态已变更，请重新打开员工档案再操作");
+        }
 
         if (target.getId().equals(actor.getId())
                 && (target.getRole() != form.getRole() || !form.isEnabled())) {
@@ -168,6 +197,9 @@ public class EmployeeService {
 
         Role previousRole = target.getRole();
         boolean wasEnabled = target.isEnabled();
+        if (wasEnabled && !form.isEnabled()) {
+            handover.onDisable(target, actor, form.getCalendarAction(), accounts.successor());
+        }
         applyProfile(target, form, email, department);
         if (form.getPassword() != null && !form.getPassword().isBlank()) {
             if (id.equals(actorId)) throw new BusinessException("请在个人中心修改自己的密码");
@@ -188,17 +220,24 @@ public class EmployeeService {
                         + (form.getPassword() != null && !form.getPassword().isBlank() ? "，同时重置密码" : ""));
     }
 
-    @Transactional
-    @Caching(evict = {
-            @CacheEvict(cacheNames = CacheNames.DASHBOARD, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.DEPARTMENTS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true)
-    })
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.DEPARTMENTS, CacheNames.UNREAD_COUNTS,
+            CacheNames.PENDING_COUNTS}, allEntries = true)
     public boolean toggleEnabled(Long id, Long actorId) {
-        Employee actor = getById(actorId);
-        Employee target = getById(id);
+        return toggleEnabled(id, actorId, null, null, null);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.DEPARTMENTS, CacheNames.UNREAD_COUNTS,
+            CacheNames.PENDING_COUNTS}, allEntries = true)
+    public boolean toggleEnabled(Long id, Long actorId, Boolean expectedEnabled, String calendarAction, Long successorId) {
+        var accounts = lockAccounts(id, actorId, calendarAction, successorId);
+        Employee actor = accounts.actor();
+        Employee target = accounts.target();
         ensureCanManage(actor, target, target.getRole());
+        if (expectedEnabled != null && expectedEnabled != target.isEnabled()) {
+            throw new BusinessException("账号状态已变更，请刷新员工列表");
+        }
         if (target.getId().equals(actor.getId())) {
             throw new BusinessException("不能停用当前登录账号");
         }
@@ -206,6 +245,7 @@ public class EmployeeService {
                 && employeeRepository.countByRoleAndEnabledTrue(Role.ADMIN) <= 1) {
             throw new BusinessException("系统至少需要保留一名启用中的系统管理员");
         }
+        if (target.isEnabled()) handover.onDisable(target, actor, calendarAction, accounts.successor());
         target.setEnabled(!target.isEnabled());
         employeeRepository.save(target);
         if (!target.isEnabled()) {

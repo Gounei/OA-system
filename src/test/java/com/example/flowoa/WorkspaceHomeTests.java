@@ -53,6 +53,7 @@ class WorkspaceHomeTests {
     void shortcutsAreBoundToOwnerAndAvailableCatalog() throws Exception {
         assertThat(html("/apps")).contains("预订会议", "草稿箱").doesNotContain("员工管理", "付款台账");
         mvc.perform(get("/manage")).andExpect(status().isForbidden());
+        mvc.perform(get("/roles")).andExpect(status().isForbidden());
         mvc.perform(post("/apps/favorites").param("path", "/chat").param("pinned", "true"))
                 .andExpect(status().isForbidden());
         for (String path : new String[]{"/employees", "/payments", "https://example.org", "/logout"}) {
@@ -94,6 +95,8 @@ class WorkspaceHomeTests {
         assertThat(html("/manage")).contains("管理概览", "返回工作台", "部门管理", "员工管理")
                 .doesNotContain("会议室管理", "审批流程", "缓存管理", "审计日志");
         assertThat(html("/employees")).contains("返回工作台");
+        assertThat(html("/roles")).contains("财务专员", "本人和经办申请", "全公司", "role=MANAGER", "enabled=true");
+        assertThat(html("/delegations")).contains("返回工作台", "审批代理");
         assertThat(html("/dashboard")).contains("管理后台").doesNotContain("返回工作台");
     }
 

@@ -39,6 +39,8 @@ public interface MeetingInviteRepository extends JpaRepository<MeetingInvite, Lo
             """)
     List<Long> travelling(List<Long> ids, java.time.LocalDate first, java.time.LocalDate last);
 
+    long countByEmployeeIdAndEventCancelledFalseAndEventEndsAtAfter(Long employeeId, LocalDateTime now);
+
     long countByEmployeeIdAndResponseAndEventCancelledFalseAndEventEndsAtAfter(
             Long actor, String response, LocalDateTime now);
 

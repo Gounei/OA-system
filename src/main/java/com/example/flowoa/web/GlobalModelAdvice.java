@@ -38,7 +38,7 @@ public class GlobalModelAdvice {
             return;
         }
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        model.addAttribute("managementPage", path.matches("/(manage|employees|departments|workflow|audit|admin|calendar/rooms)(/.*)?"));
+        model.addAttribute("managementPage", path.matches("/(manage|employees|departments|roles|delegations|workflow|audit|admin|calendar/rooms)(/.*)?"));
         model.addAttribute("loginUser", currentProfile == null ? user : currentProfile);
         model.addAttribute("chatCount", messages.countByRecipientIdAndReadAtIsNull(user.getId()));
         model.addAttribute("unreadCount", notificationService.unreadCount(user.getId()));

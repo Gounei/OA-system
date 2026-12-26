@@ -393,6 +393,67 @@ async function checkPlanner(owner, guest, other) {
     console.log('PASS 双历节日、日程隔离、邀请与改期、会议室占用释放、上下游通讯录、外部邀请草稿与移动端');
 }
 
+async function checkOrganization(admin, owner, manager) {
+    const pick = (selector, text) => admin.locator(selector).evaluate((field, text) => {
+        const option = [...field.options].find(o => o.text.includes(text));
+        if (!option || !option.value) throw new Error('缺少选项 ' + text);
+        field.tomselect.setValue(option.value);
+    }, text);
+    for (const url of ['/roles', '/departments', '/delegations']) {
+        await admin.setViewportSize({width: 375, height: 812});
+        await admin.goto(url);
+        assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    }
+    await admin.setViewportSize({width: 1440, height: 900});
+    await admin.goto('/roles');
+    await admin.locator('.role-row').filter({hasText: '财务专员'}).click();
+    assert.equal(await admin.inputValue('#role'), 'FINANCE');
+    await admin.goto('/departments');
+    const team = admin.locator('.org-unit').filter({hasText: '技术部'}).first();
+    await team.getByText('新增下级').click();
+    assert.ok(await admin.inputValue('#parentId'));
+    await admin.fill('#name', '平台工程组');
+    await admin.fill('#code', 'PLATFORM');
+    await admin.click('.form-main button[type=submit]');
+    const child = admin.locator('.org-unit').filter({hasText: '平台工程组'});
+    await child.waitFor();
+    await admin.click('.org-toggle-all');
+    assert.equal(await child.isVisible(), false);
+    await admin.click('.org-toggle-all');
+    await child.waitFor();
+    await admin.goto('/delegations');
+    await pick('#pair', '技术部');
+    await admin.fill('#reason', '负责人异地培训');
+    await admin.click('form[action="/delegations"] button[type=submit]');
+    await admin.locator('.delegation-row').filter({hasText: '生效中'}).waitFor();
+    await admin.click('.delegation-row button');
+    await admin.click('#confirmDialog button[value=confirm]');
+    await admin.locator('.delegation-row').filter({hasText: '已撤销'}).waitFor();
+
+    await owner.setViewportSize({width: 1440, height: 900});
+    await owner.goto('/calendar/new?meeting=true&date=' + (new Date().getFullYear() + 2) + '-08-10');
+    await owner.fill('#title', '交接场景会议');
+    await owner.locator('#roomList button:enabled').first().click();
+    await owner.locator('#roomList button.chosen:enabled').waitFor();
+    await owner.click('#eventForm button[type=submit]');
+    await owner.waitForURL(/\/calendar\/events\/\d+$/);
+    const path = new URL(owner.url()).pathname;
+    await admin.goto('/employees?keyword=张伟');
+    await admin.click('a[data-action="停用账号"]');
+    await admin.locator('#calendarAction').waitFor({state: 'attached'});
+    assert.doesNotMatch(await admin.innerText('main'), /交接场景会议/);
+    await pick('#calendarAction', '转交给同事');
+    await pick('#successorId', '周启航');
+    await admin.click('.form-main button[type=submit]');
+    await admin.click('#confirmDialog button[value=confirm]');
+    await admin.locator('.flash-success').waitFor();
+    await manager.goto(path);
+    await manager.getByText('编辑会议', {exact: true}).waitFor();
+    await owner.goto('/dashboard');
+    assert.equal(new URL(owner.url()).pathname, '/login');
+    console.log('PASS 角色筛选、组织树、限时代理、停用交接及会话失效');
+}
+
 async function checkWorkspaceNavigation(owner, admin) {
     await owner.click('.sidebar a[href="/apps"]');
     await owner.fill('#filterApps', '预订会议');
@@ -440,7 +501,7 @@ async function check(browser) {
     const poll = manager.waitForResponse(r => new URL(r.url()).pathname === '/api/notifications/unread-count', {timeout: 40000});
 
     await admin.goto('/departments');
-    await admin.locator('.dept-actions a').first().click();
+    await admin.locator('.org-actions a[href$="/edit"]').first().click();
     assert.ok(await admin.locator('#delegateId').count());
     await admin.goto('/workflow');
     await admin.goto('/admin/cache');
@@ -499,6 +560,7 @@ async function check(browser) {
     await checkCollaboration(browser, owner, manager, finance, admin);
     await checkChat(owner, manager, finance);
     await checkPlanner(owner, manager, finance);
+    await checkOrganization(admin, owner, manager);
     assert.deepEqual(errors, []);
     console.log('PASS 角色汇总、日期边界、角标与列表轮询、经理及财务审批、撤回提醒');
 }

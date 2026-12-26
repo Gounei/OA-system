@@ -53,4 +53,11 @@ public class WorkspaceController {
         model.addAttribute("groups", new WorkspaceService.Desktop(catalog.management(user), List.of()).groups());
         return "manage";
     }
+
+    @GetMapping("/roles")
+    @PreAuthorize("hasAnyRole('ADMIN','HR')")
+    public String roles(Model model) {
+        model.addAttribute("overview", workspace.permissions());
+        return "roles";
+    }
 }

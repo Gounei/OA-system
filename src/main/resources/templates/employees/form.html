@@ -22,6 +22,7 @@
 
             <form th:action="${editingId == null} ? @{/employees/new} : @{/employees/{id}(id=${editingId})}"
                   method="post" th:object="${form}">
+                <input type="hidden" th:if="${editingId != null}" th:field="*{expectedEnabled}">
                 <div class="form-layout">
                     <section class="panel form-main">
                         <div class="section-note danger" th:if="${formError != null}" style="margin-bottom: 18px;">
@@ -130,11 +131,14 @@
                                     <label class="switch">
                                         <input type="checkbox" th:field="*{enabled}">
                                         <span class="switch-track"></span>
-                                        <span th:text="${form.enabled ? '启用账号，允许登录与参与审批' : '停用账号，禁止登录'}">启用账号</span>
+                                        <span data-employee-state th:text="${form.enabled ? '启用账号，允许登录与参与审批' : '停用账号，禁止登录'}">启用账号</span>
                                     </label>
-                                    <p class="field-hint" th:if="${editingSelf}">不能停用当前登录账号；管理员编辑自己的角色或状态时，系统会拒绝保存。</p>
-                                    <p class="field-hint" th:if="${!editingSelf}">停用后该员工无法登录，其名下尚未处理的审批任务会释放回对应角色池。</p>
+                                    <p class="field-hint" th:if="${editingSelf}">当前登录账号不能停用，也不能自行修改角色。</p>
+                                    <p class="field-hint" th:if="${!editingSelf}">停用前会检查待办交接和后续会签人数。有未结束的会议或共享日程时，请先选择交接方式。</p>
                                 </div>
+                                <th:block th:if="${handover != null}">
+                                    <th:block th:replace="~{employees/disable :: calendar}"></th:block>
+                                </th:block>
                             </div>
 
                             <div class="form-actions">
@@ -188,6 +192,7 @@
         </main>
     </div>
 </div>
+<script th:src="@{/js/employee-handover.js}"></script>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
 </body>
 </html>

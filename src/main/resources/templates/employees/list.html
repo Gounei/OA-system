@@ -124,16 +124,18 @@
                                             <svg class="icon-sm"><use href="/icons.svg#key"></use></svg>
                                         </button>
                                     </form>
-                                    <form th:if="${emp.id != loginUser.id}"
+                                    <a th:if="${emp.id != loginUser.id and emp.enabled}"
+                                       th:href="@{/employees/{id}/toggle(id=${emp.id},page=${employees.number})}"
+                                       class="btn-icon danger" data-action="停用账号" data-tip="停用账号" aria-label="停用账号">
+                                        <svg class="icon-sm"><use href="/icons.svg#lock"></use></svg>
+                                    </a>
+                                    <form th:if="${emp.id != loginUser.id and !emp.enabled}"
                                           th:action="@{/employees/{id}/toggle(id=${emp.id})}" method="post"
-                                          th:data-action="${emp.enabled ? '停用账号' : '启用账号'}" th:data-safe="${!emp.enabled}"
-                                          th:attr="data-confirm=${emp.enabled ? '确认停用员工「' + emp.fullName + '」的账号吗？停用后该员工将无法登录，系统将检查待办交接。' : '确认重新启用员工「' + emp.fullName + '」的账号吗？'}">
+                                          data-action="启用账号" data-safe="true" th:attr="data-confirm=|确认重新启用员工「${emp.fullName}」的账号吗？|">
                                         <input type="hidden" name="page" th:value="${employees.number}">
-                                        <button type="submit" class="btn-icon" th:classappend="${emp.enabled} ? ' danger' : ''"
-                                                th:data-tip="${emp.enabled ? '停用账号' : '启用账号'}"
-                                                th:attr="aria-label=${emp.enabled ? '停用账号' : '启用账号'}">
-                                            <svg class="icon-sm" th:if="${emp.enabled}"><use href="/icons.svg#lock"></use></svg>
-                                            <svg class="icon-sm" th:if="${!emp.enabled}"><use href="/icons.svg#check"></use></svg>
+                                        <input type="hidden" name="expectedEnabled" value="false">
+                                        <button type="submit" class="btn-icon" data-tip="启用账号" aria-label="启用账号">
+                                            <svg class="icon-sm"><use href="/icons.svg#check"></use></svg>
                                         </button>
                                     </form>
                                 </div>
