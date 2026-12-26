@@ -17,9 +17,9 @@ public class ChatController {
         this.chat = chat;
     }
 
-    @GetMapping({"/chat", "/chat/{peer}"})
+    @GetMapping({"/chat", "/chat/company", "/chat/{peer}"})
     public String chat(@AuthenticationPrincipal OaUserDetails user, @PathVariable(required = false) Long peer, Model model) {
-        if (peer != null) model.addAttribute("peer", chat.person(user.getId(), peer));
+        model.addAttribute("peer", chat.peer(user.getId(), peer == null ? ChatService.COMPANY : peer));
         return "chat";
     }
 }

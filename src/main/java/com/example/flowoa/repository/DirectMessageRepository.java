@@ -31,7 +31,9 @@ public interface DirectMessageRepository extends JpaRepository<DirectMessage, Lo
             + " and m.id < :before and lower(m.body) like :term escape '!' order by m.id desc")
     List<DirectMessage> search(Long actor, Long peer, String term, long before, Pageable limit);
 
-    boolean existsByIdAndSenderIdAndRecipientId(Long id, Long sender, Long recipient);
+    Optional<DirectMessage> findByIdAndSenderIdAndRecipientId(Long id, Long sender, Long recipient);
+
+    Optional<DirectMessage> findFirstBySenderIdAndRecipientIdOrderByIdDesc(Long sender, Long recipient);
 
     // 每个方向最多一行，再按时间倒序合并同一会话。
     @Query("""
@@ -64,7 +66,7 @@ public interface DirectMessageRepository extends JpaRepository<DirectMessage, Lo
     @Modifying
     @Query("""
             update DirectMessage m set m.readAt = :now where m.sender.id = :peer
-            and m.recipient.id = :actor and m.readAt is null and m.id <= :through
+            and m.recipient.id = :actor and m.readAt is null and m.id <= :through and m.sentAt <= :sent
             """)
-    int markRead(Long actor, Long peer, long through, LocalDateTime now);
+    int markRead(Long actor, Long peer, long through, LocalDateTime sent, LocalDateTime now);
 }

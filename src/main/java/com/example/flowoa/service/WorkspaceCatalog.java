@@ -53,7 +53,7 @@ public class WorkspaceCatalog {
         apps.add(new Entry("预订会议", "选择会议室并邀请参会人", "/calendar/new?meeting=true", "users", "日程与沟通"));
         apps.add(new Entry("日程邀请", "查看和回复收到的邀请", "/calendar/invitations", "clock", "日程与沟通"));
         apps.add(new Entry("通讯录", "查找同事和上下游企业", "/contacts", "contacts", "日程与沟通"));
-        apps.add(new Entry("私聊", "与同事一对一沟通", "/chat", "message-circle", "日程与沟通"));
+        apps.add(new Entry("消息", "查看全员群动态，与同事一对一沟通", "/chat", "message-circle", "日程与沟通"));
         apps.add(new Entry("邮箱", "收发内部邮件、管理草稿和附件", "/mail", "mail", "日程与沟通"));
         apps.add(new Entry("消息中心", "查看业务通知，阅读和签收公告与制度", "/notifications", "bell", "日程与沟通"));
         apps.add(new Entry("个人中心", "个人资料与密码设置", "/profile", "user", "个人设置"));

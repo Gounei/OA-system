@@ -10,10 +10,10 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestAttribute;
 
-import com.example.flowoa.repository.DirectMessageRepository;
 import com.example.flowoa.security.OaOidcUser;
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.ApprovalService;
+import com.example.flowoa.service.ChatService;
 import com.example.flowoa.service.NotificationService;
 import com.example.flowoa.sso.LocalSsoServices;
 
@@ -26,11 +26,11 @@ public class GlobalModelAdvice {
     private final NotificationService notificationService;
     private final ApprovalService approvalService;
 
-    private final DirectMessageRepository messages;
+    private final ChatService messages;
     private final Optional<LocalSsoServices> sso;
 
     public GlobalModelAdvice(NotificationService notificationService, ApprovalService approvalService,
-                             DirectMessageRepository messages, Optional<LocalSsoServices> sso) {
+                             ChatService messages, Optional<LocalSsoServices> sso) {
         this.sso = sso;
         this.messages = messages;
         this.notificationService = notificationService;
@@ -68,7 +68,7 @@ public class GlobalModelAdvice {
         });
         model.addAttribute("managementPage", path.matches("/(manage|employees|departments|roles|delegations|workflow|audit|admin|calendar/rooms)(/.*)?"));
         model.addAttribute("loginUser", currentProfile == null ? user : currentProfile);
-        model.addAttribute("chatCount", messages.countByRecipientIdAndReadAtIsNull(user.getId()));
+        model.addAttribute("chatCount", messages.unread(user.getId()));
         model.addAttribute("unreadCount", notificationService.unreadCount(user.getId()));
         model.addAttribute("pendingApprovalCount", approvalService.pendingCount(user.getId()));
     }

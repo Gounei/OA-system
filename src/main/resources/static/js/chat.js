@@ -1,16 +1,18 @@
 (() => {
     const $ = id => document.getElementById(id);
     const root = $('chat');
-    const peer = Number(root.dataset.peer || 0);
+    const peer = Number(root.dataset.peer);
+    const company = peer === 0;
     const url = '/api/chat/' + peer;
     const scroll = $('chatScroll');
     const form = $('compose');
     const finder = $('chatFinder'), context = $('chatContext');
     let first = 0, last = null, incoming = 0, seenThrough = 0, readThrough = 0;
     let lastTime, chats = [], busy = false, queued = false, reading = false, catchingUp = false;
-    let timer, failures = 0;
+    let timer, readTimer, readers = [], failures = 0;
     const outbox = new Map();
     const mobile = window.matchMedia('(max-width: 800px)');
+    const inRoom = () => root.classList.contains('has-peer') || !mobile.matches;
     const clock = new Intl.DateTimeFormat('zh-CN', {timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit'});
     const date = new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Shanghai'});
 
@@ -65,22 +67,24 @@
             const p = chat.peer;
             if (![p.name, p.position, p.department].join(' ').toLowerCase().includes(term)) continue;
             const link = node('a', '', 'chat-person');
-            link.href = '/chat/' + p.id;
-            if (p.id === peer) link.setAttribute('aria-current', 'page');
+            link.href = p.id === 0 ? '/chat/company' : '/chat/' + p.id;
+            if (p.id === peer && inRoom()) link.setAttribute('aria-current', 'page');
             const summary = node('span', '', 'chat-person-main');
             const heading = node('span');
             heading.append(node('strong', p.name), node('time', chat.time && timestamp(chat.time)));
             const preview = node('span');
-            preview.append(node('small', chat.preview));
+            preview.append(node('small', chat.preview || (p.id === 0 ? p.memberCount + ' 人' : '暂无消息')));
             if (chat.unread) preview.append(node('b', chat.unread > 99 ? '99+' : String(chat.unread)));
             summary.append(heading, preview);
-            link.append(node('span', p.name.charAt(0), 'avatar peer-' + (p.id % 3)), summary);
+            const avatar = p.id === 0 ? $('companyAvatar').content.cloneNode(true)
+                : node('span', p.name.charAt(0), 'avatar peer-' + (p.id % 3));
+            link.append(avatar, summary);
             nodes.push(link);
         }
         $('recent').replaceChildren(...nodes);
         $('noChats').hidden = !!nodes.length;
-        $('noChats').textContent = term ? '没有匹配的会话' : '暂无会话，可从通讯录选择同事';
-        if (!peer) $('welcomeTitle').textContent = chats.length ? '选择会话' : '开始一段对话';
+        $('noChats').textContent = '没有匹配的会话';
+        if (company && current()) $('peerInfo').textContent = current().peer.memberCount + ' 人';
         const total = chats.reduce((sum, c) => sum + c.unread, 0);
         document.querySelectorAll('[data-chat-badge]').forEach(badge => {
             badge.classList.toggle('is-hidden', !total);
@@ -90,20 +94,42 @@
     $('filterChat').oninput = list;
 
     const atBottom = () => scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 50;
-    const liveVisible = () => !document.hidden && context.hidden && (finder.hidden || !mobile.matches);
+    const liveVisible = () => inRoom() && !document.hidden && context.hidden && (finder.hidden || !mobile.matches);
     const current = () => chats.find(c => c.peer.id === peer);
 
+    function scheduleRead() {
+        clearTimeout(readTimer);
+        if (incoming > seenThrough && liveVisible()) readTimer = setTimeout(acknowledge, 200);
+    }
+
+    // 只确认已滚动到末尾的来信。服务端用该条消息的发送时间和编号确定已读边界。
+    function visibleThrough() {
+        const bounds = scroll.getBoundingClientRect();
+        const bottom = Math.min(bounds.bottom, window.innerHeight);
+        const top = Math.max(bounds.top, 0);
+        for (let row = $('messages').lastElementChild; row; row = row.previousElementSibling) {
+            if (!row.dataset.messageId || row.classList.contains('mine')) continue;
+            const id = Number(row.dataset.messageId);
+            if (id <= seenThrough) break;
+            const edge = row.getBoundingClientRect().bottom;
+            if (edge <= top) break;
+            if (edge <= bottom + 1) {
+                const rect = row.querySelector('.bubble').getBoundingClientRect();
+                const hit = document.elementFromPoint((rect.left + rect.right) / 2, rect.bottom - 5);
+                return row.contains(hit) ? id : 0;
+            }
+        }
+        return 0;
+    }
+
     async function acknowledge() {
-        if (!peer || !liveVisible() || reading || catchingUp || incoming <= seenThrough || !atBottom()) return;
-        const through = incoming;
+        if (!liveVisible() || reading || catchingUp || incoming <= seenThrough) return;
+        const through = visibleThrough();
+        if (!through) return;
         reading = true;
         try {
             await api(url + '/read', { through });
             seenThrough = Math.max(seenThrough, through);
-            if (through === incoming && current()?.unread) {
-                current().unread = 0;
-                list();
-            }
             sync();
         } catch {
             // 网络恢复后使用相同的实际接收边界再次确认。
@@ -111,9 +137,11 @@
     }
 
     function receipt(el) {
-        const unread = Number(el.dataset.sent) > readThrough;
+        const id = Number(el.dataset.sent);
+        const count = company ? readers.reduce((sum, r) => r.through >= id ? sum + r.count : sum, 0) : 0;
+        const unread = company ? !count : id > readThrough;
         el.classList.toggle('unread', unread);
-        el.textContent = unread ? '未读' : '已读';
+        el.textContent = unread ? '未读' : company ? count + ' 人已读' : '已读';
     }
 
     function lineNode(line, selected = false) {
@@ -121,10 +149,29 @@
         row.dataset.messageId = line.id;
         row.title = timestamp(line.time, true);
         if (selected) row.classList.add('is-located');
-        const avatar = node('span', line.mine ? root.dataset.self : root.dataset.name.charAt(0),
-            line.mine ? 'avatar' : 'avatar peer-' + (peer % 3));
+        const name = line.senderName;
+        const avatar = node('span', line.mine ? root.dataset.self : name.charAt(0),
+            line.mine ? 'avatar' : 'avatar peer-' + (line.senderId % 3));
+        const bubble = node('p', line.body, 'bubble');
+        row.append(avatar);
+        if (company && !line.mine) {
+            const content = node('div', '', 'group-content');
+            content.append(node('span', name, 'sender-name'), bubble);
+            row.append(content);
+        } else row.append(bubble);
+        if (line.mine) {
+            const state = node('small');
+            state.dataset.sent = line.id;
+            receipt(state);
+            row.append(state);
+        }
+        if (!company) row.append(taskLink(line.id));
+        return row;
+    }
+
+    function taskLink(id) {
         const task = node('a', '', 'line-task');
-        task.href = '/tasks/new?messageId=' + line.id;
+        task.href = '/tasks/new?messageId=' + id;
         task.title = '新建任务';
         task.setAttribute('aria-label', '从此消息新建任务');
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -134,15 +181,7 @@
         use.setAttribute('href', '/icons.svg#check-square');
         svg.append(use);
         task.append(svg);
-        row.append(avatar, node('p', line.body, 'bubble'));
-        if (line.mine) {
-            const state = node('small');
-            state.dataset.sent = line.id;
-            receipt(state);
-            row.append(state);
-        }
-        row.append(task);
-        return row;
+        return task;
     }
 
     function fragment(lines, previous, selected, unread) {
@@ -203,19 +242,22 @@
         busy = true;
         try {
             // null 表示首次进入。0 是空会话已完成初始化的有效游标。
-            const query = peer ? '?peer=' + peer + '&resume=true' + (last === null ? '' : '&after=' + last) : '';
+            const query = inRoom() ? '?peer=' + peer + '&resume=true' + (last === null ? '' : '&after=' + last) : '';
             const data = await api('/api/chat' + query);
             failures = 0;
             $('chatStatus').hidden = true;
-            if (peer && !data.chats.some(c => c.peer.id === peer)) {
-                data.chats.unshift({peer: {id: peer, name: root.dataset.name}, preview: '暂无消息', unread: 0});
+            if (!company && !data.chats.some(c => c.peer.id === peer)) {
+                data.chats.splice(1, 0, {peer: {id: peer, name: root.dataset.name}, preview: '暂无消息', unread: 0});
             }
             if (JSON.stringify(chats) !== JSON.stringify(data.chats) || !$('recent').children.length) {
                 chats = data.chats;
                 list();
             }
-            if (peer) {
-                if (data.readThrough > readThrough) {
+            if (data.batch && inRoom()) {
+                if (company && JSON.stringify(readers) !== JSON.stringify(data.readers)) {
+                    readers = data.readers;
+                    root.querySelectorAll('[data-sent]').forEach(receipt);
+                } else if (data.readThrough > readThrough) {
                     readThrough = data.readThrough;
                     root.querySelectorAll('[data-sent].unread').forEach(receipt);
                 }
@@ -223,7 +265,7 @@
                 catchingUp = data.moreNew;
                 render(data.batch);
                 if (catchingUp) queued = true;
-                else acknowledge();
+                else scheduleRead();
                 if (!context.hidden) $('backLive').textContent = current()?.unread
                     ? '回到最新 · ' + current().unread + ' 条未读' : '回到最新';
             }
@@ -334,7 +376,7 @@
                 for (const line of batch.lines) {
                     const button = node('button', '', 'chat-match');
                     const label = node('span');
-                    label.append(node('strong', line.mine ? '我' : root.dataset.name),
+                    label.append(node('strong', line.mine ? '我' : line.senderName),
                         node('time', timestamp(line.time, true)));
                     const text = node('span');
                     const index = line.body.toLowerCase().indexOf(term.toLowerCase());
@@ -381,17 +423,18 @@
         if (target && /^[1-9]\d*$/.test(target)) locate(Number(target));
     }
 
-    if (peer) {
-        setupFinder();
-        $('older').onclick = () => loadPage($('older'), scroll, $('messages'), first, true);
-        $('jump').onclick = () => { scroll.scrollTop = scroll.scrollHeight; acknowledge(); };
-        scroll.onscroll = () => {
-            if (atBottom()) {
-                $('jump').hidden = true;
-                acknowledge();
-            }
-        };
-    }
+    setupFinder();
+    $('older').onclick = () => loadPage($('older'), scroll, $('messages'), first, true);
+    $('jump').onclick = () => { scroll.scrollTop = scroll.scrollHeight; scheduleRead(); };
+    scroll.onscroll = () => {
+        if (atBottom()) $('jump').hidden = true;
+        scheduleRead();
+    };
+    mobile.addEventListener('change', () => {
+        if (!inRoom()) finderVisible(false);
+        list();
+        sync();
+    });
 
     // 待发送内容只保存在当前页。响应丢失后，重试和轮询回显均按同一个 clientId 确认。
     function removePending(clientId) {

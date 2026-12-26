@@ -16,7 +16,7 @@
 
 **今天要办什么？上次提交的申请有结果了吗？** 打开 FlowOA，张伟一眼就能看到待收货的办公设备、周一的客户交付会，还有刚标记为「已付款」的杭州差旅报销单。
 
-FlowOA 是一套企业协同办公系统，把审批、日历、任务和邮件放在同一个工作台。员工可以直接发起[请假、报销、出差、采购和用印申请](docs/screenshots/application-center.png)，经理可以在[待办中心](docs/screenshots/workspace-todos.png)处理审批、回复会议邀请。管理员、人事和财务还能查看[全公司申请统计](docs/screenshots/dashboard.png)。
+FlowOA 是一套企业协同办公系统，把审批、日历、任务、消息和邮件放在同一个工作台。员工可以直接发起[请假、报销、出差、采购和用印申请](docs/screenshots/application-center.png)，经理可以在[待办中心](docs/screenshots/workspace-todos.png)处理审批、回复会议邀请。管理员、人事和财务还能查看[全公司申请统计](docs/screenshots/dashboard.png)。
 
 ## 审批通过后，办到哪一步了？
 
@@ -51,9 +51,15 @@ FlowOA 是一套企业协同办公系统，把审批、日历、任务和邮件�
 
 ![客户交付评审会纪要，右侧列出三项行动的负责人、截止时间、当前状态以及纪要修订记录](docs/screenshots/meeting-minutes.png)
 
+## 全公司都在一个群里
+
+林晓雯在全员群里约好周五的分享会。王芳在客户现场，想知道有没有回放。张伟接下录制，周启航负责准备设备。打开「消息」，大家都能看到这段讨论，张伟还能看到自己的回复有几人已读。
+
+![全员群固定在会话列表首位，张伟的回复已有 3 人读过，另外 3 条单聊消息仍未读](docs/screenshots/chat.png)
+
 ### 出门在外，也能接着办
 
-手机浏览器里可以查公历、农历和节假日，从通讯录发起私聊，在任务详情更新现场进度。任务能追溯到原来的会议或消息，接手时也能找到当时的约定。
+手机浏览器里可以查公历、农历和节假日，从[消息列表](docs/screenshots/mobile-messages.png)进入[全员群](docs/screenshots/mobile-group.png)，也可以从通讯录找同事单独沟通。把两个人约好的事项建成任务，后面还能从任务详情回到当时的对话。
 
 <p align="center">
   <a href="docs/screenshots/mobile-calendar.png"><img src="docs/screenshots/mobile-calendar.png" width="31%" alt="手机日历显示公历、农历、春节和当天的两项安排"></a>

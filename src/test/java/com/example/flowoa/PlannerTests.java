@@ -289,7 +289,8 @@ class PlannerTests {
         long second = chat.send(a, b, "二", "second");
         chat.send(admin, b, "其他会话", "first");
         var initial = chat.sync(b, a, 0);
-        assertThat(initial.chats()).hasSize(2);
+        assertThat(initial.chats()).hasSize(3);
+        assertThat(initial.chats().getFirst().peer().name()).isEqualTo("全员群");
         assertThat(initial.batch().lines()).extracting(ChatService.Line::body).containsExactly("一", "二");
         assertThat(chat.history(admin, a, Long.MAX_VALUE).lines()).isEmpty();
         chat.read(admin, a, second);
@@ -297,9 +298,10 @@ class PlannerTests {
         chat.read(b, a, first);
         assertThat(chat.sync(a, b, 0).readThrough()).isEqualTo(first);
         assertThat(chat.sync(b, a, first).batch().lines()).extracting(ChatService.Line::id).containsExactly(second);
-        assertThat(chat.sync(b, null, 0).chats()).extracting(ChatService.Conversation::unread).containsExactly(1L, 1L);
+        assertThat(chat.sync(b, null, 0).chats()).extracting(ChatService.Conversation::unread).containsExactly(0L, 1L, 1L);
         chat.send(b, a, "收到", "reply");
-        assertThat(chat.sync(a, null, 0).chats()).extracting(ChatService.Conversation::preview).containsExactly("收到");
+        assertThat(chat.sync(a, null, 0).chats()).filteredOn(c -> c.peer().id().equals(b))
+                .extracting(ChatService.Conversation::preview).containsExactly("收到");
     }
 
     @Test

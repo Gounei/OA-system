@@ -1,6 +1,7 @@
 package com.example.flowoa.service;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -21,50 +22,69 @@ import com.example.flowoa.repository.EmployeeRepository;
 @Service
 @Transactional(readOnly = true)
 public class ChatService {
-    private static final int PAGE = 40;
+    // 员工主键均为正数。0 只在会话接口中代表固定的全员群。
+    public static final long COMPANY = 0L;
+    static final int PAGE = 40;
     private final DirectMessageRepository messages;
     private final EmployeeRepository employees;
+    private final CompanyChatService company;
 
-    public ChatService(DirectMessageRepository messages, EmployeeRepository employees) {
+    public ChatService(DirectMessageRepository messages, EmployeeRepository employees, CompanyChatService company) {
         this.messages = messages;
         this.employees = employees;
+        this.company = company;
     }
 
-    public record Person(Long id, String name, String department, String position, boolean enabled) {
-        static Person of(Employee employee) {
-            return new Person(employee.getId(), employee.getFullName(), employee.getDepartment().getName(),
-                    employee.getPosition(), employee.isEnabled());
+    public record Peer(Long id, String name, String department, String position, boolean enabled, Long memberCount) {
+        static Peer of(Employee employee) {
+            return new Peer(employee.getId(), employee.getFullName(), employee.getDepartment().getName(),
+                    employee.getPosition(), employee.isEnabled(), null);
+        }
+
+        public String subtitle() {
+            if (memberCount != null) return memberCount + " 人";
+            return position == null || position.isBlank() ? department : department + " · " + position;
         }
     }
 
-    public record Conversation(Person peer, String preview, LocalDateTime time, long unread, Long firstUnread) {}
-    public record Line(long id, boolean mine, String body, LocalDateTime time, String clientId) {}
+    public record Conversation(Peer peer, String preview, LocalDateTime time, long unread, Long firstUnread) {}
+    public record Line(long id, boolean mine, String body, LocalDateTime time, String clientId,
+                       long senderId, String senderName) {}
     public record Batch(Long actor, List<Line> lines, boolean more) {}
     public record Context(Long actor, List<Line> lines, boolean older, boolean newer) {}
+    public record Readers(long through, long count) {}
     public record Sync(Long actor, List<Conversation> chats, Batch batch, long readThrough, long seenThrough,
-                       boolean moreNew) {}
+                       boolean moreNew, List<Readers> readers) {}
 
-    public Person person(Long actor, Long peer) {
+    public long unread(Long actor) {
+        return messages.countByRecipientIdAndReadAtIsNull(actor) + company.unread(actor);
+    }
+
+    public Peer peer(Long actor, Long peer) {
+        if (peer == COMPANY) return company.room();
         if (actor.equals(peer)) throw new BusinessException("请选择其他同事");
         var employee = employees.findById(peer).orElseThrow(() -> new BusinessException("找不到该同事"));
         if (!employee.isEnabled() && messages.history(actor, peer, Long.MAX_VALUE, PageRequest.of(0, 1)).isEmpty()) {
             throw new BusinessException("该账号已停用");
         }
-        return Person.of(employee);
+        return Peer.of(employee);
+    }
+
+    static String preview(String body) {
+        return body.codePointCount(0, body.length()) > 60 ? body.substring(0, body.offsetByCodePoints(0, 60)) + "…" : body;
     }
 
     private List<Conversation> recent(Long actor) {
         var counts = messages.unread(actor).stream().collect(Collectors.toMap(
                 DirectMessageRepository.Unread::getPeer, count -> count));
         var result = new LinkedHashMap<Long, Conversation>();
+        result.put(COMPANY, company.recent(actor));
         for (var m : messages.latest(actor)) {
             boolean mine = actor.equals(m.getSender().getId());
             var peer = mine ? m.getRecipient() : m.getSender();
             if (result.containsKey(peer.getId())) continue;
-            String body = m.getBody();
-            if (body.codePointCount(0, body.length()) > 60) body = body.substring(0, body.offsetByCodePoints(0, 60)) + "…";
             var unread = counts.get(peer.getId());
-            result.put(peer.getId(), new Conversation(Person.of(peer), (mine ? "我：" : "") + body,
+            result.put(peer.getId(), new Conversation(Peer.of(peer), (mine ? "我：" : "") + preview(m.getBody()),
                     m.getSentAt(), unread == null ? 0 : unread.getTotal(), unread == null ? null : unread.getFirstId()));
         }
         return List.copyOf(result.values());
@@ -79,7 +99,7 @@ public class ChatService {
      * 已初始化但尚无消息的会话明确提交 after=0，离线期间超过一页也不会跳过。
      */
     public Sync sync(Long actor, Long peer, Long after, boolean resume) {
-        if (peer == null) return new Sync(actor, recent(actor), null, 0, 0, false);
+        if (peer == null) return new Sync(actor, recent(actor), null, 0, 0, false, List.of());
         if (after != null && after < 0) throw new BusinessException("消息位置无效");
         boolean tail = after != null && (after > 0 || resume);
         var batch = tail ? newer(actor, peer, after) : history(actor, peer, Long.MAX_VALUE);
@@ -91,31 +111,41 @@ public class ChatService {
                     .mapToLong(Conversation::firstUnread).findFirst().orElse(Long.MAX_VALUE);
             if (first < batch.lines().getFirst().id()) {
                 var unread = newer(actor, peer, first - 1);
-                boolean older = !messages.history(actor, peer, first, PageRequest.of(0, 1)).isEmpty();
+                boolean older = !history(actor, peer, first).lines().isEmpty();
                 batch = new Batch(actor, unread.lines(), older);
                 moreNew = unread.more();
             }
         }
+        if (peer == COMPANY) {
+            return new Sync(actor, chats, batch, 0, company.seenThrough(actor), moreNew, company.readers(actor));
+        }
         return new Sync(actor, chats, batch, messages.readThrough(actor, peer),
-                messages.readThrough(peer, actor), moreNew);
+                messages.readThrough(peer, actor), moreNew, List.of());
     }
 
     public Batch history(Long actor, Long peer, long before) {
+        if (peer == COMPANY) return company.history(actor, before);
         return slice(actor, messages.history(actor, peer, before, PageRequest.of(0, PAGE + 1)), true, PAGE);
     }
 
     public Batch newer(Long actor, Long peer, long after) {
+        if (peer == COMPANY) return company.newer(actor, after);
         return slice(actor, messages.newer(actor, peer, after, PageRequest.of(0, PAGE + 1)), false, PAGE);
     }
 
     public Batch search(Long actor, Long peer, String keyword, long before) {
+        if (peer == COMPANY) return company.search(actor, keyword, before);
+        return slice(actor, messages.search(actor, peer, searchPattern(keyword), before, PageRequest.of(0, 21)), false, 20);
+    }
+
+    static String searchPattern(String keyword) {
         String term = keyword == null ? "" : keyword.strip().toLowerCase(Locale.ROOT);
         if (term.isBlank() || term.length() > 100) throw new BusinessException("请输入 1 至 100 个字符");
-        String pattern = "%" + term.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-        return slice(actor, messages.search(actor, peer, pattern, before, PageRequest.of(0, 21)), false, 20);
+        return "%" + term.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 
     public Context context(Long actor, Long peer, long id) {
+        if (peer == COMPANY) return company.context(actor, id);
         var target = messages.inConversation(actor, peer, id)
                 .orElseThrow(() -> new BusinessException("当前会话中找不到这条消息"));
         int size = 12;
@@ -137,16 +167,23 @@ public class ChatService {
     private Line line(Long actor, DirectMessage message) {
         boolean mine = actor.equals(message.getSender().getId());
         return new Line(message.getId(), mine, message.getBody(), message.getSentAt(),
-                mine ? message.getClientId() : null);
+                mine ? message.getClientId() : null, message.getSender().getId(), message.getSender().getFullName());
+    }
+
+    static String validateMessage(String text, String clientId) {
+        String value = text == null ? "" : text.strip();
+        if (value.isBlank() || value.length() > 2000) throw new BusinessException("请输入 1 至 2000 个字符");
+        if (clientId == null || !clientId.matches("[a-z0-9-]{1,36}")) {
+            throw new BusinessException("消息编号无效，请重新发送");
+        }
+        return value;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public long send(Long actor, Long peer, String text, String clientId) {
-        String value = text == null ? "" : text.strip();
-        if (value.isBlank() || value.length() > 2000) throw new BusinessException("请输入 1 至 2000 个字符");
-        if (actor.equals(peer) || clientId == null || !clientId.matches("[a-z0-9-]{1,36}")) {
-            throw new BusinessException("请重新选择同事后发送");
-        }
+        if (peer == COMPANY) return company.send(actor, text, clientId);
+        if (actor.equals(peer)) throw new BusinessException("请重新选择同事后发送");
+        String value = validateMessage(text, clientId);
         // 固定顺序锁定双方，防止并发重试与同一会话的消息逆序提交。
         var first = available(Math.min(actor, peer));
         var last = available(Math.max(actor, peer));
@@ -162,7 +199,10 @@ public class ChatService {
         message.setSender(actor < peer ? first : last);
         message.setRecipient(actor < peer ? last : first);
         message.setClientId(clientId);
-        message.setSentAt(LocalDateTime.now());
+        // 同一方向的发送时间保持单调。同一微秒内的多条消息用主键区分。
+        var now = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
+        var latest = messages.findFirstBySenderIdAndRecipientIdOrderByIdDesc(actor, peer);
+        message.setSentAt(latest.map(DirectMessage::getSentAt).filter(t -> t.isAfter(now)).orElse(now));
         message.setBody(value);
         return messages.save(message).getId();
     }
@@ -172,11 +212,17 @@ public class ChatService {
                 .orElseThrow(() -> new BusinessException("账号已停用或不存在，无法发送消息"));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void read(Long actor, Long peer, long through) {
-        // 只接受当前会话中、实际发给本人的消息作为已读边界。
-        if (messages.existsByIdAndSenderIdAndRecipientId(through, peer, actor)) {
-            messages.markRead(actor, peer, through, LocalDateTime.now());
+        if (peer == COMPANY) {
+            company.read(actor, through);
+            return;
         }
+        // 时间取自当前会话实际收到的消息，不采信浏览器时钟。
+        messages.findByIdAndSenderIdAndRecipientId(through, peer, actor).ifPresent(anchor -> {
+            var now = LocalDateTime.now();
+            var sent = anchor.getSentAt();
+            messages.markRead(actor, peer, through, sent, now.isBefore(sent) ? sent : now);
+        });
     }
 }

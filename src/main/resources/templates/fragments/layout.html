@@ -16,7 +16,7 @@
     <link rel="stylesheet" th:if="${title == '任务中心'}" th:href="@{/css/tasks.css}">
     <link rel="stylesheet" th:if="${title == '会议纪要'}" th:href="@{/css/minutes.css}">
     <link rel="stylesheet" th:if="${title == '消息中心' or noticeReader == true}" th:href="@{/css/bulletins.css}">
-    <link rel="stylesheet" th:if="${title == '私聊'}" th:href="@{/css/chat.css}">
+    <link rel="stylesheet" th:if="${title == '消息'}" th:href="@{/css/chat.css}">
     <link rel="stylesheet" th:if="${title == '邮箱'}" th:href="@{/css/mail.css}">
     <link rel="stylesheet" th:href="@{/css/fulfillment.css}">
     <link rel="stylesheet" th:href="@{/css/organization.css}">
@@ -91,7 +91,7 @@
                 </a>
                 <a class="nav-link" th:href="@{/chat}" th:classappend="${active == 'chat'} ? 'active'">
                     <svg class="icon"><use href="/icons.svg#message-circle"></use></svg>
-                    <span>私聊</span>
+                    <span>消息</span>
                     <span class="nav-badge alert" data-chat-badge th:classappend="${chatCount == 0} ? ' is-hidden'"
                           th:text="${chatCount > 99 ? '99+' : chatCount}">0</span>
                 </a>
@@ -211,7 +211,7 @@
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#calendar"></use></svg>日历
     </a>
     <a th:href="@{/chat}" th:attr="aria-current=${active == 'chat' ? 'page' : null}">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#message-circle"></use></svg>私聊
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#message-circle"></use></svg>消息
         <span class="nav-badge alert" data-chat-badge th:classappend="${chatCount == 0} ? ' is-hidden'"
               th:text="${chatCount > 99 ? '99+' : chatCount}">0</span>
     </a>

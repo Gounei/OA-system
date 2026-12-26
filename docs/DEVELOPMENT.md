@@ -126,7 +126,7 @@ mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
 
 **先停止应用并备份数据库。** MySQL 的 DDL 会自动提交。若之前通过 Hibernate 改动了结构，或曾中断迁移，先对照表结构核实已执行的部分。每份增量脚本只执行一次。
 
-找到当前库对应的起始版本，从该行开始依次执行到末尾。例如，已有 `aa1aecc` 的表结构，执行最后两行即可。若已经完成 `eb02759` 的增量迁移，不要重复执行。
+找到当前库对应的起始版本，从该行开始依次执行到末尾。若已经完成 `eb02759` 的增量迁移，或正在使用 `1a058ce` 的邮箱版本，只需执行最后一行。原有单聊消息和回执会保留。
 
 | 起始版本与脚本 | 主要变更 |
 | --- | --- |
@@ -138,6 +138,7 @@ mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
 | [24c1a40](upgrade-24c1a40-mysql.sql) | 工作台常用应用 |
 | [aa1aecc](upgrade-aa1aecc-mysql.sql) | 多级部门和审批代理 |
 | [eb02759](upgrade-eb02759-mysql.sql) | 任务、进展、会议纪要、公告及收件人共 5 张表 |
+| [1a058ce](upgrade-1a058ce-mysql.sql) | 全员群、群消息和每位员工的已读进度共 3 张表 |
 
 ```bash
 # 仅从 53c837f 升级时需要执行首行，其他版本从对应文件名所在行开始
@@ -149,6 +150,7 @@ mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-b3bb1ce-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-24c1a40-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-aa1aecc-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-eb02759-mysql.sql
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-1a058ce-mysql.sql
 ```
 
 从 `53c837f` 升级时，系统按升级时可用的姓名、工号、部门和岗位补录一次申请人档案，无法还原更早的人员变更。旧记录缺失的凭证、办理结果和节点激活时间保留为空。请核对部门负责人和代理经理，特别是原来依赖跨部门代审的部门。存量演示账号不会自动删除，正式启用前请核对并停用。

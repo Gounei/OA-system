@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CyclicBarrier;
@@ -25,9 +26,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
+import com.example.flowoa.domain.DirectMessage;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.EmployeeRepository;
 import com.example.flowoa.service.ChatService;
+import jakarta.persistence.EntityManager;
 
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:direct_messages;MODE=MySQL;DATABASE_TO_LOWER=TRUE")
 @ActiveProfiles("test")
@@ -38,6 +41,23 @@ class DirectMessageTests {
 
     private Long user(String name) {
         return employees.findByUsername(name).orElseThrow().getId();
+    }
+
+    @Test
+    void equalTimestampsDoNotAcknowledgeLaterDirectMessages(@Autowired EntityManager em) {
+        var a = user("zhangwei");
+        var b = user("manager");
+        var time = LocalDateTime.of(2090, 6, 30, 8, 30, 0, 123456000);
+        long first = chat.send(a, b, "第一条", "same-time-1");
+        em.find(DirectMessage.class, first).setSentAt(time);
+        long second = chat.send(a, b, "第二条", "same-time-2");
+        chat.read(b, a, first);
+        em.flush();
+        em.clear();
+        assertThat(em.find(DirectMessage.class, first).getReadAt()).isAfterOrEqualTo(time);
+        assertThat(em.find(DirectMessage.class, second).getSentAt()).isEqualTo(time);
+        assertThat(em.find(DirectMessage.class, second).getReadAt()).isNull();
+        assertThat(chat.sync(a, b, 0).readThrough()).isEqualTo(first);
     }
 
     @Test

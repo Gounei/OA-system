@@ -1,25 +1,28 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: head('私聊')}"></head>
+<head th:replace="~{fragments/layout :: head('消息')}"></head>
 <body class="chat-page">
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('chat')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar('私聊')}"></header>
+        <header th:replace="~{fragments/layout :: topbar('消息')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
-            <section id="chat" class="panel" th:classappend="${peer != null} ? 'has-peer'"
-                     th:attr="data-actor=${loginUser.id},data-peer=${peer?.id},data-name=${peer?.name},data-self=${loginUser.initials},data-token=${_csrf.token}">
+            <section id="chat" class="panel" th:classappend="${!mobileWorkspace} ? 'has-peer'"
+                     th:attr="data-actor=${loginUser.id},data-peer=${peer.id},data-name=${peer.name},data-self=${loginUser.initials},data-token=${_csrf.token}">
                 <aside class="chat-index">
                     <header>
-                        <h1>私聊</h1>
-                        <a class="panel-link" th:href="@{/contacts}"><svg class="icon-sm"><use href="/icons.svg#plus"></use></svg>发起私聊</a>
+                        <h1>会话</h1>
+                        <a class="panel-link" th:href="@{/contacts}"><svg class="icon-sm"><use href="/icons.svg#plus"></use></svg>发消息</a>
                     </header>
-                    <div class="chat-search"><input id="filterChat" type="search" autocomplete="off" placeholder="搜索最近联系人" aria-label="搜索最近联系人"></div>
+                    <div class="chat-search"><input id="filterChat" type="search" autocomplete="off" placeholder="搜索会话" aria-label="搜索会话"></div>
+                    <template id="companyAvatar">
+                        <span class="avatar company" aria-hidden="true"><svg class="icon"><use href="/icons.svg#users"></use></svg></span>
+                    </template>
                     <nav id="recent" aria-label="最近会话"></nav>
                     <p class="chat-quiet" id="noChats" hidden></p>
                 </aside>
-                <aside id="chatFinder" th:if="${peer != null}" aria-label="查找聊天记录" hidden>
+                <aside id="chatFinder" aria-label="查找聊天记录" hidden>
                     <header>
                         <h2>查找聊天记录</h2>
                         <button type="button" class="panel-link" id="closeFinder">返回会话</button>
@@ -35,11 +38,11 @@
                         <button class="chat-more" id="findMore" type="button" hidden>更多结果</button>
                     </div>
                 </aside>
-                <section class="chat-room" th:if="${peer != null}">
+                <section class="chat-room">
                     <header>
                         <a class="return-chats" th:href="@{/chat}" aria-label="返回会话列表"><svg class="icon"><use href="/icons.svg#arrow-left"></use></svg></a>
                         <h2 th:text="${peer.name}"></h2>
-                        <span th:text="${peer.department + (#strings.isEmpty(peer.position) ? '' : ' · ' + peer.position)}"></span>
+                        <span id="peerInfo" th:text="${peer.subtitle()}"></span>
                         <button type="button" id="openFinder" aria-controls="chatFinder" aria-expanded="false">
                             <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#search"></use></svg>查找记录
                         </button>
@@ -72,10 +75,6 @@
                     </form>
                     <p class="chat-quiet" id="peerDisabled" th:unless="${peer.enabled}">该同事的账号已停用，无法发送消息。</p>
                 </section>
-                <div class="chat-welcome" th:unless="${peer != null}">
-                    <h2 id="welcomeTitle">选择会话</h2>
-                    <a class="btn btn-secondary" th:href="@{/contacts}">从通讯录发起私聊</a>
-                </div>
                 <p id="chatStatus" role="status" hidden></p>
             </section>
         </main>
