@@ -100,6 +100,18 @@
         const form = document.querySelector('.request-page form[data-application]');
         if (!form) return;
 
+        const submit = form.querySelector('button[type="submit"]');
+        if (!submit.disabled) {
+            form.addEventListener('submit', event => {
+                if (event.defaultPrevented) return;
+                if (submit.disabled) event.preventDefault();
+                else submit.disabled = true;
+            });
+            window.addEventListener('pageshow', event => {
+                if (event.persisted) submit.disabled = false;
+            });
+        }
+
         const { reason, priority } = form.elements;
         const counter = document.getElementById('reasonCount');
         const priorityTip = document.getElementById('priorityTip');

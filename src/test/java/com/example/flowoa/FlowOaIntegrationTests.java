@@ -9,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -305,6 +308,38 @@ class FlowOaIntegrationTests {
                 assertNotNull(applicationService.submit(id, form));
             }
         }
+    }
+
+    @Test
+    void concurrentRetriesCreateOneWorkflowButFreshFormCanRepeatAmount() throws Exception {
+        Long id = user("zhangwei").getId();
+        UUID key = UUID.randomUUID();
+        long before = notificationService.unreadCount(user("manager").getId());
+        long saved;
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            java.util.concurrent.Callable<Long> request = () -> {
+                ApplicationForm form = expense(key);
+                start.await();
+                return applicationService.submit(id, form);
+            };
+            var first = workers.submit(request);
+            var second = workers.submit(request);
+            start.countDown();
+            saved = first.get();
+            assertEquals(saved, second.get());
+        }
+        assertEquals(2, taskRepository.findByApplicationIdOrderByStepOrderAsc(saved).size());
+        assertEquals(before + 1, notificationService.unreadCount(user("manager").getId()));
+        assertTrue(saved != applicationService.submit(id, expense(UUID.randomUUID())));
+        assertEquals(applicationService.submit(id, expense(null)), applicationService.submit(id, expense(null)));
+    }
+
+    private ApplicationForm expense(UUID key) {
+        ApplicationForm form = baseForm(ApplicationType.EXPENSE, "相同报销重试");
+        form.setSubmissionId(key);
+        form.setAmount(new BigDecimal("356.00"));
+        return form;
     }
 
     private Employee user(String username) {

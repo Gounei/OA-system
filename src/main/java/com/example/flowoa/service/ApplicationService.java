@@ -8,6 +8,7 @@ import java.time.temporal.ChronoUnit;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Locale;
 
 import org.springframework.cache.annotation.CacheEvict;
@@ -74,7 +75,8 @@ public class ApplicationService {
             @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
     })
     public Long submit(Long applicantId, ApplicationForm form) {
-        Employee applicant = employeeRepository.findById(applicantId)
+        // 同一申请人的请求串行检查提交标识，避免并发重试重复生成任务和通知。
+        Employee applicant = employeeRepository.findByIdForUpdate(applicantId)
                 .orElseThrow(() -> new BusinessException("申请人账号不存在"));
         if (!applicant.isEnabled()) {
             throw new BusinessException("当前账号已停用，不能提交申请");
@@ -86,6 +88,20 @@ public class ApplicationService {
             form.setPriority(Priority.NORMAL);
         }
         normalizeAndValidate(form);
+        String submissionId = form.getSubmissionId() == null ? null : form.getSubmissionId().toString();
+        if (submissionId != null) {
+            var existing = applicationRepository.findByApplicantIdAndSubmissionId(applicantId, submissionId);
+            if (existing.isPresent()) {
+                if (sameRequest(existing.get(), form)) return existing.get().getId();
+                throw new BusinessException("此表单已提交，请从申请中心重新发起");
+            }
+        } else {
+            // 兼容没有提交标识的旧表单。新表单每次打开都携带独立 UUID。
+            var retry = applicationRepository.findByApplicantIdAndSubmissionIdIsNullAndCreatedAtAfter(
+                    applicantId, LocalDateTime.now().minusSeconds(30)).stream()
+                    .filter(app -> sameRequest(app, form)).findFirst();
+            if (retry.isPresent()) return retry.get().getId();
+        }
 
         List<ApprovalFlowStep> steps = workflowService.getEnabledSteps(form.getType());
         for (int i = 0; i < steps.size(); i++) {
@@ -96,6 +112,7 @@ public class ApplicationService {
         }
 
         ApprovalApplication application = new ApprovalApplication();
+        application.setSubmissionId(submissionId);
         application.setType(form.getType());
         application.setTitle(form.getTitle().trim());
         application.setReason(form.getReason().trim());
@@ -247,6 +264,14 @@ public class ApplicationService {
             return applicationRepository.findTop5ByOrderByCreatedAtDesc();
         }
         return applicationRepository.findTop5ByApplicantIdOrderByCreatedAtDesc(actorId);
+    }
+
+    private boolean sameRequest(ApprovalApplication app, ApplicationForm form) {
+        return app.getType() == form.getType() && app.getPriority() == form.getPriority()
+                && app.getTitle().equals(form.getTitle().trim()) && app.getReason().equals(form.getReason().trim())
+                && Objects.equals(app.getAmount(), form.getAmount())
+                && Objects.equals(app.getStartDate(), form.getStartDate())
+                && Objects.equals(app.getEndDate(), form.getEndDate());
     }
 
     private void normalizeAndValidate(ApplicationForm form) {

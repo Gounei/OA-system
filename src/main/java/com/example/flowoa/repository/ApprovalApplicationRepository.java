@@ -36,6 +36,10 @@ public interface ApprovalApplicationRepository
     @EntityGraph(attributePaths = { "applicant", "applicant.department" })
     List<ApprovalApplication> findTop5ByApplicantIdOrderByCreatedAtDesc(Long applicantId);
 
+    Optional<ApprovalApplication> findByApplicantIdAndSubmissionId(Long applicantId, String submissionId);
+
+    List<ApprovalApplication> findByApplicantIdAndSubmissionIdIsNullAndCreatedAtAfter(Long applicantId, LocalDateTime since);
+
     long countByStatus(ApplicationStatus status);
 
     long countByApplicantId(Long applicantId);

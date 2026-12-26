@@ -21,7 +21,8 @@ import jakarta.persistence.UniqueConstraint;
 
 @Entity
 @Table(name = "applications", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_application_no", columnNames = "application_no")
+        @UniqueConstraint(name = "uk_application_no", columnNames = "application_no"),
+        @UniqueConstraint(name = "uk_application_submission", columnNames = { "applicant_id", "submission_id" })
 })
 public class ApprovalApplication {
 
@@ -75,6 +76,13 @@ public class ApprovalApplication {
     private LocalDateTime completedAt;
 
     private LocalDateTime updatedAt;
+
+    @Column(name = "submission_id", length = 36, updatable = false)
+    private String submissionId;
+
+    public void setSubmissionId(String submissionId) {
+        this.submissionId = submissionId;
+    }
 
     @PrePersist
     public void onCreate() {

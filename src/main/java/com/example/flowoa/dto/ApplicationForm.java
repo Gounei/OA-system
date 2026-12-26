@@ -1,6 +1,7 @@
 package com.example.flowoa.dto;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 import java.time.LocalDate;
 
 import org.springframework.format.annotation.DateTimeFormat;
@@ -15,6 +16,16 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 public class ApplicationForm {
+
+    private UUID submissionId;
+
+    public UUID getSubmissionId() {
+        return submissionId;
+    }
+
+    public void setSubmissionId(UUID submissionId) {
+        this.submissionId = submissionId;
+    }
 
     @NotNull(message = "请选择申请类型")
     private ApplicationType type = ApplicationType.LEAVE;

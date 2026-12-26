@@ -90,6 +90,7 @@ public class ApplicationController {
             if (type.getSlug().equals(slug)) {
                 ApplicationForm form = new ApplicationForm();
                 form.setType(type);
+                form.setSubmissionId(java.util.UUID.randomUUID());
                 model.addAttribute("form", form);
                 return renderForm(model, type);
             }

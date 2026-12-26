@@ -18,6 +18,7 @@
             <form class="form-layout" method="post" data-application th:object="${form}"
                   th:action="@{/applications/new/{slug}(slug=${form.type.slug})}"
                   th:with="available=${!#lists.isEmpty(activeSteps)}">
+                <input type="hidden" th:field="*{submissionId}">
                 <input type="hidden" th:field="*{type}">
                 <section class="panel form-main" aria-label="申请信息">
                     <div class="section-note danger" th:if="${formError != null or !available}" role="alert"

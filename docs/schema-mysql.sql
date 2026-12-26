@@ -100,6 +100,7 @@ CREATE TABLE `approval_flow_steps` (
 -- ---------------------------------------------------------------------------
 CREATE TABLE `applications` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `submission_id` VARCHAR(36) NULL,
     `application_no` VARCHAR(30) NULL COMMENT '申请编号，格式 OAyyyyMMdd00001',
     `type` VARCHAR(30) NOT NULL COMMENT '申请类型',
     `title` VARCHAR(120) NOT NULL COMMENT '申请标题',
@@ -117,6 +118,7 @@ CREATE TABLE `applications` (
     `completed_at` DATETIME(6) NULL COMMENT '办结时间',
     `updated_at` DATETIME(6) NULL COMMENT '更新时间',
     PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_application_submission` (`applicant_id`, `submission_id`),
     UNIQUE KEY `uk_application_no` (`application_no`),
     KEY `idx_application_applicant` (`applicant_id`, `status`),
     KEY `idx_application_status_created` (`status`, `created_at`),
