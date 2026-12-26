@@ -3,7 +3,9 @@
 <head th:replace="~{fragments/layout :: head('消息')}"></head>
 <body class="chat-page">
 <div class="app-shell">
-    <aside th:replace="~{fragments/layout :: sidebar('chat')}"></aside>
+    <th:block th:with="mobileWorkspace=true">
+        <aside th:replace="~{fragments/layout :: sidebar('chat')}"></aside>
+    </th:block>
     <div class="main-area">
         <header th:replace="~{fragments/layout :: topbar('消息')}"></header>
         <main class="page-content">
@@ -66,7 +68,7 @@
                     </div>
                     <button id="jump" type="button" hidden>有新消息 ↓</button>
                     <div id="outbox" aria-live="polite" hidden></div>
-                    <form th:if="${peer.enabled}" id="compose" method="post" th:action="@{/api/chat/{peer}/send(peer=${peer.id})}">
+                    <form th:hidden="${!peer.enabled}" id="compose" method="post" th:action="@{/api/chat/{peer}/send(peer=${peer.id})}">
                         <textarea name="body" id="chatBody" rows="3" maxlength="2000" aria-label="消息内容" autocomplete="off" th:placeholder="|发消息给${peer.name}|"></textarea>
                         <footer>
                             <span id="sendError" role="alert"></span>
@@ -74,7 +76,7 @@
                             <button type="submit" class="btn btn-primary" disabled>发送</button>
                         </footer>
                     </form>
-                    <p class="chat-quiet" id="peerDisabled" th:unless="${peer.enabled}">该同事的账号已停用，无法发送消息。</p>
+                    <p class="chat-quiet" id="peerDisabled" th:hidden="${peer.enabled}">该同事的账号已停用，无法发送消息。</p>
                 </section>
                 <p id="chatStatus" role="status" hidden></p>
                 <th:block th:replace="~{fragments/watermark :: overlay(${chatWatermarkEnabled ? loginUser.watermarkLabel : null})}"></th:block>

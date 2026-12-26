@@ -1,4 +1,4 @@
-(() => {
+FlowPage.register('application-list', ({signal}) => {
     const form = document.querySelector('.application-filters');
     if (!form) return;
     const {from, to} = form.elements;
@@ -9,7 +9,7 @@
     const fullHint = keyword.placeholder;
     const narrow = window.matchMedia('(max-width: 550px)');
     const fitHint = () => { keyword.placeholder = narrow.matches ? '搜索申请' : fullHint; };
-    narrow.addEventListener('change', fitHint);
+    narrow.addEventListener('change', fitHint, {signal});
     fitHint();
 
     function expand(open) {
@@ -32,7 +32,7 @@
         refresh();
     });
     form.addEventListener('change', refresh);
-    window.addEventListener('pageshow', refresh);
+    window.addEventListener('pageshow', refresh, {signal});
     to.addEventListener('keydown', event => {
         if (event.key === 'Enter' && !event.isComposing) {
             event.preventDefault();
@@ -40,4 +40,4 @@
         }
     });
     refresh();
-})();
+});

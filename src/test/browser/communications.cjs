@@ -262,8 +262,11 @@ async function mail(browser) {
     await page.waitForSelector('[data-id=sent1]');
     assert.equal(await page.innerText('#mailTitle'), '已发送');
     await page.click('#mailMore');
+    const selected = await page.locator('[data-id=sent36]').elementHandle();
     await page.click('[data-id=sent36]');
     await page.locator('#mailContent').filter({hasText: 'sent36'}).waitFor();
+    assert.ok(await selected.evaluate(row => row.isConnected && row.getAttribute('aria-current') === 'true'),
+        '切换阅读区无需重建邮件列表');
     const top = () => page.locator('.mail-scroll').evaluate(node => node.scrollTop);
     const before = await top(), requests = lists.length;
     await page.click('#mailCompose');
@@ -312,6 +315,30 @@ async function mail(browser) {
     await page.click('#mailClose');
     await box.waitFor({state: 'hidden'});
     console.log('PASS 写信窗口拖动、缩放、双击还原、最小化恢复、刷新记忆及手机切换');
+
+    const navigations = [];
+    const track = request => { if (request.isNavigationRequest()) navigations.push(request.url()); };
+    page.on('request', track);
+    const tasks = page.locator('#sidebar .nav-link[href="/tasks"]');
+    await page.click('#mailCompose');
+    await page.fill('#mailBody', '站内跳转保护草稿');
+    await tasks.click();
+    await page.locator('#mailToast').filter({hasText: '尚未保存'}).waitFor();
+    assert.equal(await page.inputValue('#mailBody'), '站内跳转保护草稿');
+    await page.click('#mailSave');
+    await box.waitFor({state: 'hidden'});
+    await tasks.click();
+    await page.waitForURL('**/tasks');
+    await page.goBack();
+    await page.locator('#mailContent').filter({hasText: 'sent36'}).waitFor();
+    await page.click('#mailCompose');
+    checkBounds(await box.boundingBox(), layout, '无刷新返回邮箱保留窗口位置');
+    assert.equal(await page.inputValue('#mailBody'), '');
+    await page.click('#mailClose');
+    await box.waitFor({state: 'hidden'});
+    page.off('request', track);
+    assert.deepEqual(navigations, []);
+    console.log('PASS 切换模块保护未存草稿、无刷新返回阅读区和重新初始化写信窗口');
 
     await page.setViewportSize(mobile);
     await page.goto('/mail?composeTo=11');

@@ -1,5 +1,5 @@
-(() => {
-    'use strict';
+'use strict';
+FlowPage.register('employee-handover', () => {
     const enabled = document.querySelector('input[type="checkbox"][name="enabled"]');
     const caption = document.querySelector('[data-employee-state]');
     const roleHint = document.querySelector('[data-role-impact]');
@@ -49,4 +49,4 @@
 
     action?.addEventListener('change', syncHandover);
     syncHandover();
-})();
+});

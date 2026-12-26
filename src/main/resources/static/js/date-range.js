@@ -1,5 +1,5 @@
-(function () {
-    'use strict';
+'use strict';
+FlowPage.register('date-range', ({signal, cleanup}) => {
 
     const period = document.querySelector('.request-period');
     if (!period) return;
@@ -92,6 +92,7 @@
             }
         });
 
+        cleanup(() => dp.destroy());
         function open() {
             picker.focus({ preventScroll: true });
             const minDate = input === end?.input && localDay(readDate(start.input));
@@ -131,6 +132,7 @@
             prepare: value => value.normalize('NFKC').trim().replace(/[年/月.]/g, '-').replace(/日$/, '')
                 .replace(/^(\d{4}-\d{1,2})-(\d)$/, '$1-0$2')
         });
+        cleanup(() => mask.destroy());
         function finishDay() {
             if (mask.value.length === 9) mask.value = mask.value.replace(/-(\d)$/, '-0$1');
         }
@@ -157,6 +159,6 @@
             }
         });
     }
-    window.addEventListener('pageshow', update);
+    window.addEventListener('pageshow', update, {signal});
     update();
-})();
+});

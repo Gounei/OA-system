@@ -88,10 +88,12 @@ async function work(owner, manager) {
     await manager.click('button[value=complete]');
     await manager.locator('.work-state[data-state=DONE]').waitFor();
     await owner.click('button[value=comment]');
+    await owner.locator('textarea[name=note][readonly]').waitFor();
     assert.equal(await owner.inputValue(box), '办结前的文字');
     assert.ok(await owner.locator(box).evaluate(node => node.readOnly));
     assert.equal(await owner.locator('button[value=comment]').count(), 0);
     await owner.click('button[value=reopen]');
+    await owner.locator('button[value=assign]').waitFor({state: 'attached'});
     await manager.reload();
     await manager.fill(box, '旧负责人未发送的文字');
     await owner.click('.work-adjust summary');
@@ -99,6 +101,7 @@ async function work(owner, manager) {
     await owner.click('button[value=assign]');
     await owner.locator('.work-meta').filter({hasText: '王芳'}).waitFor();
     await manager.click('button[value=comment]');
+    await manager.locator('.work-detail').waitFor({state: 'detached'});
     assert.equal(await manager.locator('.work-detail').count(), 0);
     assert.equal(await owner.locator('.work-history article').filter({hasText: '旧负责人'}).count(), 0);
     await owner.click('button[value=cancel]');
@@ -114,6 +117,7 @@ async function filter(page, scope, state, title) {
     await select(page, '.mail-filters select[name=state]', state);
     await page.fill('.mail-filters input[type=search]', title);
     await page.click('.mail-filters button[type=submit]');
+    await page.waitForURL(url => url.searchParams.get('state') === state && url.searchParams.get('keyword') === title);
     const params = new URL(page.url()).searchParams;
     assert.equal(params.get('scope'), scope);
     assert.equal(params.get('state'), state);
@@ -125,7 +129,11 @@ async function filter(page, scope, state, title) {
 
 async function closeReader(page) {
     const url = page.url();
-    await Promise.all([page.waitForEvent('load'), page.keyboard.press('Escape')]);
+    const topbar = await page.locator('.topbar').elementHandle();
+    const reader = await page.locator('#noticeReader[open]').elementHandle();
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(node => !node.isConnected, reader);
+    assert.ok(await topbar.evaluate(node => node.isConnected), '关闭原文不应重载页面');
     assert.equal(page.url(), url);
 }
 
@@ -151,6 +159,7 @@ async function notices(owner, hr) {
     await filter(owner, null, 'read', title);
     await article(owner, title).waitFor();
     await owner.getByRole('link', {name: '公告与制度', exact: true}).click();
+    await owner.waitForURL('**/notifications?scope=received');
     await filter(owner, 'received', 'unread', title);
     await article(owner, title).waitFor();
     await layouts(owner, '公告未读原文');
@@ -286,6 +295,7 @@ async function rooms(owner, admin, hr) {
     await row(room).waitFor();
     await layouts(admin, '会议室列表');
     await row(room).getByText('编辑').click();
+    await admin.waitForURL(url => url.searchParams.has('edit'));
     const stale = await admin.context().newPage();
     stale.setDefaultTimeout(7500);
     await stale.goto(admin.url());
@@ -350,6 +360,7 @@ async function rooms(owner, admin, hr) {
     console.log('PASS 冲突会议避让、共同空闲时段、手机选用建议与重新核对忙闲');
     await admin.setViewportSize(mobile);
     await row(updated).getByText('编辑').click();
+    await admin.waitForURL(url => url.searchParams.has('edit'));
     await admin.fill('#capacity', '2');
     await admin.click(save);
     const conflict = await admin.innerText('#roomEditor [role=alert]');

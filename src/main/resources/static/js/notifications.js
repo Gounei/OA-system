@@ -1,4 +1,4 @@
-(() => {
+FlowPage.register('notifications', ({signal}) => {
     const batch = document.getElementById('mailBatch');
     if (!batch) return;
 
@@ -21,6 +21,6 @@
         refresh();
     });
     items.forEach(item => item.addEventListener('change', refresh));
-    window.addEventListener('pageshow', refresh);
+    window.addEventListener('pageshow', refresh, {signal});
     refresh();
-})();
+});

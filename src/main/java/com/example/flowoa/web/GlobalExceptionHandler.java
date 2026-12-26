@@ -108,19 +108,18 @@ public class GlobalExceptionHandler {
      */
     private String safeReferer(HttpServletRequest request) {
         String referer = request.getHeader("Referer");
-        if (referer == null || referer.isBlank()) {
+        if (referer == null || referer.isBlank() || referer.startsWith("//")) {
             return null;
         }
         try {
-            if (referer.startsWith("/") && !referer.startsWith("//")) {
-                return referer;
-            }
             URI uri = URI.create(referer);
-            if (!uri.isAbsolute()) {
+            // fetch 跟随重定向时保留来源页。若该详情已不可见，不能再把 GET 重定向回自身。
+            if ("GET".equals(request.getMethod()) && request.getRequestURI().equals(uri.getRawPath())) {
                 return null;
             }
-            if (!Objects.equals(uri.getHost(), request.getServerName())
-                    || uri.getPort() != request.getServerPort()) {
+            if (!referer.startsWith("/") && (!uri.isAbsolute()
+                    || !Objects.equals(uri.getHost(), request.getServerName())
+                    || uri.getPort() != request.getServerPort())) {
                 return null;
             }
             String path = uri.getRawPath();

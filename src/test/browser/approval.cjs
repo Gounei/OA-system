@@ -73,6 +73,7 @@ async function checkWorkspace(owner, manager, finance) {
     await owner.waitForURL(/\/applications\/\d+$/);
     const original = new URL(owner.url()).pathname;
     await owner.click('form[action$="/remind"] button');
+    await owner.locator('form[action$="/remind"] button:disabled').waitFor();
     await owner.locator('.flash-success').waitFor();
     assert.ok(await owner.locator('form[action$="/remind"] button').isDisabled());
     await manager.goto('/approvals?keyword=' + encodeURIComponent(subject));
@@ -397,6 +398,7 @@ async function checkMeetingActions(owner, guest, other, path, day) {
     await guest.goto('/calendar?date=' + day);
     await guest.locator('.day-agenda a[href="' + task + '"]').click();
     await guest.click('button[value=start]');
+    await guest.locator('.work-state[data-state=DOING]').waitFor();
     await guest.fill('textarea[name=note]', '已与仓储核对数量');
     await guest.click('button[value=comment]');
     await guest.locator('.work-history article').filter({hasText: '已与仓储核对数量'}).waitFor();
@@ -413,7 +415,13 @@ async function checkMeetingActions(owner, guest, other, path, day) {
 
 async function checkBulletin(admin, owner) {
     const title = '会议室使用规范';
-    const closeReader = p => Promise.all([p.waitForEvent('load'), p.keyboard.press('Escape')]);
+    const closeReader = async page => {
+        const sidebar = await page.locator('#sidebar').elementHandle();
+        const reader = await page.locator('#noticeReader[open]').elementHandle();
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(node => !node.isConnected, reader);
+        assert.ok(await sidebar.evaluate(node => node.isConnected), '关闭公告应保留侧栏');
+    };
     await admin.goto('/dashboard');
     await admin.click('.topbar a[href="/notifications"]');
     await admin.click('main a[href="/bulletins/new"]');
@@ -433,6 +441,7 @@ async function checkBulletin(admin, owner) {
     await owner.goto('/dashboard');
     assert.equal(await owner.locator('.desk-bulletins, .sidebar a[href="/bulletins"], .sidebar a[href="/notifications"]').count(), 0);
     await owner.click('.topbar a[href="/notifications"]');
+    await owner.waitForURL('**/notifications');
     assert.equal(await owner.locator('a[href="/bulletins/new"]').count(), 0);
     const received = owner.locator('.notification-title a[data-notice]').filter({hasText: title});
     await received.click();
@@ -617,8 +626,10 @@ async function checkPlanner(owner, guest, other) {
     }
     await owner.locator('.partner-actions button').first().click();
     await owner.click('#confirmDialog button[value=confirm]');
+    await owner.locator('.flash-success').filter({hasText: '联系人已归档'}).waitFor();
     await owner.locator('.directory .segmented a').last().click();
     await owner.locator('.partner-actions button').filter({hasText: '恢复'}).first().click();
+    await owner.locator('.flash-success').filter({hasText: '联系人已恢复'}).waitFor();
     await owner.locator('.partner-line').filter({hasText: '远帆'}).waitFor();
     await owner.goto(slot);
     await owner.fill('#title', '供应商验收联络');
@@ -673,6 +684,7 @@ async function checkDailyWork(owner, manager, admin) {
     await owner.click('button[value=edit]');
     await owner.locator('.work-text').filter({hasText: '补齐验收文档'}).waitFor();
     await owner.click('.back-link');
+    await owner.waitForURL(url => url.pathname === '/tasks');
     assert.equal(params(owner).get('due'), 'week');
     assert.equal(params(owner).get('keyword'), key);
     assert.equal(await owner.locator('a.work-row').count(), 1);
@@ -714,6 +726,7 @@ async function checkDailyWork(owner, manager, admin) {
     await manager.click('.mobile-dock a[href="/todos"]');
     await manager.fill('.todo-query input', key);
     await manager.press('.todo-query input', 'Enter');
+    await manager.waitForURL(url => url.searchParams.get('q') === key);
     await manager.locator('.todo-summary').waitFor();
     await manager.locator('#todoSort').evaluate(el => el.tomselect.setValue('desc'));
     await manager.waitForURL(url => url.searchParams.get('sort') === 'desc');
@@ -727,6 +740,7 @@ async function checkDailyWork(owner, manager, admin) {
     assert.equal(await manager.locator('.todo-entry').count(), 0);
     for (const url of ['/calendar', '/chat', '/apps', '/dashboard']) {
         await manager.click('.mobile-dock a[href="' + url + '"]');
+        await manager.waitForURL(next => next.pathname === url);
         assert.equal(await manager.getAttribute('.mobile-dock [aria-current]', 'href'), url);
         assert.ok(await manager.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
@@ -734,6 +748,7 @@ async function checkDailyWork(owner, manager, admin) {
 
     await admin.goto('/applications?scope=all');
     await admin.click('.period-options button[value=week]');
+    await admin.waitForURL(url => url.searchParams.get('period') === 'week');
     const start = await admin.inputValue('#from');
     assert.ok(start && await admin.inputValue('#to'));
     await admin.locator('.record-link a').first().click();
@@ -749,6 +764,7 @@ async function checkEmployeeIsolation(browser, admin) {
     const open = async page => {
         await page.goto('/employees?keyword=finance2');
         await page.locator('tbody tr').filter({hasText: '@finance2'}).locator('a[href$="/edit"]').click();
+        await page.waitForURL(/\/employees\/\d+\/edit$/);
     };
     const assign = async value => {
         await open(admin);
@@ -924,6 +940,7 @@ async function checkWorkspaceNavigation(owner, admin, finance) {
     await owner.click('.app-item:visible .favorite-toggle');
     await owner.locator('.pinned-list a').filter({hasText: '预订会议'}).waitFor();
     await owner.click('.sidebar a[href="/dashboard"]');
+    await owner.waitForURL('**/dashboard');
     assert.deepEqual(await owner.locator('.desk-shortcuts a').allTextContents().then(a => a.map(s => s.trim())), ['预订会议']);
     await owner.click('.desk-apps .panel-link');
     await owner.click('.favorite-toggle[aria-pressed=true]');
@@ -968,6 +985,7 @@ async function check(browser) {
 
     await admin.goto('/departments');
     await admin.locator('.org-actions a[href$="/edit"]').first().click();
+    await admin.locator('#delegateId').waitFor({state: 'attached'});
     assert.ok(await admin.locator('#delegateId').count());
     await admin.goto('/workflow');
     await admin.goto('/admin/cache');

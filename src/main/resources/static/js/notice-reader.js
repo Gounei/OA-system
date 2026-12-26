@@ -1,6 +1,5 @@
-(() => {
-    'use strict';
-
+'use strict';
+FlowPage.register('notice-reader', ({signal, cleanup, navigate, beforeLeave}) => {
     const dialog = document.getElementById('noticeReader');
     if (!dialog?.showModal) return;
     const actor = document.getElementById('sidebar')?.dataset.actor;
@@ -22,6 +21,12 @@
     let current;
     let request;
     let draft = '';
+    let posting = false;
+    let refreshing = false;
+    let opener;
+    let queued;
+    cleanup(() => request?.abort());
+    beforeLeave(() => !posting);
 
     function jumpToProgress() {
         const section = content.querySelector('#progress');
@@ -59,6 +64,7 @@
         const {signal} = controller;
         request = controller;
         const timeout = setTimeout(() => controller.abort(), 15000);
+        close.disabled = posting = !!form;
         const browsing = url.hash === '#progress';
         const reason = content.querySelector('#reason');
         if (reason) draft = reason.value;
@@ -68,7 +74,9 @@
         status.className = 'reader-status';
         status.textContent = form ? '正在提交…' : browsing ? '正在更新接收进度…' : '正在读取原文…';
         try {
-            if (!(await sameSession(signal))) {
+            const same = await sameSession(signal);
+            signal.throwIfAborted();
+            if (!same) {
                 return problem('登录状态已变化，请刷新消息列表。');
             }
             const options = {signal, cache: 'no-store', mode: 'same-origin'};
@@ -77,6 +85,7 @@
                 options.body = new URLSearchParams(new FormData(form));
             }
             const response = await fetch(url, options);
+            signal.throwIfAborted();
             const result = new URL(response.url);
             if (result.pathname === '/login') return problem('登录已过期，请刷新后重新登录。');
             if (response.status >= 500) throw new Error();
@@ -110,10 +119,11 @@
             }
         } catch {
             // 提交后网络中断时只重读权威状态，避免自动重发签收或撤回。
-            if (dialog.open) problem(form ? '无法确认提交结果，请重新读取原文核对。' : '暂时无法读取，请检查网络后重试。', true);
+            if (dialog.isConnected && dialog.open) problem(form ? '无法确认提交结果，请重新读取原文核对。' : '暂时无法读取，请检查网络后重试。', true);
         } finally {
             clearTimeout(timeout);
             request = null;
+            close.disabled = posting = false;
             content.removeAttribute('aria-busy');
             content.inert = false;
             progress.disabled = false;
@@ -130,12 +140,21 @@
             if (url.pathname !== current?.pathname) return;
         } else {
             if (!detail.test(url.pathname) && !/^\/notifications\/\d+\/open$/.test(url.pathname)) return;
+            if (refreshing) {
+                event.preventDefault();
+                queued = link.href;
+                return;
+            }
+            opener = link.href;
             current = url;
+            draft = '';
+            content.replaceChildren();
+            progress.hidden = true;
             dialog.showModal();
         }
         event.preventDefault();
         load(url);
-    });
+    }, {signal});
 
     // components.js 首次提交时拦截并询问，确认后才通过 requestSubmit 进入这里。
     document.addEventListener('submit', event => {
@@ -145,16 +164,43 @@
         const url = new URL(form.action);
         if (url.origin !== location.origin || !['/sign', '/withdraw'].some(path => current.pathname + path === url.pathname)) return;
         load(url, form);
-    });
+    }, {signal});
 
     progress.addEventListener('click', jumpToProgress);
     close.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('cancel', event => {
+        if (posting) event.preventDefault();
+    });
     dialog.addEventListener('click', event => {
-        if (event.target === dialog && event.clientX < dialog.getBoundingClientRect().left) dialog.close();
+        if (!posting && event.target === dialog && event.clientX < dialog.getBoundingClientRect().left) dialog.close();
     });
-    dialog.addEventListener('close', () => {
+    dialog.addEventListener('close', async () => {
+        if (dialog.open || refreshing) return;
         request?.abort();
-        // 重新按原 URL 取数，已读筛选、页码和未读角标保持一致。
-        location.reload();
-    });
-})();
+        refreshing = true;
+        // 阅读、签收、撤回都可能影响分页、待办和角标，仅按当前筛选条件重取主内容。
+        const selected = new Set([...document.querySelectorAll('[form=mailBatch]:checked')].map(box => box.value));
+        const agenda = document.querySelector('.agenda')?.dataset.selected;
+        const updated = await navigate(location.href, {replace: true, preserveScroll: true});
+        refreshing = false;
+        if (document.getElementById('sidebar')?.dataset.actor !== actor) return;
+        if (updated) {
+            for (const box of document.querySelectorAll('[form=mailBatch]')) {
+                if (selected.has(box.value)) box.checked = true;
+            }
+            document.querySelector('[form=mailBatch]:checked')?.dispatchEvent(new Event('change'));
+            const panel = document.querySelector('.agenda');
+            if (panel && agenda !== undefined) {
+                panel.dataset.selected = agenda;
+                document.dispatchEvent(new Event('queueupdated'));
+            }
+        } else if (signal.aborted) return;
+        // 慢网下在列表更新期间点击了另一篇时，在新列表中定位该项再打开。
+        const link = [...document.querySelectorAll('main a[data-notice]')].find(a => a.href === (queued || opener));
+        link?.focus({preventScroll: true});
+        if (queued) {
+            queued = null;
+            link?.click();
+        }
+    }, {signal});
+});

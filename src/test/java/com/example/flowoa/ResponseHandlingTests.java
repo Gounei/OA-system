@@ -9,6 +9,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.resource.ResourceHttpRequestHandler;
+import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
+
+import com.example.flowoa.exception.BusinessException;
 
 import com.example.flowoa.web.GlobalExceptionHandler;
 
@@ -16,6 +19,19 @@ class ResponseHandlingTests {
     private final GlobalExceptionHandler errors = new GlobalExceptionHandler();
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
+
+    @Test
+    void inaccessibleDetailCannotRedirectBackToItselfAfterTransfer() {
+        request.setRequestURI("/tasks/3");
+        request.addHeader("Referer", "http://localhost:80/tasks/3?page=1");
+        var problem = new BusinessException("任务已转交");
+        var flash = new RedirectAttributesModelMap();
+        request.setMethod("POST");
+        assertThat(errors.handleBusinessException(problem, request, flash)).isEqualTo("redirect:/tasks/3?page=1");
+        request.setMethod("GET");
+        assertThat(errors.handleBusinessException(problem, request, flash)).isEqualTo("redirect:/dashboard");
+        assertThat(flash.getFlashAttributes().get("error")).isEqualTo("任务已转交");
+    }
 
     @Test
     void abortingAStaticFileCannotTriggerASecondHtmlResponse() throws IOException {

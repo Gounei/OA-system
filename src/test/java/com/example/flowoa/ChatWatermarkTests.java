@@ -89,6 +89,21 @@ class ChatWatermarkTests {
     }
 
     @Test
+    void inlineUpdateRetainsAuthorizationValidationAndAuditWithoutRedirect() throws Exception {
+        String url = UPDATE + "?inline=true";
+        mvc.perform(post(url).with(as("admin")).param("enabled", "false")).andExpect(status().isForbidden());
+        mvc.perform(post(url).with(as("hr")).with(csrf()).param("enabled", "false")).andExpect(status().isForbidden());
+        mvc.perform(post(url).with(as("admin")).with(csrf()).param("enabled", "true", "false"))
+                .andExpect(status().isBadRequest());
+        assertThat(changes()).isEmpty();
+        mvc.perform(post(url).with(as("admin")).with(csrf()).param("enabled", "false"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.actor").value(employee("admin").getId()))
+                .andExpect(jsonPath("$.enabled").value(false));
+        assertThat(changes()).hasSize(1);
+        checkSync("zhangwei", false);
+    }
+
+    @Test
     void unconfiguredPolicyShowsEachViewersIdentityInCompanyAndDirectChatsWithoutWritingSettings() throws Exception {
         assertThat(settings.count()).isZero();
         mvc.perform(get(PAGE).with(as("admin"))).andExpect(status().isOk())

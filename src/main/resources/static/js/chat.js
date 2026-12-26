@@ -1,13 +1,20 @@
-(() => {
-    const $ = id => document.getElementById(id);
-    const root = $('chat');
+FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
+    const root = document.getElementById('chat');
+    const $ = id => root.querySelector('#' + id);
     const watermark = root.querySelector('.chat-watermark');
     const watermarkLabel = watermark.querySelector('text');
-    const peer = Number(root.dataset.peer);
-    const company = peer === 0;
-    const url = '/api/chat/' + peer;
+    let peer = Number(root.dataset.peer);
+    let company = peer === 0;
+    let url = '/api/chat/' + peer;
     const scroll = $('chatScroll');
     const form = $('compose');
+    const input = $('chatBody');
+    const recent = $('recent');
+    let recentTop = 0;
+    // 从通讯录进来的新同事可能尚未收发过消息，不在最近会话接口中。
+    const initialPeer = {id: peer, name: root.dataset.name, enabled: !form.hidden, subtitle: $('peerInfo').textContent};
+    const drafts = new Map();
+    let room = new AbortController();
     const finder = $('chatFinder'), context = $('chatContext');
     let first = 0, last = null, incoming = 0, seenThrough = 0, readThrough = 0;
     let lastTime, chats = [], busy = false, queued = false, reading = false, catchingUp = false;
@@ -35,14 +42,16 @@
         return element;
     }
 
-    async function api(path, params) {
+    async function api(path, params, lifetime = room.signal) {
         const options = { cache: 'no-store', headers: { Accept: 'application/json' } };
         if (params) {
             options.method = 'POST';
             options.body = new URLSearchParams({ ...params, _csrf: root.dataset.token });
         }
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 12000);
+        const abort = () => controller.abort();
+        const timeout = setTimeout(abort, 12000);
+        lifetime.addEventListener('abort', abort, {once: true});
         try {
             const result = await fetch(path, {...options, signal: controller.signal});
             if (result.redirected || result.status === 401 || result.status === 403) {
@@ -50,13 +59,17 @@
             }
             if (result.status === 204) return;
             const data = await result.json();
+            lifetime.throwIfAborted();
             if (!result.ok) throw new Error(data.error || '请求未完成，请重试');
             if (data.actor != null && String(data.actor) !== root.dataset.actor) {
                 window.location.replace('/chat');
                 throw new Error('登录账号已切换');
             }
             return data;
-        } finally { clearTimeout(timeout); }
+        } finally {
+            lifetime.removeEventListener('abort', abort);
+            clearTimeout(timeout);
+        }
     }
 
     function message(error, fallback) {
@@ -65,6 +78,8 @@
 
     function list() {
         const term = $('filterChat').value.trim().toLowerCase();
+        if (recent.clientHeight) recentTop = recent.scrollTop;
+        const focused = recent.contains(document.activeElement) && document.activeElement.href;
         const nodes = [];
         for (const chat of chats) {
             const p = chat.peer;
@@ -84,10 +99,12 @@
             link.append(avatar, summary);
             nodes.push(link);
         }
-        $('recent').replaceChildren(...nodes);
+        recent.replaceChildren(...nodes);
+        if (focused) nodes.find(link => link.href === focused)?.focus({preventScroll: true});
+        recent.scrollTop = recentTop;
         $('noChats').hidden = !!nodes.length;
         $('noChats').textContent = '没有匹配的会话';
-        if (company && current()) $('peerInfo').textContent = current().peer.memberCount + ' 人';
+        if (current()) updatePeer(current().peer);
         const total = chats.reduce((sum, c) => sum + c.unread, 0);
         document.querySelectorAll('[data-chat-badge]').forEach(badge => {
             badge.classList.toggle('is-hidden', !total);
@@ -96,13 +113,23 @@
     }
     $('filterChat').oninput = list;
 
+    function updatePeer(person) {
+        root.dataset.name = person.name;
+        root.querySelector('.chat-room h2').textContent = person.name;
+        $('peerInfo').textContent = person.subtitle ?? (person.id === 0 ? person.memberCount + ' 人'
+            : [person.department, person.position].filter(Boolean).join(' · '));
+        form.hidden = !person.enabled;
+        $('peerDisabled').hidden = person.enabled;
+        input.placeholder = '发消息给' + person.name;
+    }
+
     const atBottom = () => scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 50;
     const liveVisible = () => inRoom() && !document.hidden && context.hidden && finder.hidden;
     const current = () => chats.find(c => c.peer.id === peer);
 
     function scheduleRead() {
         clearTimeout(readTimer);
-        if (incoming > seenThrough && liveVisible()) readTimer = setTimeout(acknowledge, 200);
+        if (!signal.aborted && incoming > seenThrough && liveVisible()) readTimer = setTimeout(acknowledge, 200);
     }
 
     // 只确认已滚动到末尾的来信。服务端用该条消息的发送时间和编号确定已读边界。
@@ -130,14 +157,16 @@
         if (!liveVisible() || reading || skippedUnread || !unread || incoming <= seenThrough) return;
         const through = visibleThrough();
         if (through < unread) return;
+        const session = room.signal;
         reading = true;
         try {
             await api(url + '/read', { through });
+            if (session.aborted) return;
             seenThrough = Math.max(seenThrough, through);
             sync();
         } catch {
             // 网络恢复后使用相同的实际接收边界再次确认。
-        } finally { reading = false; }
+        } finally { if (!session.aborted) reading = false; }
     }
 
     function receipt(el) {
@@ -268,7 +297,8 @@
 
     async function sync() {
         clearTimeout(timer);
-        if (document.hidden) return;
+        const session = room.signal;
+        if (document.hidden || session.aborted) return;
         if (busy) { queued = true; return; }
         busy = true;
         const target = navigation;
@@ -285,13 +315,15 @@
                 }
             }
             const data = await api('/api/chat' + query);
+            if (session.aborted) return;
+            root.querySelector('.chat-room').removeAttribute('aria-busy');
             const label = data.watermark || '';
             if (watermarkLabel.textContent !== label) watermarkLabel.textContent = label;
             watermark.hidden = !label;
             failures = 0;
             $('chatStatus').hidden = true;
-            if (!company && !data.chats.some(c => c.peer.id === peer)) {
-                data.chats.splice(1, 0, {peer: {id: peer, name: root.dataset.name}, preview: '暂无消息', unread: 0});
+            if (initialPeer.id && !data.chats.some(c => c.peer.id === initialPeer.id)) {
+                data.chats.splice(1, 0, {peer: initialPeer, preview: '暂无消息', unread: 0});
             }
             if (JSON.stringify(chats) !== JSON.stringify(data.chats) || !$('recent').children.length) {
                 chats = data.chats;
@@ -312,9 +344,11 @@
                     ? '回到最新 · ' + current().unread + ' 条未读' : '回到最新';
             }
         } catch (error) {
+            if (session.aborted) return;
             failures++;
             connectionError(error);
         } finally {
+            if (session.aborted) return;
             if (target) $('jump').disabled = $('newer').disabled = false;
             scheduleRead();
             busy = false;
@@ -327,6 +361,7 @@
     // 支持在历史定位窗口独立向前和向后翻页，不改变实时会话的续传位置。
     async function loadPage(button, pane, target, boundary, previous, version) {
         button.disabled = true;
+        const session = room.signal;
         const windowAtRequest = windowVersion;
         try {
             const path = previous ? '/history?before=' : '/newer?after=';
@@ -341,17 +376,19 @@
             if (previous) pane.scrollTop += pane.scrollHeight - height;
             if (target === $('messages') && batch.lines.length) first = batch.lines[0].id;
         } catch {
-            if (version == null || version === contextVersion) button.textContent = '加载失败，点击重试';
-        } finally { button.disabled = false; }
+            if (!session.aborted && (version == null || version === contextVersion)) button.textContent = '加载失败，点击重试';
+        } finally { if (!session.aborted) button.disabled = false; }
     }
 
     let contextVersion = 0;
     function finderVisible(visible) {
+        if (visible && recent.clientHeight) recentTop = recent.scrollTop;
         finder.hidden = !visible;
         root.classList.toggle('is-finding', visible);
         $('openFinder').setAttribute('aria-expanded', String(visible));
         if (visible) $('findTerm').focus();
         else {
+            recent.scrollTop = recentTop;
             $('openFinder').focus();
             scheduleRead();
         }
@@ -378,7 +415,7 @@
             pane.focus({preventScroll: true});
             const address = new URL(location.href);
             address.searchParams.set('messageId', id);
-            history.replaceState(null, '', address);
+            replace(address);
         } catch (error) {
             if (version !== contextVersion) return;
             $('contextStatus').textContent = message(error, '定位失败，请重试');
@@ -394,13 +431,14 @@
         $('contextLines').replaceChildren();
         const address = new URL(location.href);
         address.searchParams.delete('messageId');
-        history.replaceState(null, '', address);
+        replace(address);
         scroll.focus({preventScroll: true});
         navigate('latest');
     }
 
+    let request = 0;
     function setupFinder() {
-        let request = 0, term = '', before;
+        let term = '', before;
         const status = $('findStatus'), more = $('findMore'), results = $('matches');
         const find = async append => {
             const version = ++request;
@@ -465,12 +503,16 @@
             if (event.key !== 'Escape') return;
             if (!finder.hidden) finderVisible(false);
             else if (!context.hidden) returnLive();
-        });
-        const target = new URL(location.href).searchParams.get('messageId');
+        }, {signal});
+    }
+
+    function openContext(address) {
+        const target = address.searchParams.get('messageId');
         if (target && /^[1-9]\d*$/.test(target)) locate(Number(target));
     }
 
     setupFinder();
+    openContext(new URL(location.href));
     $('older').onclick = () => loadPage($('older'), scroll, $('messages'), first, true);
     $('newer').onclick = () => navigate('next');
     $('jump').onclick = () => {
@@ -487,7 +529,7 @@
         if (!inRoom()) finderVisible(false);
         list();
         sync();
-    });
+    }, {signal});
 
     // 待发送内容只保存在当前页。响应丢失后，重试和轮询回显均按同一个 clientId 确认。
     function removePending(clientId) {
@@ -495,7 +537,7 @@
         if (!entry) return;
         entry.element.remove();
         outbox.delete(clientId);
-        $('outbox').hidden = !outbox.size;
+        $('outbox').hidden = !$('outbox').childElementCount;
     }
 
     async function send(entry) {
@@ -503,12 +545,14 @@
         const state = node('span', '发送中…');
         element.replaceChildren(node('span', body, 'pending-body'), state);
         try {
-            await api(url + '/send', {body, clientId});
+            // 已发出的消息属于原会话，切换同事后仍等待其结果。
+            await api('/api/chat/' + entry.peer + '/send', {body, clientId}, signal);
+            if (signal.aborted) return;
             removePending(clientId);
-            if (catchingUp) navigate('latest');
+            if (entry.peer === peer && catchingUp) navigate('latest');
             else sync();
         } catch (error) {
-            if (!outbox.has(clientId)) return;
+            if (signal.aborted || !outbox.has(clientId)) return;
             state.textContent = message(error, '发送失败');
             state.className = 'pending-error';
             const retry = node('button', '重试', 'panel-link');
@@ -532,8 +576,7 @@
         }
     }
 
-    if (form) {
-        const input = $('chatBody');
+    function setupComposer() {
         const button = form.querySelector('button');
         function update() {
             $('sendError').textContent = '';
@@ -549,9 +592,9 @@
         form.onsubmit = event => {
             event.preventDefault();
             const body = input.value.trim();
-            if (!body) return;
+            if (!body || form.hidden) return;
             const clientId = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
-            const entry = {body, clientId, element: node('div', '', 'pending-message')};
+            const entry = {peer, body, clientId, element: node('div', '', 'pending-message')};
             outbox.set(clientId, entry);
             $('outbox').hidden = false;
             $('outbox').append(entry.element);
@@ -562,9 +605,107 @@
         };
         update();
     }
-    document.addEventListener('visibilitychange', sync);
-    window.addEventListener('online', sync);
-    window.addEventListener('focus', sync);
-    window.addEventListener('pageshow', event => { if (event.persisted) sync(); });
+    setupComposer();
+
+    function stopRoom() {
+        room.abort();
+        clearTimeout(timer);
+        clearTimeout(readTimer);
+        windowVersion++;
+        contextVersion++;
+        request++;
+    }
+
+    // 会话切换不重建左侧列表。消息窗口、回执边界、查找请求严格按会话隔离。
+    function switchRoom(person, address) {
+        const previous = peer;
+        if (input.value) drafts.set(peer, input.value);
+        else drafts.delete(peer);
+        stopRoom();
+        room = new AbortController();
+        peer = person.id;
+        company = peer === 0;
+        url = '/api/chat/' + peer;
+        root.dataset.peer = peer;
+        if (recent.clientHeight) recentTop = recent.scrollTop;
+        root.classList.toggle('has-peer', address.pathname !== '/chat');
+        const panel = root.querySelector('.chat-room');
+        panel.setAttribute('aria-busy', 'true');
+        updatePeer(person);
+        first = incoming = seenThrough = readThrough = failures = 0;
+        last = lastTime = navigation = null;
+        busy = queued = reading = catchingUp = skippedUnread = false;
+        readers = [];
+        root.classList.remove('is-finding');
+        finder.hidden = context.hidden = true;
+        $('openFinder').setAttribute('aria-expanded', 'false');
+        $('findTerm').value = '';
+        $('findStatus').textContent = '输入关键词查找聊天记录';
+        $('findStatus').hidden = false;
+        $('matches').replaceChildren();
+        $('contextLines').replaceChildren();
+        $('messages').replaceChildren();
+        $('backLive').textContent = '回到最新';
+        $('older').textContent = '查看更早消息';
+        for (const id of ['findMore', 'older', 'newer', 'jump', 'contextOlder', 'contextNewer']) {
+            $(id).hidden = true;
+            $(id).disabled = false;
+        }
+        $('noLines').hidden = $('chatStatus').hidden = true;
+        form.action = url + '/send';
+        input.value = drafts.get(peer) || '';
+        input.dispatchEvent(new Event('input'));
+        const pending = [...outbox.values()].filter(entry => entry.peer === peer);
+        $('outbox').replaceChildren(...pending.map(entry => entry.element));
+        $('outbox').hidden = !pending.length;
+
+        recent.querySelector('[aria-current]')?.removeAttribute('aria-current');
+        recent.scrollTop = recentTop;
+        const linkFor = id => recent.querySelector('[href="/chat/' + (id || 'company') + '"]');
+        if (inRoom()) {
+            linkFor(peer)?.setAttribute('aria-current', 'page');
+            if (mobile.matches) scroll.focus({preventScroll: true});
+        } else {
+            (linkFor(previous) || $('filterChat')).focus({preventScroll: true});
+        }
+        openContext(address);
+        sync();
+    }
+
+    function route(address, fromHistory) {
+        const match = /^\/chat(?:\/(company|\d+))?$/.exec(address.pathname);
+        if (!match) return false;
+        const id = Number(match[1]) || 0;
+        const person = chats.find(chat => chat.peer.id === id)?.peer
+            ?? (initialPeer.id === id ? initialPeer : null)
+            ?? (id === 0 ? {id, enabled: true, name: '全员群', subtitle: ''} : null);
+        if (!person) return false;
+        if (!fromHistory) {
+            if (address.href === location.href) return true;
+            if (!match[1] && history.state?.chatFromList) {
+                history.back();
+                return true;
+            }
+            push(address, {chatFromList: mobile.matches && location.pathname === '/chat'});
+        }
+        // 桌面端 /chat 默认展示全员群，点击已打开的群不应清空正在阅读的消息。
+        if (!mobile.matches && id === peer && context.hidden && !address.searchParams.has('messageId')) {
+            root.classList.toggle('has-peer', address.pathname !== '/chat');
+            return true;
+        }
+        switchRoom(person, address);
+        return true;
+    }
+    root.addEventListener('click', event => {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        const link = event.target.closest('a.chat-person, a.return-chats');
+        if (link && route(new URL(link.href), false)) event.preventDefault();
+    }, {signal});
+    onPop(address => route(address, true));
+    cleanup(stopRoom);
+    document.addEventListener('visibilitychange', sync, {signal});
+    window.addEventListener('online', sync, {signal});
+    window.addEventListener('focus', sync, {signal});
+    window.addEventListener('pageshow', event => { if (event.persisted) sync(); }, {signal});
     sync();
-})();
+});

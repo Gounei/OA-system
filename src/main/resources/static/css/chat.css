@@ -54,6 +54,11 @@
 #chatStatus, #jump { position: absolute; inset: 70px 12px auto auto; padding: 7px 12px; background: var(--amber-soft); color: var(--amber); font-size: 13px; border-radius: 6px; }
 #jump { top: auto; bottom: 160px; color: var(--primary); background: white; border: 1px solid var(--line); }
 @media (max-width: 800px) {
+    /* 列表与会话共用页面，打开会话后让输入区占满底部。 */
+    html:has(#chat.has-peer) { scroll-padding-bottom: 0; }
+    .chat-page:has(#chat.has-peer) .mobile-dock { display: none; }
+    .chat-page .mobile-dock ~ .main-area:has(#chat.has-peer) { padding-bottom: 0; }
+    .chat-page .mobile-dock ~ .main-area #chat.has-peer { height: calc(100dvh - 58px); }
     .chat-page .page-content { padding: 0; }
     #chat { height: calc(100dvh - 58px); min-height: 0; grid-template-columns: 100%; border: none; border-radius: 0; }
     #chat.has-peer .chat-index, #chat:not(.has-peer) .chat-room, #compose small { display: none; }

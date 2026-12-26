@@ -1,4 +1,4 @@
-(() => {
+FlowPage.register('invitation', () => {
     const letter = document.getElementById('letter');
     const people = document.getElementById('recipient');
     const draft = document.getElementById('emailDraft');
@@ -26,4 +26,4 @@
     people?.addEventListener('change', refresh);
     letter.addEventListener('input', refresh);
     refresh();
-})();
+});

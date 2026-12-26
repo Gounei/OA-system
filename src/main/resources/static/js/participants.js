@@ -1,4 +1,4 @@
-(() => {
+FlowPage.register('participants', ({cleanup}) => {
     const byId = id => document.getElementById(id);
     const form = byId('eventForm');
     const select = byId('guestIds');
@@ -13,6 +13,7 @@
     let page = 0;
     let request;
     let timer;
+    cleanup(() => { clearTimeout(timer); request?.abort(); });
     const isMeeting = !!form.elements.roomId;
     const editingShared = !!form.elements.editing.value && form.elements.inviteParticipants.value === 'true';
     let department = '';
@@ -158,4 +159,4 @@
     };
     select.addEventListener('change', displayGuests);
     displayGuests();
-})();
+});

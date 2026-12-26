@@ -1,4 +1,4 @@
-(() => {
+FlowPage.register('catalog', ({signal}) => {
     const filter = document.querySelector('#filterApps');
     const tabs = document.querySelector('.catalog-filters');
     tabs.hidden = false;
@@ -21,7 +21,7 @@
         document.querySelector('.filter-empty').hidden = !!document.querySelector('.app-group:not([hidden])');
     }
     filter.addEventListener('input', update);
-    window.addEventListener('pageshow', update);
+    window.addEventListener('pageshow', update, {signal});
     // 保留筛选和键盘焦点，服务端返回的最新清单是唯一可信结果。
     const directory = document.querySelector('.app-directory');
     let submitting = false;
@@ -32,10 +32,11 @@
         const form = event.target;
         const path = form.elements.path.value;
         try {
-            const response = await fetch(form.action, { method: 'POST', body: new FormData(form) });
+            const response = await fetch(form.action, { signal, method: 'POST', body: new FormData(form) });
             const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
             const next = doc.querySelector('.app-directory');
-            if (!response.ok || !next) {
+            if (signal.aborted) return;
+            if (doc.getElementById('sidebar')?.dataset.actor !== document.getElementById('sidebar').dataset.actor || !response.ok || !next) {
                 location.assign(response.redirected ? response.url : '/apps');
                 return;
             }
@@ -48,9 +49,9 @@
             const current = [...directory.querySelectorAll('form')].find(f => f.elements.path.value === path);
             current?.querySelector('button').focus({preventScroll: true});
         } catch {
-            location.reload();
+            if (!signal.aborted) FlowUI.notify('无法确认收藏状态，请稍后核对。', true);
         } finally {
             submitting = false;
         }
     });
-})();
+});

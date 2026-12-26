@@ -399,6 +399,9 @@ class RoleRouteTests {
             var update = post("/admin/security/chat-watermark").param("enabled", enabled);
             if (admin) assertThat(save(update)).isEqualTo("/admin/security");
             else denied(update);
+            var inline = post("/admin/security/chat-watermark?inline=true").param("enabled", enabled);
+            if (admin) expect(inline, 200, "SAVED");
+            else denied(inline);
         }
         var add = post("/calendar/rooms").param("name", "北区会议室").param("capacity", "8");
         var rename = post("/calendar/rooms/1").param("revision", "0").param("name", "东区会议室").param("capacity", "20");

@@ -22,6 +22,7 @@ const FlowUI = (() => {
                 const url = new URL(this.getUrl(query), location.href);
                 try {
                     const page = await people(url);
+                    if (!select.isConnected) return;
                     failed = false;
                     if (page.more) {
                         url.searchParams.set('page', Number(url.searchParams.get('page')) + 1);
@@ -29,6 +30,7 @@ const FlowUI = (() => {
                     }
                     done(page.items.map(p => ({value: String(p.id), text: [p.name, p.unit, p.code].filter(Boolean).join(' · ')})));
                 } catch {
+                    if (!select.isConnected) return;
                     failed = true;
                     this.setNextUrl(query, url.href);
                     done();
@@ -174,13 +176,14 @@ const FlowUI = (() => {
         resume();
     }
 
-    function notify(message) {
+    function notify(message, error = false) {
         const flash = document.createElement('div');
-        flash.className = 'flash flash-success';
-        flash.setAttribute('role', 'status');
+        flash.className = error ? 'flash flash-error' : 'flash flash-success';
+        flash.setAttribute('role', error ? 'alert' : 'status');
         flash.innerHTML = '<svg class="icon" aria-hidden="true"><use href="/icons.svg#check"></use></svg>' +
             '<span></span><button type="button" class="flash-close" data-dismiss aria-label="关闭">' +
             '<svg class="icon-sm"><use href="/icons.svg#x"></use></svg></button>';
+        if (error) flash.querySelector('use').setAttribute('href', '/icons.svg#alert-triangle');
         flash.querySelector('span').textContent = message;
         mountToast(flash);
     }
@@ -258,9 +261,13 @@ const FlowUI = (() => {
         format();
     }
 
-    document.querySelectorAll('select').forEach(enhanceSelect);
-    document.querySelectorAll('.money-control input').forEach(money);
-    document.querySelectorAll('[data-flash]').forEach(mountToast);
+    FlowPage.register('components', ({cleanup}) => {
+        const main = document.querySelector('.main-area > main');
+        main.querySelectorAll('select').forEach(enhanceSelect);
+        main.querySelectorAll('.money-control input').forEach(money);
+        main.querySelectorAll('[data-flash]').forEach(mountToast);
+        cleanup(() => main.querySelectorAll('select').forEach(select => select.tomselect?.destroy()));
+    });
     confirmations();
     tooltips();
     return { enhanceSelect, notify, moneyValue, people };

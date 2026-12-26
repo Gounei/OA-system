@@ -1,5 +1,6 @@
-(() => {
+FlowPage.register('month', ({signal, cleanup, replace, navigate}) => {
     let pending;
+    cleanup(() => pending?.abort());
     async function selectDay(link) {
         pending?.abort();
         const request = pending = new AbortController();
@@ -20,7 +21,7 @@
                 throw new Error();
             }
             if (pending !== request) return;
-            history.replaceState(history.state, '', link.href);
+            replace(link.href);
             const previous = layout.querySelector('.day[aria-current]');
             previous?.removeAttribute('aria-current');
             previous?.classList.remove('selected');
@@ -41,7 +42,7 @@
                 next.querySelector('h2').scrollIntoView({block: 'nearest'});
             }
         } catch (error) {
-            if (!request.signal.aborted) location.assign(link.href);
+            if (!request.signal.aborted) navigate(link.href);
         } finally {
             if (pending === request) {
                 layout.removeAttribute('aria-busy');
@@ -59,12 +60,12 @@
         if (!day) return;
         event.preventDefault();
         selectDay(day);
-    });
+    }, {signal});
     document.addEventListener('keydown', event => {
         const picker = document.querySelector('.month-switch');
         if (event.key === 'Escape' && picker.open) {
             picker.open = false;
             picker.querySelector('summary').focus();
         }
-    });
-})();
+    }, {signal});
+});

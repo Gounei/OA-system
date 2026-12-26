@@ -1,6 +1,6 @@
+'use strict';
 // 仅增强编辑体验。字段解析失败时保留原文本和服务端校验信息。
-(() => {
-    'use strict';
+FlowPage.register('workflow', ({signal}) => {
     const text = document.getElementById('stepsText');
     const template = document.getElementById('stepTemplate');
     const rows = document.getElementById('stepRows');
@@ -114,7 +114,7 @@
         trial.disabled = true;
         result.textContent = '正在试算…';
         try {
-            const response = await fetch(text.form.action + '/trial', { method: 'POST', body: new FormData(text.form) });
+            const response = await fetch(text.form.action + '/trial', { signal, method: 'POST', body: new FormData(text.form) });
             const data = await response.json();
             if (revision !== revisionAtStart) return;
             result.classList.toggle('field-error', !response.ok);
@@ -137,4 +137,4 @@
         }
     });
     document.getElementById('stepEditor').hidden = false;
-})();
+});

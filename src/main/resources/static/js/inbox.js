@@ -1,16 +1,11 @@
 // 宽屏只加载当前审批任务的单据片段。无脚本或窄屏时，列表链接仍可直接打开单据。
-(() => {
-    'use strict';
+'use strict';
+FlowPage.register('inbox', ({signal, cleanup, context, replace, navigate, beforeLeave}) => {
     const inbox = document.querySelector('.inbox');
-    const returnKey = 'flowoa.queue.return';
-    let restored;
-    try {
-        restored = JSON.parse(sessionStorage.getItem(returnKey));
-        sessionStorage.removeItem(returnKey);
-    } catch { /* 禁用存储时不恢复滚动位置。 */ }
-    if (restored && Date.now() - restored.time < 30000) {
-        FlowUI.notify(restored.message);
-    }
+    // 连续审批只在同一账号、同一次页面切换中传递草稿，不能写入历史记录或本地存储。
+    const saved = context.queue;
+    let restored = saved && saved.actor === document.getElementById('sidebar')?.dataset.actor ? saved : null;
+    if (restored) FlowUI.notify(restored.message);
     if (!inbox) return;
 
     const desktop = matchMedia('(min-width: 1024px)');
@@ -39,7 +34,9 @@
         else body.scrollTop += timeline.getBoundingClientRect().top - body.getBoundingClientRect().top - 56;
     });
     body.addEventListener('scroll', updateJump, { passive: true });
-    new ResizeObserver(updateJump).observe(body);
+    const observer = new ResizeObserver(updateJump);
+    observer.observe(body);
+    cleanup(() => observer.disconnect());
     const requested = new URL(location.href).searchParams.get('selected');
     if (requested && !links.some(item => item.dataset.id === requested)) {
         const notice = document.createElement('p');
@@ -49,10 +46,13 @@
         inbox.before(notice);
         return;
     }
-    const drafts = new Map();
+    const drafts = restored?.drafts || new Map();
     let selected = links.find(item => item.dataset.id === requested) || links[0];
     let request;
     let sending = false;
+    let posting = false;
+    cleanup(() => request?.abort());
+    beforeLeave(() => !posting);
 
     function say(message) {
         status.hidden = !message;
@@ -61,6 +61,7 @@
 
     async function preview(link, signal) {
         const response = await fetch(link.dataset.preview, { cache: 'no-store', signal });
+        signal.throwIfAborted();
         if (response.redirected && new URL(response.url).pathname === '/login') {
             location.assign('/login');
             throw new Error('请重新登录');
@@ -90,9 +91,16 @@
         collaborate.hidden = true;
         open.href = link.href;
         jump.disabled = true;
-        body.replaceChildren();
-        tools.replaceChildren();
-        say('正在读取申请…');
+        // 快速切换时原预览与新预览原子交替。等待期间禁止操作上一单。
+        body.inert = tools.inert = true;
+        reader.setAttribute('aria-busy', 'true');
+        function clearPreview(message) {
+            if (signal.aborted) return;
+            body.replaceChildren();
+            tools.replaceChildren();
+            say(message);
+        }
+        const loading = setTimeout(() => clearPreview('正在读取申请…'), 150);
         try {
             const panel = await preview(link, signal);
             if (signal.aborted || selected !== link) return;
@@ -102,40 +110,52 @@
             collaborate.href = link.href + '#collaboration';
             collaborate.textContent = panel.dataset.signer === 'true' ? '加签 / 抄送' : '抄送';
             collaborate.hidden = false;
-            body.append(detail);
+            body.replaceChildren(detail);
             body.scrollTop = 0;
             // 保留后端渲染的操作地址和 CSRF 字段。意见草稿只存在当前页面内。
             const comment = form.elements.comment;
             comment.value = drafts.get(link.dataset.task) || '';
             comment.addEventListener('input', () => drafts.set(link.dataset.task, comment.value));
             form.addEventListener('submit', decide);
-            tools.append(form);
+            tools.replaceChildren(form);
             say('');
             updateJump();
         } catch (error) {
-            if (!signal.aborted) say('暂时无法读取详情，请点击右上角查看完整单据。');
+            clearPreview('暂时无法读取详情，请点击右上角查看完整单据。');
+        } finally {
+            clearTimeout(loading);
+            if (!signal.aborted) {
+                body.inert = tools.inert = false;
+                reader.removeAttribute('aria-busy');
+            }
         }
     }
 
     async function decide(event) {
         if (event.defaultPrevented) return;
         event.preventDefault();
-        if (sending || !event.submitter) return;
+        if (sending || tools.inert || !event.submitter) return;
         const form = event.currentTarget;
         const data = new FormData(form);
         data.set('decision', event.submitter.value);
-        sending = true;
+        sending = posting = true;
         form.querySelectorAll('textarea,button').forEach(el => el.disabled = true);
         say('正在提交审批…');
+        let nextQueue;
         try {
             const target = new URL(form.action);
             target.searchParams.set('inline', 'true');
-            const response = await fetch(target, { method: 'POST', body: data, headers: { Accept: 'application/json' } });
+            const response = await fetch(target, {
+                method: 'POST', body: data, headers: { Accept: 'application/json' },
+                signal: AbortSignal.any([signal, AbortSignal.timeout(30000)])
+            });
+            if (signal.aborted) return;
             if (response.redirected && new URL(response.url).pathname === '/login') {
                 location.assign('/login');
                 return;
             }
             const result = await response.json();
+            if (signal.aborted) return;
             if (String(result.applicationId) !== selected.dataset.id || String(result.taskId) !== selected.dataset.task) {
                 throw new Error('审批响应与当前单据不符');
             }
@@ -160,14 +180,23 @@
             if (page) url.searchParams.set('page', page);
             if (next) url.searchParams.set('selected', next.dataset.id);
             say(message);
-            try {
-                sessionStorage.setItem(returnKey, JSON.stringify({ message, top: list.scrollTop, time: Date.now() }));
-            } catch { /* 队列会从下一笔继续。 */ }
-            location.replace(url);
+            nextQueue = url;
+            posting = false;
+            drafts.delete(selected.dataset.task);
+            const queue = { actor: inbox.dataset.actor, message, top: list.scrollTop, drafts };
+            if (await navigate(url, {replace: true, preserveScroll: true, context: {queue}})) return;
         } catch {
-            // 网络异常时无法确认服务端是否已处理，禁止重复提交当前表单。
-            say('未能确认处理结果，请刷新待办核对。');
-            sending = false;
+            // 只提供 GET 复核入口，网络中断后不重发决定。
+        } finally {
+            posting = false;
+        }
+        if (!signal.aborted) {
+            say(nextQueue ? '审批已提交，暂时无法读取下一项。' : '未能确认处理结果，请核对待办。');
+            const retry = document.createElement('a');
+            retry.className = 'panel-link';
+            retry.href = nextQueue || location.href;
+            retry.textContent = '刷新待办';
+            status.append(retry);
         }
     }
 
@@ -178,7 +207,7 @@
         if (sending || (link === selected && tools.querySelector('button:enabled'))) return;
         const url = new URL(location.href);
         url.searchParams.set('selected', link.dataset.id);
-        history.replaceState(null, '', url);
+        replace(url);
         show(link);
     });
 
@@ -192,6 +221,6 @@
         }
         selected.scrollIntoView({block: 'nearest', behavior: 'instant'});
     }
-    desktop.addEventListener('change', layout);
+    desktop.addEventListener('change', layout, {signal});
     layout();
-})();
+});

@@ -26,3 +26,4 @@
     .delegation-form, .delegation-row, .delegation-log .panel-head { padding: 16px; }
     .delegation-form .date-control > input[type="text"] { padding-inline: 8px 32px; }
 }
+.delegation-form [data-discard][hidden] { display: none; }

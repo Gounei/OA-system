@@ -1,4 +1,4 @@
-(() => {
+FlowPage.register('dashboard', ({signal, cleanup, replace, navigate}) => {
     // 跨天的日程按可见日期展示，切换日期仅影响本区和新建入口。
     function showDay(root, date) {
         const days = [...root.querySelectorAll('[data-date]')];
@@ -28,12 +28,13 @@
         const kind = panel.dataset.kind;
         if (kind === 'all') url.searchParams.delete('queueKind');
         else url.searchParams.set('queueKind', kind);
-        if (url.href !== location.href) history.replaceState(history.state, '', url);
+        if (url.href !== location.href) replace(url);
         const active = panel.querySelector('.desk-filters [aria-current]');
         if (active) active.parentNode.scrollLeft = active.offsetLeft - active.parentNode.offsetLeft - 20;
     }
 
     let pending;
+    cleanup(() => pending?.abort());
     async function switchQueue(link) {
         const panel = link.closest('.awaiting');
         pending?.abort();
@@ -56,7 +57,7 @@
                 (next.querySelector('[aria-current]') || next.querySelector('.panel-link')).focus({preventScroll: true});
             }
         } catch (error) {
-            if (!request.signal.aborted && panel.isConnected) location.assign(link.href);
+            if (!request.signal.aborted && panel.isConnected) navigate(link.href);
         } finally {
             if (pending === request) panel.removeAttribute('aria-busy');
         }
@@ -81,7 +82,7 @@
             root.querySelector('[aria-current]')?.focus({preventScroll: true});
             showDay(root, '');
         }
-    });
-    document.addEventListener('queueupdated', syncDashboard);
+    }, {signal});
+    document.addEventListener('queueupdated', syncDashboard, {signal});
     syncDashboard();
-})();
+});

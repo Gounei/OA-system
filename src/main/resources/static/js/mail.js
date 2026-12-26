@@ -1,12 +1,21 @@
-(() => {
-    'use strict';
-    const $ = id => document.getElementById(id);
-    const app = $('mailApp');
+'use strict';
+FlowPage.register('mail', ({signal, cleanup, onPop, beforeLeave, push, replace}) => {
+    const app = document.getElementById('mailApp');
+    // 异步结果只属于这一次打开的邮箱，不能写到下次进入时的同名控件上。
+    const $ = id => app.querySelector('#' + id);
     const workspace = app.querySelector('.mail-workspace');
     const narrow = matchMedia('(max-width: 760px)');
     const folders = {inbox: '收件箱', drafts: '草稿箱', sent: '已发送'};
     const state = {folder: 'inbox', query: '', rows: [], current: null, unread: 0, drafts: 0, total: 0};
-    let composer, edits = 0, listRequest = 0, readRequest = 0, refreshTimer, searchTimer, toastTimer;
+    let composer, edits = 0, listRequest = 0, readRequest = 0, refreshTimer, searchTimer, toastTimer, polling;
+    cleanup(() => {
+        listRequest++;
+        readRequest++;
+        clearInterval(polling);
+        clearTimeout(refreshTimer);
+        clearTimeout(searchTimer);
+        clearTimeout(toastTimer);
+    });
 
     function element(tag, className, text) {
         const e = document.createElement(tag);
@@ -26,6 +35,7 @@
     }
 
     function toast(text) {
+        if (signal.aborted) return;
         clearTimeout(toastTimer);
         $('mailToast').textContent = text;
         $('mailToast').hidden = false;
@@ -40,7 +50,7 @@
         let response;
         try {
             response = await fetch('/api/mail/' + path, {
-                method, headers, cache: 'no-store', redirect: 'manual',
+                method, headers, signal, cache: 'no-store', redirect: 'manual',
                 body: data && (form ? data : JSON.stringify(data))
             });
         } catch {
@@ -99,6 +109,10 @@
         if (active) rows.find(row => row.dataset.id === active)?.focus({preventScroll: true});
     }
 
+    function listed(id) {
+        return Array.from($('mailList').children).find(row => row.dataset.id === id);
+    }
+
     function badge(id, count) {
         $(id).textContent = count > 99 ? '99+' : count || '';
     }
@@ -114,13 +128,14 @@
     }
 
     // 浏览器只记录文件夹和不透明的邮件编号。搜索词、收件地址和草稿内容不进入历史。
-    function setRoute(message, replace = false) {
+    function setRoute(message, overwrite = false) {
+        if (signal.aborted || location.pathname !== '/mail') return;
         const params = new URLSearchParams();
         if (state.folder !== 'inbox') params.set('folder', state.folder);
         if (message) params.set('message', message);
-        const url = location.pathname + (params.size ? '?' + params : '');
+        const url = '/mail' + (params.size ? '?' + params : '');
         if (url === location.pathname + location.search) return;
-        history[replace ? 'replaceState' : 'pushState']({mailReader: !!message}, '', url);
+        (overwrite ? replace : push)(url, {mailReader: !!message});
     }
 
     function restoreRoute(initial = false) {
@@ -139,7 +154,7 @@
         const contact = params.get('composeTo');
         if (initial && /^[1-9]\d{0,18}$/.test(contact || '')) {
             request('contacts/' + contact).then(person => {
-                if (!composer.isEditing()) composer.edit({to: [person]});
+                if (!signal.aborted && !composer.isEditing()) composer.edit({to: [person]});
             }).catch(e => toast(e.message));
         }
     }
@@ -205,7 +220,7 @@
     }
 
     async function load(reset = false, more = false, background = false, message = null) {
-        const requestId = ++listRequest, revision = edits;
+        const requestId = ++listRequest, revision = edits, reading = readRequest;
         const offset = more ? state.rows.length : 0;
         if (reset) {
             $('mailList').inert = false;
@@ -238,6 +253,8 @@
             state.total = page.total;
             renderRows();
             updateListStatus();
+            // 列表请求期间用户已返回或打开其他邮件，不再恢复先前的阅读区。
+            if (reading !== readRequest) return;
             if (message) openMail({id: message}, false, true);
             else if (reset && !narrow.matches && state.folder !== 'drafts' && state.rows[0]?.seen) openMail(state.rows[0], true);
         } catch (error) {
@@ -292,11 +309,13 @@
             m.attachments.forEach((file, i) => {
                 const link = element('a', 'mail-attachment');
                 link.href = '/api/mail/messages/' + encodeURIComponent(m.id) + '/attachments/' + i;
+                link.dataset.nativeNav = '';
                 link.append(icon('clip'), element('span', '', file.name), element('small', '', size(file.size)), icon('mail-download'));
                 links.append(link);
             });
             markLabel();
-            renderRows();
+            $('mailList').querySelector('[aria-current]')?.removeAttribute('aria-current');
+            listed(m.id)?.setAttribute('aria-current', 'true');
             if (!preview && !m.seen && m.folder === 'inbox') await mark(m, true);
         } catch (error) {
             if (serial !== readRequest) return;
@@ -322,7 +341,7 @@
                 row.seen = seen;
                 state.unread = Math.max(0, state.unread + (seen ? -1 : 1));
                 badge('mailUnread', state.unread);
-                renderRows();
+                listed(m.id)?.classList.toggle('unread', !seen);
             }
             markLabel();
         } catch (error) { toast(error.message); }
@@ -330,9 +349,11 @@
     }
 
     async function connect() {
+        clearTimeout(refreshTimer);
         $('mailRetry').hidden = true;
         try {
             const session = await request('session');
+            if (signal.aborted) return;
             state.self = session.self;
             app.dataset.mode = session.mode;
             app.dataset.address = session.self.email;
@@ -340,7 +361,8 @@
             $('mailAddress').textContent = session.self.email;
             $('mailOffline').hidden = true;
             workspace.hidden = false;
-            composer = createMailComposer({$, state, request, toast, icon, element, size, fullNames, date, onEdit});
+            composer = createMailComposer({$, state, request, toast, icon, element, size, fullNames, date, onEdit,
+                signal, cleanup, beforeLeave});
             $('mailCompose').onclick = () => composer.edit();
             $('mailReply').onclick = () => composer.respond(state.current, 'reply');
             $('mailReplyAll').onclick = () => composer.respond(state.current, 'all');
@@ -367,19 +389,23 @@
                 setRoute(null, true);
                 searchTimer = setTimeout(() => load(true), 280);
             };
-            window.addEventListener('popstate', () => restoreRoute());
+            onPop(url => {
+                if (url.pathname !== '/mail' || url.searchParams.has('composeTo')) return false;
+                restoreRoute();
+                return true;
+            });
             restoreRoute(true);
-            setInterval(() => {
+            polling = setInterval(() => {
                 if (!document.hidden && !state.query && state.rows.length <= 30 && !composer.isEditing()) load(false, false, true);
             }, 30000);
         } catch (error) {
+            if (signal.aborted) return;
             $('mailOffline').querySelector('p').textContent = error.message;
             $('mailRetry').hidden = false;
-            clearTimeout(refreshTimer);
             if (error.status === 503) refreshTimer = setTimeout(connect, 5000);
         }
     }
 
     $('mailRetry').onclick = connect;
     connect();
-})();
+});

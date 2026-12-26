@@ -65,7 +65,8 @@ async function queue(owner, manager) {
     assert.equal(new URL(manager.url()).searchParams.get('sort'), 'asc');
 
     await manager.goto('/approvals?selected=' + first + '&keyword=' + encodeURIComponent(tag));
-    const wait = id => manager.locator('[data-decision-form] input[name="applicationId"][value="' + id + '"]')
+    // 完整单据也有审批表单，异步返回时只等待队列内的预览表单。
+    const wait = id => manager.locator('.reader-tools [data-decision-form] input[name="applicationId"][value="' + id + '"]')
         .waitFor({state: 'attached'});
     const select = async id => {
         await manager.click('.task-link[data-id="' + id + '"]');
@@ -80,12 +81,16 @@ async function queue(owner, manager) {
     assert.equal(await manager.inputValue('#comment'), '第一份的独立意见');
     assert.equal(await manager.locator('.reader [data-document]').count(), 1);
     assert.equal(await manager.locator('.reader .sidebar,.reader #copyForm').count(), 0);
+    const topbar = await manager.locator('.topbar').elementHandle();
     const result = manager.waitForResponse(r => r.url().includes('/decide?inline=true'));
     await manager.click('.reader-tools button[value=approve]');
     const response = await result;
     assert.equal(response.status(), 200);
     assert.match(response.headers()['content-type'], /application\/json/);
     await wait(second);
+    assert.ok(await topbar.evaluate(node => node.isConnected), '连续审批应保留顶栏');
+    assert.equal(await manager.inputValue('#comment'), '第二份的独立意见');
+    assert.equal(await manager.locator('.task-link[data-id="' + first + '"]').count(), 0);
     await manager.click('[data-open-detail]');
     await manager.locator('.back-link').filter({hasText: '返回待办审批'}).click();
     await wait(second);

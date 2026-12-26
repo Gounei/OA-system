@@ -37,7 +37,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html { scrollbar-gutter: stable; }
 body {
     margin: 0;
     min-height: 100vh;
@@ -233,7 +233,7 @@ h1, h2, h3, h4, h5, p { margin-top: 0; }
 .avatar-lg { width: 56px; height: 56px; font-size: 20px; }
 .avatar-xl { width: 92px; height: 92px; font-size: 32px; border: 4px solid white; }
 @media (min-width: 961px) {
-    body:not(.sidebar-folded) .approval-shortcut { display: none; }
+    html:not(.sidebar-folded) body:not(.sidebar-folded) .approval-shortcut { display: none; }
     .sidebar-folded .sidebar { display: none; }
     .sidebar-folded .main-area { margin-left: 0; }
 }
@@ -574,3 +574,17 @@ input[readonly] { color: var(--muted); background: var(--surface-soft); box-shad
     .sidebar-open .mobile-dock { visibility: hidden; }
     .chat-page .mobile-dock ~ .main-area #chat { height: calc(100dvh - 58px - var(--dock-height)); }
 }
+
+
+/* 快速切页不加遮罩。仅在等待响应时显示细线，原内容一直保留到新内容就绪。 */
+.navigating::before {
+    content: ""; position: fixed; top: 0; left: 0; z-index: 2000; pointer-events: none;
+    height: 2px; width: 100%; transform-origin: left; transform: scaleX(0);
+    background: var(--primary, #2563eb);
+    animation: page-loading 2.5s .18s ease-out forwards;
+}
+@keyframes page-loading { to { transform: scaleX(.92); } }
+@media (prefers-reduced-motion: reduce) {
+    .navigating::before { animation: none; transform: none; }
+}
+.main-area > main[tabindex="-1"]:focus { outline: none; }

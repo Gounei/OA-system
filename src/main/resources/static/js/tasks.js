@@ -1,4 +1,4 @@
-(() => {
+FlowPage.register('tasks', () => {
     const due = document.getElementById('due');
     due?.addEventListener('change', () => due.form.requestSubmit());
 
@@ -20,4 +20,4 @@
         IMask(time, { mask: '00:00', overwrite: true, prepare: value => value.normalize('NFKC') }).on('accept', validate);
     } else time.addEventListener('input', validate);
     validate();
-})();
+});

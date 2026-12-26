@@ -86,6 +86,15 @@ flowchart TD
 | [统一认证](../src/main/java/com/example/flowoa/sso) · [员工服务门户](../src/main/java/com/example/flowportal) | 本机服务管理、OIDC 客户端注册及独立门户 |
 | [设计说明](DESIGN.md) · [自动化测试](../src/test) · [验收清单](ACCEPTANCE.md) | 数据模型、审批时序、回归用例与验收范围 |
 
+### 工作空间内的无刷新导航
+
+[导航脚本](../src/main/resources/static/js/navigation.js) 接管已登录工作空间的同源链接与表单。直接打开地址时仍能得到完整的 Thymeleaf 页面。站内跳转等待新页面、样式和脚本准备好，再一次替换主内容，按最新响应同步导航选中项、姓名和计数。浏览器历史只存导航位置和模块状态，不把业务页面、审批意见和聊天内容写入历史。登录、退出、跨站链接、下载和新窗口保留浏览器原生行为。
+
+- **局部操作**　水印开关只提交一次并更新当前按钮。聊天、邮件和日历通过各自的接口更新会话、阅读区和日程。关闭公告、连续审批和常规筛选按当前条件重新获取服务端页面，复用侧栏和顶栏。
+- **页面脚本**　把模块脚本放在模板的 `body` 末尾，使用 `FlowPage.register('文件名去掉扩展名', init)` 注册初始化函数。每次进入页面调用一次。全局事件使用作用域的 `signal`，轮询、观察器和第三方控件使用 `cleanup(fn)` 释放。页面内导航使用 `push`、`replace` 和 `onPop`，未存稿保护使用 `beforeLeave`。
+- **请求失败**　新的读取可取消较早的读取。普通表单写入期间拦截重复提交，保留原有校验、确认对话框、提交按钮值、附件及 CSRF 字段。超时或中断后先核对记录，客户端不会自动重放写请求。
+- **验证**　[导航回归](../src/test/browser/navigation.cjs) 检查五个角色登录后的文档请求次数、导航节点身份、后退与前进、慢请求、重复点击和未保存修改。[聊天回归](../src/test/browser/chat-navigation.cjs) 通过可控的延迟响应检查不同会话间的输入、阅读位置与轮询隔离。
+
 ## 配置说明
 
 [基础配置](../src/main/resources/application.yml) 默认选择 [demo](../src/main/resources/application-demo.yml)。切换存储或运行隔离验证时，请分别核对 [mysql](../src/main/resources/application-mysql.yml) 和 [sso](../src/main/resources/application-sso.yml) 的覆盖项。
@@ -230,7 +239,7 @@ sh ./mvnw test
 | 测试 | 依赖与触发方式 | 重点检查 |
 | --- | --- | --- |
 | [Redis 恢复](../src/test/java/com/example/flowoa/RedisRecoveryTests.java) | `-Doa.redis.test=true`，PATH 中需有 `redis-server` | 启动临时实例，检查缓存隔离、断线降级与恢复 |
-| [浏览器业务回归](../src/test/browser/approval.cjs) | `-Doa.browser.test=true`，需 Node.js、Chrome 和 `playwright-core` | 多角色审批、工作台、移动端、通讯录、日程、任务及公告。另运行审批导航、员工生命周期、消息与邮箱交互、跨页面回归四个脚本，每个脚本重建内存库 |
+| [浏览器业务回归](../src/test/browser/approval.cjs) | `-Doa.browser.test=true`，需 Node.js、Chrome 和 `playwright-core` | 多角色审批、工作台、移动端、通讯录、日程、任务及公告。另运行审批导航、员工生命周期、消息与邮箱交互、跨页面回归、五角色导航及会话切换六个脚本，每个脚本重建内存库 |
 | [单点登录浏览器验证](../src/test/browser/sso.cjs) | 另行启动 OA 并执行脚本，见 [SSO 验证步骤](SSO.md#自动化验证) | 五个角色密码登录、三个预置身份跨应用免登、双向退出、门户令牌校验、未绑定账号与停用拦截 |
 | [邮箱网页验收](../src/test/browser/mail.cjs) | OA 和本地邮件服务就绪，使用浏览器回归依赖 | 选人、自动存稿、跨账号收发、手机回复和附件校验 |
 | [五角色邮箱回归](../src/test/browser/mail-roles.cjs) | 仅在单独的本机测试环境运行，临时邮箱需与日常环境隔离。设好上述浏览器依赖后执行 `OA_E2E_URL=http://127.0.0.1:18971 node src/test/browser/mail-roles.cjs`，按实际端口调整 | 五个角色之间真实投递，核对抄送、附件、草稿、转发与阅读状态 |

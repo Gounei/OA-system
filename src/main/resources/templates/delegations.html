@@ -50,6 +50,7 @@
                             <textarea th:field="*{reason}" rows="2" maxlength="200" placeholder="选填，例如负责人出差"></textarea>
                         </div>
                         <button type="submit" class="btn btn-primary">保存安排</button>
+                        <button type="button" class="btn btn-ghost" data-discard hidden>放弃修改</button>
                     </form>
                 </section>
                 <section class="panel delegation-log" th:fragment="history" data-delegation-history
@@ -93,36 +94,5 @@
 <script th:src="@{/webjars/air-datepicker/3.6.0/air-datepicker.js}"></script>
 <script th:src="@{/js/date-range.js}"></script>
 <script th:src="@{/js/delegations.js}"></script>
-<script>
-    for (const field of document.querySelectorAll('[data-delegation-time]')) {
-        if (window.IMask) IMask(field, { mask: '00:00', overwrite: true, prepare: v => v.normalize('NFKC') });
-        field.addEventListener('input', () => {
-            field.setCustomValidity(!field.value || /^([01]\d|2[0-3]):[0-5]\d$/.test(field.value)
-                ? '' : '请输入有效时间，例如 09:30');
-        });
-    }
-    const period = document.querySelector('.delegation-form .request-period');
-    if (period) {
-        const {startDate, startTime, endDate, endTime} = period.closest('form').elements;
-        const immediate = document.getElementById('immediateHint');
-        let effectTimer;
-        function refreshEffect() {
-            clearTimeout(effectTimer);
-            const start = Date.parse(startDate.value + 'T' + startTime.value + ':00+08:00');
-            const end = Date.parse(endDate.value + 'T' + endTime.value + ':00+08:00');
-            const now = Date.now();
-            const valid = [startDate, startTime, endDate, endTime].every(input => input.validity.valid) && start < end;
-            immediate.hidden = !valid || !(start <= now && now < end);
-            if (valid && now < end) {
-                const next = now < start ? start : end;
-                effectTimer = setTimeout(refreshEffect, Math.min(next - now, 86400000));
-            }
-        }
-        period.addEventListener('input', refreshEffect);
-        period.addEventListener('validitychange', refreshEffect);
-        window.addEventListener('pageshow', refreshEffect);
-        refreshEffect();
-    }
-</script>
 </body>
 </html>

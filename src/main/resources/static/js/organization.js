@@ -1,4 +1,4 @@
-(() => {
+FlowPage.register('organization', ({cleanup}) => {
     const relationHint = document.querySelector('[data-move-impact]');
     if (relationHint) {
         const parent = document.getElementById('parentId');
@@ -39,9 +39,9 @@
             refresh();
         });
     }
-})();
+});
 
-(() => {
+FlowPage.register('organization', ({cleanup}) => {
     const preview = document.querySelector('[data-approval-preview]');
     if (!preview) return;
     const manager = document.getElementById('managerId');
@@ -50,6 +50,7 @@
     const message = preview.querySelector('[role=status]');
     const submit = manager.form.querySelector('button[type=submit]');
     let pending;
+    cleanup(() => pending?.abort());
 
     async function check() {
         pending?.abort();
@@ -80,4 +81,4 @@
 
     manager.addEventListener('change', check);
     delegate.addEventListener('change', check);
-})();
+});

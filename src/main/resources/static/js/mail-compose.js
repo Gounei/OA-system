@@ -1,7 +1,8 @@
 'use strict';
-function createMailComposer({$, state, request, toast, icon, element, size, fullNames, date, onEdit}) {
+function createMailComposer({$, state, request, toast, icon, element, size, fullNames, date, onEdit,
+    signal, cleanup, beforeLeave}) {
     const box = $('mailComposer'), picker = $('mailPicker'), suggestions = $('mailSuggestions');
-    const {restore, minimize, close: closeWindow} = createMailWindow($, () => { suggestions.hidden = true; });
+    const {restore, minimize, close: closeWindow} = createMailWindow($, () => { suggestions.hidden = true; }, signal);
     const inputs = {to: $('mailTo'), cc: $('mailCc')};
     let draft, timer, busy = false, picking, chosen, matches = [], highlight = 0;
     const address = p => p.email.toLowerCase();
@@ -9,12 +10,21 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
     let directoryRows = [], nextPage = 0, directoryVersion = 0, searchTimer, suggestionTimer, suggestionVersion = 0;
     const resolving = {};
     let validating = false;
+    cleanup(() => {
+        clearTimeout(timer);
+        clearTimeout(searchTimer);
+        clearTimeout(suggestionTimer);
+        directoryVersion++;
+        suggestionVersion++;
+        closeWindow();
+    });
     const uid = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16)).join('-');
     function error(message = '') {
         $('mailEditError').textContent = message;
         $('mailEditError').hidden = !message;
     }
     function changed() {
+        if (signal.aborted) return;
         error();
         draft.revision++;
         draft.requestId = uid();
@@ -77,6 +87,7 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
         suggestionVersion++;
     }
     function confirmAction(title, action) {
+        if (signal.aborted) return false;
         const dialog = $('mailConfirm');
         $('mailQuestion').textContent = title;
         $('mailConfirmOk').textContent = action;
@@ -153,7 +164,7 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
         return true;
     }
     async function edit(message) {
-        if (busy || validating) return;
+        if (busy || validating || signal.aborted) return;
         if (draft) {
             if (!message || (message.id && message.id === draft.id)) return restore();
             if (!await complete('save')) return;
@@ -253,7 +264,7 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
         if (pending?.editing === editing && pending.value === value) return pending.task;
         const terms = value.split(/[,;，；、\s]+/).filter(Boolean);
         const task = request('contacts/resolve', 'POST', terms).then(people => {
-            if (draft !== editing || value !== input.value.trim()) return false;
+            if (signal.aborted || draft !== editing || value !== input.value.trim()) return false;
             add(kind, people);
             return true;
         }).catch(() => false).finally(() => {
@@ -308,7 +319,7 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
             suggest(kind);
         };
         input.onblur = () => {
-            if (!draft || busy) return;
+            if (!draft || busy || signal.aborted) return;
             suggestions.hidden = true;
             acceptText(kind);
         };
@@ -491,12 +502,22 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
             event.preventDefault();
             complete('send');
         }
+    }, {signal});
+    // 浏览器离开站点与站内切换共用判断，已自动保存的邮件不会阻止导航。
+    const pending = () => draft && (busy || validating || draft.saving || draft.uploading || pendingText()
+        || draft.revision !== draft.saved && !empty());
+    beforeLeave(() => {
+        if (!pending()) return true;
+        restore();
+        toast(busy || validating || draft.saving || draft.uploading
+            ? '邮件正在处理，请稍后再离开' : '邮件尚未保存，请先存草稿或丢弃');
+        return false;
     });
     window.addEventListener('beforeunload', event => {
-        if (draft && (busy || draft.uploading || pendingText() || draft.revision !== draft.saved && !empty())) {
+        if (pending()) {
             event.preventDefault();
             event.returnValue = '';
         }
-    });
+    }, {signal});
     return {active, edit, respond, isEditing: () => !!draft};
 }

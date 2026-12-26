@@ -1,24 +1,23 @@
 (function () {
     'use strict';
 
-    function ready(fn) {
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', fn);
-        } else {
-            fn();
-        }
+    // 登录页没有工作空间，仅需要密码可见性切换。
+    if (typeof FlowPage === 'undefined') {
+        initPasswordToggles();
+        return;
     }
 
-    ready(function () {
-        initSidebar();
+    FlowPage.register('app', ({signal, cleanup, navigate}) => {
+        initSidebar(signal);
         initPasswordToggles();
-        initApplicationForm();
-        initQueueLinks();
-        initCountPolling();
-        initSearch();
+        initApplicationForm(signal);
+        initQueueLinks(signal);
+        initCountPolling(signal, cleanup);
+        initSearch(signal, navigate);
+        document.getElementById('printRequest')?.addEventListener('click', () => window.print());
     });
 
-    function initSidebar() {
+    function initSidebar(signal) {
         var toggle = document.getElementById('menuToggle');
         var overlay = document.getElementById('sidebarOverlay');
         if (!toggle) {
@@ -54,7 +53,8 @@
             }
         }
         reset();
-        compact.addEventListener('change', reset);
+        document.documentElement.classList.remove('sidebar-folded');
+        compact.addEventListener('change', reset, {signal});
         toggle.addEventListener('click', function () {
             var open = toggle.getAttribute('aria-expanded') === 'false';
             update(open);
@@ -67,14 +67,14 @@
             } else if (open) {
                 (active || sidebar.querySelector('a')).focus();
             }
-        });
-        overlay.addEventListener('click', close);
-        document.getElementById('sidebarClose').addEventListener('click', close);
+        }, {signal});
+        overlay.addEventListener('click', close, {signal});
+        document.getElementById('sidebarClose').addEventListener('click', close, {signal});
         document.addEventListener('keydown', function (event) {
             if (event.key === 'Escape' && document.body.classList.contains('sidebar-open')) {
                 close();
             }
-        });
+        }, {signal});
     }
 
     function initPasswordToggles() {
@@ -95,23 +95,9 @@
         });
     }
 
-    document.getElementById('printRequest')?.addEventListener('click', () => window.print());
-
-    function initApplicationForm() {
+    function initApplicationForm(signal) {
         const form = document.querySelector('.request-page form[data-application]');
         if (!form) return;
-
-        const submit = form.querySelector('button[type="submit"]');
-        if (!submit.disabled) {
-            form.addEventListener('submit', event => {
-                if (event.defaultPrevented || event.submitter?.formNoValidate) return;
-                if (submit.disabled) event.preventDefault();
-                else submit.disabled = true;
-            });
-            window.addEventListener('pageshow', event => {
-                if (event.persisted) submit.disabled = false;
-            });
-        }
 
         const { title, reason, priority } = form.elements;
         const counter = document.getElementById('reasonCount');
@@ -132,11 +118,11 @@
         }
 
         form.addEventListener('input', updateHints);
-        window.addEventListener('pageshow', updateHints);
+        window.addEventListener('pageshow', updateHints, {signal});
         updateHints();
     }
 
-    function initQueueLinks() {
+    function initQueueLinks(signal) {
         const desktop = window.matchMedia('(min-width: 1024px)');
         function update() {
             document.querySelectorAll('[data-queue]').forEach(link => {
@@ -144,12 +130,12 @@
                 link.href = desktop.matches ? link.dataset.queue : link.dataset.detail;
             });
         }
-        desktop.addEventListener('change', update);
-        document.addEventListener('queueupdated', update);
+        desktop.addEventListener('change', update, {signal});
+        document.addEventListener('queueupdated', update, {signal});
         update();
     }
 
-    function initSearch() {
+    function initSearch(signal, navigate) {
         const desktopSearch = document.getElementById('requestSearch');
         if (!desktopSearch) return;
         if (/Mac|iPhone|iPad/.test(navigator.platform)) {
@@ -161,7 +147,7 @@
             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
                 event.preventDefault();
                 if (!search) {
-                    location.assign('/search');
+                    navigate('/search');
                     return;
                 }
                 search.focus();
@@ -169,10 +155,10 @@
             } else if (event.key === 'Escape' && document.activeElement === search) {
                 search.blur();
             }
-        });
+        }, {signal});
     }
 
-    function initCountPolling() {
+    function initCountPolling(signal, cleanup) {
         if (!document.querySelector('[data-unread-badge]')) return;
         let polling = false;
         const feed = document.querySelector('.activity-feed');
@@ -199,10 +185,11 @@
                 const kind = queue?.dataset.kind || 'all';
                 const params = feed ? '?dashboard=true&queueKind=' + encodeURIComponent(kind) : '';
                 const result = await fetch('/api/notifications/unread-count' + params, {
-                    headers: { Accept: 'application/json' }, cache: 'no-store'
+                    signal, headers: { Accept: 'application/json' }, cache: 'no-store'
                 });
                 if (!result.ok || result.redirected) return;
                 const { unread, pending, queueVersion, chat, today, actor: current } = await result.json();
+                if (signal.aborted) return;
                 if (actor && current != null && String(current) !== actor) {
                     // 其他标签页切换了账号。编辑中的表单不自动刷新，也不混入新账号的消息。
                     if (feed) location.reload();
@@ -226,11 +213,11 @@
                         && (refreshDesk || Number(queue.dataset.version) !== queueVersion)) {
                     const full = refreshDesk;
                     const path = full ? '/dashboard' : '/dashboard/queue';
-                    const page = await fetch(path + '?queueKind=' + encodeURIComponent(kind), { cache: 'no-store' });
+                    const page = await fetch(path + '?queueKind=' + encodeURIComponent(kind), { signal, cache: 'no-store' });
                     if (!page.ok || page.redirected) return;
                     const doc = new DOMParser().parseFromString(await page.text(), 'text/html');
                     const next = doc.querySelector('.awaiting');
-                    if (!next || !queue.isConnected || queue.hasAttribute('aria-busy')) return;
+                    if (signal.aborted || !next || !queue.isConnected || queue.hasAttribute('aria-busy')) return;
                     if (next.dataset.actor !== queue.dataset.actor) return location.reload();
                     const active = document.activeElement;
                     const queuedLink = queue.contains(active) ? active.getAttribute('href') : null;
@@ -256,14 +243,15 @@
                 polling = false;
             }
         }
-        window.setInterval(poll, 30000);
+        const timer = window.setInterval(poll, 30000);
+        cleanup(() => clearInterval(timer));
         // 其他标签页更改日程或提交申请不一定产生未读消息。
         function resume() {
             if (document.hidden) return;
             if (feed) refreshDesk = true;
             poll();
         }
-        document.addEventListener('visibilitychange', resume);
-        window.addEventListener('pageshow', event => { if (event.persisted) resume(); });
+        document.addEventListener('visibilitychange', resume, {signal});
+        window.addEventListener('pageshow', event => { if (event.persisted) resume(); }, {signal});
     }
 })();

@@ -1,11 +1,12 @@
 'use strict';
 
 // 只管理写信窗口，不读取或保存收件人、正文和草稿。
-function createMailWindow($, onMinimize) {
+function createMailWindow($, onMinimize, signal) {
     const box = $('mailComposer'), header = box.querySelector('header'), title = $('mailRestore');
+    const app = box.closest('#mailApp');
     const smaller = $('mailMinimize'), larger = $('mailExpand');
     const mobile = matchMedia('(max-width: 760px)');
-    const key = 'flowoa.mail.window.v1.' + $('mailApp').dataset.actor;
+    const key = 'flowoa.mail.window.v1.' + app.dataset.actor;
     const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
     let saved, gesture;
     try {
@@ -21,7 +22,7 @@ function createMailWindow($, onMinimize) {
     }
 
     function initial() {
-        const reader = $('mailApp').querySelector('.mail-view');
+        const reader = app.querySelector('.mail-view');
         const width = clamp(reader.clientWidth - 40, 540, 704);
         const height = Math.min(660, Math.round(innerHeight * .8));
         return {x: document.documentElement.clientWidth - width - 20, y: innerHeight - height - 20, width, height};
@@ -140,14 +141,14 @@ function createMailWindow($, onMinimize) {
     for (const name of ['pointercancel', 'lostpointercapture']) {
         box.addEventListener(name, event => { if (event.pointerId === gesture?.id) cancel(); });
     }
-    window.addEventListener('blur', cancel);
-    window.addEventListener('resize', () => { cancel(); layout(); });
+    window.addEventListener('blur', cancel, {signal});
+    window.addEventListener('resize', () => { cancel(); layout(); }, {signal});
     document.addEventListener('keydown', event => {
         if (!gesture || event.key !== 'Escape') return;
         event.preventDefault();
         event.stopPropagation();
         cancel();
-    }, true);
+    }, {capture: true, signal});
 
     header.addEventListener('click', event => {
         if (box.classList.contains('minimized') && !event.target.closest('button')) restore();

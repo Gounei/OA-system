@@ -1,5 +1,5 @@
-(() => {
-    'use strict';
+'use strict';
+FlowPage.register('request', ({cleanup}) => {
     const form = document.querySelector('[data-application]');
     const lines = document.getElementById('lines');
     if (lines) {
@@ -63,6 +63,7 @@
         period.append(warning);
         let timer;
         let request;
+        cleanup(() => { clearTimeout(timer); request?.abort(); });
         function check() {
             clearTimeout(timer);
             request?.abort();
@@ -160,4 +161,4 @@
             uploads.focus();
         }
     });
-})();
+});

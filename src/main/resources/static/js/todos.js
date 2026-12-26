@@ -1,4 +1,4 @@
-(() => {
+FlowPage.register('todos', () => {
     const sort = document.getElementById('todoSort');
     sort.addEventListener('change', () => sort.form.requestSubmit());
     document.querySelectorAll('.todo-quick').forEach(row => {
@@ -16,4 +16,4 @@
             row.querySelector('summary').focus();
         });
     });
-})();
+});

@@ -1,5 +1,5 @@
-(() => {
-    'use strict';
+'use strict';
+FlowPage.register('minutes', () => {
     const form = document.getElementById('minutesEditor');
     if (!form) return;
     const field = document.getElementById('minutesContent');
@@ -17,4 +17,4 @@
             delete form.dataset.confirm;
         }
     });
-})();
+});

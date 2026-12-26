@@ -1,4 +1,4 @@
-(() => {
+FlowPage.register('planner', ({signal, cleanup}) => {
     const form = document.getElementById('eventForm');
     const fields = form.elements;
     const guestSelect = fields.guestIds;
@@ -20,10 +20,11 @@
         if (mobile.matches) form.querySelector('.form-actions').before(assistant);
         else form.append(assistant);
     };
-    mobile.addEventListener('change', positionAssistant);
+    mobile.addEventListener('change', positionAssistant, {signal});
     positionAssistant();
     const masks = new Map();
     let search;
+    cleanup(() => { clearTimeout(timer); request?.abort(); search?.abort(); });
 
     function availabilityFields() {
         const data = new FormData(form);
@@ -222,6 +223,6 @@
             lastQuery = null;
             update();
         }
-    });
+    }, {signal});
     update();
-})();
+});

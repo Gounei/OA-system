@@ -1,4 +1,4 @@
-(() => {
+FlowPage.register('bulletins', () => {
     const form = document.getElementById('bulletinForm');
     const body = form.elements.content;
     const departments = [...form.querySelectorAll('.bulletin-choices [data-members]')];
@@ -45,4 +45,4 @@
     form.addEventListener('change', update);
     update();
     updateLength();
-})();
+});

@@ -1,4 +1,4 @@
-(() => {
+FlowPage.register('contacts', () => {
     const scope = document.getElementById('visibility');
     const hint = document.getElementById('contactVisibility');
     function update() {
@@ -7,4 +7,4 @@
     }
     scope.addEventListener('change', update);
     update();
-})();
+});
