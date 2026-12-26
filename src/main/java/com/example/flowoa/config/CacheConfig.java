@@ -14,6 +14,8 @@ import org.springframework.cache.interceptor.CacheErrorHandler;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
+import org.springframework.data.redis.cache.BatchStrategies;
+import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
@@ -63,11 +65,9 @@ public class CacheConfig implements CachingConfigurer {
         configurations.put(CacheNames.UNREAD_COUNTS, base.entryTtl(Duration.ofMinutes(3)));
         configurations.put(CacheNames.PENDING_COUNTS, base.entryTtl(Duration.ofMinutes(2)));
 
-        return RedisCacheManager.builder(connectionFactory)
-                .cacheDefaults(base)
-                .withInitialCacheConfigurations(configurations)
-                .transactionAware()
-                .build();
+        RedisCacheWriter writer = RedisCacheWriter.nonLockingRedisCacheWriter(
+                connectionFactory, BatchStrategies.scan(500));
+        return new RecoveringRedisCacheManager(writer, base, configurations);
     }
 
     @Bean

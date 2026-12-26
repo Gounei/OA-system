@@ -5,7 +5,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.Set;
+import java.util.HashMap;
+import org.springframework.data.redis.core.ScanOptions;
+import com.example.flowoa.config.RecoveringRedisCacheManager;
 
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
@@ -30,7 +32,7 @@ public class CacheAdminService {
 
     static {
         CACHE_METAS.put(CacheNames.DASHBOARD,
-                new CacheMeta("看板统计", "按员工缓存总览统计、待办数与未读数", 5));
+                new CacheMeta("看板统计", "分开缓存公司与个人汇总数据", 5));
         CACHE_METAS.put(CacheNames.FLOWS,
                 new CacheMeta("审批流程", "按申请类型缓存流程节点与审批角色定义", 60));
         CACHE_METAS.put(CacheNames.DEPARTMENTS,
@@ -78,17 +80,23 @@ public class CacheAdminService {
         }
         overview.setOnline(online);
 
+        Map<String, Long> counts = new HashMap<>();
+        if (online) {
+            var options = ScanOptions.scanOptions().match(CacheConfig.KEY_PREFIX + "*").count(500).build();
+            try (var cursor = redisTemplate.scan(options)) {
+                while (cursor.hasNext()) {
+                    String key = cursor.next().substring(CacheConfig.KEY_PREFIX.length());
+                    int separator = key.indexOf("::");
+                    if (separator > 0) counts.merge(key.substring(0, separator), 1L, Long::sum);
+                }
+            } catch (RuntimeException ex) {
+                counts.clear();
+                overview.setOnline(false);
+            }
+        }
         List<CacheInfo> caches = new ArrayList<>();
         for (Map.Entry<String, CacheMeta> entry : CACHE_METAS.entrySet()) {
-            long keyCount = 0;
-            if (online) {
-                try {
-                    Set<String> keys = redisTemplate.keys(CacheConfig.KEY_PREFIX + entry.getKey() + "::*");
-                    keyCount = keys == null ? 0 : keys.size();
-                } catch (RuntimeException ignored) {
-                    keyCount = 0;
-                }
-            }
+            long keyCount = counts.getOrDefault(entry.getKey(), 0L);
             CacheMeta meta = entry.getValue();
             caches.add(new CacheInfo(entry.getKey(), meta.label(), meta.description(), keyCount, meta.ttlMinutes()));
         }
@@ -105,6 +113,7 @@ public class CacheAdminService {
         if (cache != null) {
             cache.clear();
         }
+        checkAvailability();
         recordClear(actorId, "清空缓存「" + meta.label() + "」（" + name + "）");
     }
 
@@ -115,8 +124,15 @@ public class CacheAdminService {
                 cache.clear();
             }
         }
+        checkAvailability();
         recordClear(actorId, "清空全部业务缓存（" + CACHE_METAS.size() + " 个缓存空间）");
         return CACHE_METAS.size();
+    }
+
+    private void checkAvailability() {
+        if (cacheManager instanceof RecoveringRedisCacheManager manager && manager.isRecovering()) {
+            throw new BusinessException("缓存服务暂不可用，恢复后会自动清理，请稍后重试");
+        }
     }
 
     private void recordClear(Long actorId, String detail) {

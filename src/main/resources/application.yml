@@ -30,8 +30,8 @@ spring:
     redis:
       host: ${REDIS_HOST:127.0.0.1}
       port: ${REDIS_PORT:6379}
-      timeout: 1500ms
-      connect-timeout: 1000ms
+      timeout: ${REDIS_TIMEOUT:400ms}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:400ms}
   cache:
     type: redis
   thymeleaf:
