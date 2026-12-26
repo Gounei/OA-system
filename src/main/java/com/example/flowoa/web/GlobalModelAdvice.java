@@ -1,6 +1,7 @@
 package com.example.flowoa.web;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -24,11 +25,12 @@ public class GlobalModelAdvice {
     }
 
     @ModelAttribute
-    public void addCommonAttributes(Model model, @AuthenticationPrincipal OaUserDetails user) {
+    public void addCommonAttributes(Model model, @AuthenticationPrincipal OaUserDetails user,
+                                    @RequestAttribute(required = false) OaUserDetails currentProfile) {
         if (user == null) {
             return;
         }
-        model.addAttribute("loginUser", user);
+        model.addAttribute("loginUser", currentProfile == null ? user : currentProfile);
         model.addAttribute("unreadCount", notificationService.unreadCount(user.getId()));
         model.addAttribute("pendingApprovalCount", approvalService.pendingCount(user.getId()));
     }

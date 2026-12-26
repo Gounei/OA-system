@@ -91,10 +91,10 @@
                             <td data-label="类型"><span class="nowrap" th:text="${app.type.label}">费用报销</span></td>
                             <td data-label="申请人">
                                 <div class="person-cell">
-                                    <span class="avatar avatar-sm" th:text="${@fmt.initials(app.applicant.fullName)}">张</span>
+                                    <span class="avatar avatar-sm" th:text="${@fmt.initials(app.applicantName)}">张</span>
                                     <span class="person-meta">
-                                        <strong th:text="${app.applicant.fullName}">张伟</strong>
-                                        <small th:text="${app.applicant.department.name}">技术部</small>
+                                        <strong th:text="${app.applicantName}">张伟</strong>
+                                        <small th:text="${app.applicantDepartment}">技术部</small>
                                     </span>
                                 </div>
                             </td>

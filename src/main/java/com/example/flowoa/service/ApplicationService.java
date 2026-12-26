@@ -182,7 +182,7 @@ public class ApplicationService {
                         cb.like(cb.lower(root.get("title")), pattern),
                         cb.like(cb.lower(cb.coalesce(root.get("applicationNo"), "")), pattern),
                         cb.like(cb.lower(root.get("reason")), pattern),
-                        cb.like(cb.lower(root.get("applicant").get("fullName")), pattern)));
+                        cb.like(cb.lower(root.get("applicantName")), pattern)));
             }
             return cb.and(predicates.toArray(new Predicate[0]));
         };

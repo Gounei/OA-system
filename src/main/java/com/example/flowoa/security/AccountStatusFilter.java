@@ -44,6 +44,8 @@ public class AccountStatusFilter extends OncePerRequestFilter {
                 response.sendRedirect(request.getContextPath() + "/login?expired");
                 return;
             }
+            request.setAttribute("currentProfile", new OaUserDetails(current.getId(), current.getUsername(), null,
+                    current.getFullName(), current.getRole(), current.getDepartment().getName(), true));
         }
         filterChain.doFilter(request, response);
     }

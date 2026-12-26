@@ -72,11 +72,11 @@
                         </div>
                         <a class="pending-row" th:each="task : ${pendingTasks}" th:with="app=${task.application}"
                            th:href="@{/applications/{id}(id=${app.id})}" th:attr="data-queue=@{/approvals(selected=${app.id})}">
-                            <span class="avatar" th:text="${@fmt.initials(app.applicant.fullName)}">王</span>
+                            <span class="avatar" th:text="${@fmt.initials(app.applicantName)}">王</span>
                             <span class="pending-copy">
                                 <strong th:text="${app.title}">申请标题</strong>
                                 <small>
-                                    <span th:text="${app.applicant.fullName}">王芳</span> ·
+                                    <span th:text="${app.applicantName}">王芳</span> ·
                                     <span th:text="${task.stepName}">部门经理审批</span> ·
                                     <span th:text="${@fmt.relative(task.createdAt)}">刚刚</span>
                                 </small>
@@ -109,8 +109,8 @@
                                 </small>
                             </span>
                             <span class="who">
-                                <span th:text="${app.applicant.fullName}">张伟</span>
-                                <small th:text="${app.applicant.department.name}">技术部</small>
+                                <span th:text="${app.applicantName}">张伟</span>
+                                <small th:text="${app.applicantDepartment}">技术部</small>
                             </span>
                             <span class="progress" th:with="pending=${app.status.name() == 'PENDING'}">
                                 <span th:if="${pending}" th:text="'第 ' + ${app.currentStep} + ' / ' + ${app.totalSteps} + ' 级'">第 1 / 2 级</span>

@@ -127,6 +127,21 @@ class ApplicationPageTests {
         assertThat(page(CENTER + "/trip")).contains("该审批流程暂不可用", "disabled=\"disabled\"");
     }
 
+    @Test
+    void newFormsFollowTransfersButSubmittedApplicationsKeepTheirOwnerSnapshot(
+            @Autowired com.example.flowoa.repository.EmployeeRepository employees,
+            @Autowired com.example.flowoa.repository.ApprovalApplicationRepository applications) throws Exception {
+        var employee = employees.findByUsername("zhangwei").orElseThrow();
+        var old = applications.findTop5ByApplicantIdOrderByCreatedAtDesc(employee.getId()).get(0);
+        String oldName = employee.getFullName();
+        String department = employee.getDepartment().getName();
+        employee.setFullName("调岗后姓名");
+        employee.setDepartment(employees.findByUsername("lina").orElseThrow().getDepartment());
+        employees.saveAndFlush(employee);
+        assertThat(page(CENTER + "/leave")).contains("调岗后姓名", employee.getDepartment().getName());
+        assertThat(page("/applications/" + old.getId())).contains(oldName + " · " + department);
+    }
+
     private String page(String url) throws Exception {
         return mvc.perform(get(url)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     }

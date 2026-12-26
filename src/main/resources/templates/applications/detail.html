@@ -37,7 +37,7 @@
                             </div>
                         </div>
                         <div class="detail-meta-row">
-                            <span th:text="${app.applicant.fullName} + ' · ' + ${app.applicant.department.name}">王芳 · 产品部</span>
+                            <span th:text="${app.applicantName} + ' · ' + ${app.applicantDepartment}">王芳 · 产品部</span>
                             <span th:text="${@fmt.smartTime(app.createdAt)} + ' 提交'">今天 10:20 提交</span>
                             <span th:text="'共 ' + ${app.totalSteps} + ' 级审批'">共 2 级审批</span>
                         </div>
@@ -65,15 +65,15 @@
                             <div class="info-grid">
                                 <div class="info-item">
                                     <span class="info-label">申请人</span>
-                                    <span class="info-value" th:text="${app.applicant.fullName}">张伟</span>
+                                    <span class="info-value" th:text="${app.applicantName}">张伟</span>
                                 </div>
                                 <div class="info-item">
                                     <span class="info-label">所属部门</span>
-                                    <span class="info-value" th:text="${app.applicant.department.name}">技术部</span>
+                                    <span class="info-value" th:text="${app.applicantDepartment}">技术部</span>
                                 </div>
                                 <div class="info-item">
                                     <span class="info-label">岗位</span>
-                                    <span class="info-value" th:text="${app.applicant.position}">Java 开发工程师</span>
+                                    <span class="info-value" th:text="${app.applicantPosition}">Java 开发工程师</span>
                                 </div>
                                 <div class="info-item">
                                     <span class="info-label">申请类型</span>
@@ -182,15 +182,15 @@
                     <div class="side-card">
                         <h3 class="side-card-title">申请人信息</h3>
                         <div class="side-person">
-                            <span class="avatar" th:text="${@fmt.initials(app.applicant.fullName)}">张</span>
+                            <span class="avatar" th:text="${@fmt.initials(app.applicantName)}">张</span>
                             <div>
-                                <strong th:text="${app.applicant.fullName}">张伟</strong>
-                                <small th:text="${app.applicant.position}">Java 开发工程师</small>
+                                <strong th:text="${app.applicantName}">张伟</strong>
+                                <small th:text="${app.applicantPosition}">Java 开发工程师</small>
                             </div>
                         </div>
                         <ul class="side-info-list">
                             <li>
-                                <span>所属部门</span><strong th:text="${app.applicant.department.name}">技术部</strong>
+                                <span>所属部门</span><strong th:text="${app.applicantDepartment}">技术部</strong>
                             </li>
                             <li>
                                 <span>邮箱</span><strong th:text="${app.applicant.email}">zhangwei@flowoa.local</strong>
@@ -199,7 +199,7 @@
                                 <span>电话</span><strong th:text="${app.applicant.phone}">13800000006</strong>
                             </li>
                             <li>
-                                <span>员工编号</span><strong th:text="${app.applicant.employeeNo}">EMP0006</strong>
+                                <span>员工编号</span><strong th:text="${app.applicantNo}">EMP0006</strong>
                             </li>
                         </ul>
                         <div class="withdraw-box" th:if="${view.canWithdraw}">

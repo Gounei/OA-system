@@ -32,9 +32,9 @@
                         <a class="task-link" th:each="task : ${tasks.content}" th:with="app=${task.application}"
                            th:href="@{/applications/{id}(id=${app.id})}" th:attr="data-id=${app.id}">
                             <span class="task-byline">
-                                <span class="avatar avatar-sm" th:text="${@fmt.initials(app.applicant.fullName)}"></span>
-                                <strong th:text="${app.applicant.fullName}"></strong>
-                                <span th:text="${app.applicant.department.name}"></span>
+                                <span class="avatar avatar-sm" th:text="${@fmt.initials(app.applicantName)}"></span>
+                                <strong th:text="${app.applicantName}"></strong>
+                                <span th:text="${app.applicantDepartment}"></span>
                                 <time th:text="${@fmt.relative(app.createdAt)}"></time>
                             </span>
                             <span class="task-title">

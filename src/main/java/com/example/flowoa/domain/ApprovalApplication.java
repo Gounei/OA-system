@@ -77,6 +77,32 @@ public class ApprovalApplication {
 
     private LocalDateTime updatedAt;
 
+    // 姓名、工号和组织信息冻结在提交时。账号关联仅用于权限与当前联系方式。
+    @Column(length = 50)
+    private String applicantName;
+    @Column(length = 20)
+    private String applicantNo;
+    @Column(length = 60)
+    private String applicantPosition;
+    @Column(length = 80)
+    private String applicantDepartment;
+    private Long applicantDepartmentId;
+
+    public void captureApplicant() {
+        if (applicantName != null) return;
+        applicantName = applicant.getFullName();
+        applicantNo = applicant.getEmployeeNo();
+        applicantPosition = applicant.getPosition();
+        applicantDepartment = applicant.getDepartment().getName();
+        applicantDepartmentId = applicant.getDepartment().getId();
+    }
+
+    public String getApplicantName() { return applicantName; }
+    public String getApplicantNo() { return applicantNo; }
+    public String getApplicantPosition() { return applicantPosition; }
+    public String getApplicantDepartment() { return applicantDepartment; }
+    public Long getApplicantDepartmentId() { return applicantDepartmentId; }
+
     @Column(name = "submission_id", length = 36, updatable = false)
     private String submissionId;
 
@@ -86,6 +112,7 @@ public class ApprovalApplication {
 
     @PrePersist
     public void onCreate() {
+        captureApplicant();
         if (this.createdAt == null) {
             this.createdAt = LocalDateTime.now();
         }

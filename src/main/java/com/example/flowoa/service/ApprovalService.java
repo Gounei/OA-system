@@ -137,7 +137,7 @@ public class ApprovalService {
                 .findByApplicationIdAndStepOrder(application.getId(), task.getStepOrder() + 1)
                 .orElse(null);
         String link = "/applications/" + application.getId();
-        String applicantName = application.getApplicant().getFullName();
+        String applicantName = application.getApplicantName();
 
         if (nextTask != null) {
             workflowService.prepareTaskApprover(nextTask, application.getApplicant());

@@ -40,6 +40,9 @@ public interface ApprovalApplicationRepository
 
     List<ApprovalApplication> findByApplicantIdAndSubmissionIdIsNullAndCreatedAtAfter(Long applicantId, LocalDateTime since);
 
+    @EntityGraph(attributePaths = { "applicant", "applicant.department" })
+    List<ApprovalApplication> findTop100ByApplicantNameIsNullOrderByIdAsc();
+
     long countByStatus(ApplicationStatus status);
 
     long countByApplicantId(Long applicantId);
