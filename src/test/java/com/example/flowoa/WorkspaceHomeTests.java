@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,9 +22,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
 import com.example.flowoa.domain.ApplicationType;
+import com.example.flowoa.domain.WorkspaceFavorite;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.ApprovalFlowRepository;
 import com.example.flowoa.repository.EmployeeRepository;
+import com.example.flowoa.repository.WorkspaceFavoriteRepository;
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.WorkspaceService;
 
@@ -32,6 +36,7 @@ import com.example.flowoa.service.WorkspaceService;
 @WithUserDetails("zhangwei")
 class WorkspaceHomeTests {
     @Autowired private WorkspaceService service;
+    @Autowired private WorkspaceFavoriteRepository favorites;
     @Autowired private EmployeeRepository employees;
     @Autowired private ApprovalFlowRepository flows;
     private MockMvc mvc;
@@ -66,6 +71,54 @@ class WorkspaceHomeTests {
             assertThat(service.desktop(actor("zhangwei")).paths()).hasSize(add ? 1 : 0);
             assertThat(service.desktop(actor("manager")).paths()).isEmpty();
         }
+    }
+
+    private void legacyFavorites(OaUserDetails actor, String... paths) {
+        var owner = employees.getReferenceById(actor.getId());
+        for (String path : paths) favorites.save(new WorkspaceFavorite(owner, path));
+        favorites.flush();
+    }
+
+    @Test
+    void olderBulletinFavoriteRetainsPositionAndDuplicatesDoNotConsumeCapacity() {
+        var user = actor("zhangwei");
+        legacyFavorites(user, "/tasks", "/bulletins", "/chat", "/notifications", "/contacts",
+                "/calendar", "/todos", "/profile");
+        var seven = List.of("/tasks", "/notifications", "/chat", "/contacts", "/calendar", "/todos", "/profile");
+        var desktop = service.desktop(user);
+        assertThat(desktop.paths()).containsExactlyElementsOf(seven);
+        assertThat(desktop.shortcuts(user.getRole())).extracting(e -> e.title())
+                .containsOnlyOnce("消息中心").doesNotContain("公告与制度");
+        assertThat(desktop.entries()).extracting(e -> e.url()).containsOnlyOnce("/notifications")
+                .doesNotContain("/bulletins");
+
+        service.pin(user, "/copies", true);
+        service.pin(user, "/notifications", true);
+        service.pin(user, "/bulletins", true);
+        assertThat(favorites.findByOwnerIdOrderById(user.getId())).extracting(WorkspaceFavorite::getPath)
+                .containsExactly("/tasks", "/notifications", "/chat", "/contacts",
+                        "/calendar", "/todos", "/profile", "/copies");
+        assertThatThrownBy(() -> service.pin(user, "/approvals", true)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void bothOldAndNewButtonsUnpinAllAliasesForOnlyTheirOwner() {
+        var user = actor("zhangwei");
+        var other = actor("manager");
+        legacyFavorites(user, "/notifications", "/chat", "/bulletins", "/tasks");
+        legacyFavorites(other, "/bulletins", "/calendar");
+        assertThat(service.desktop(user).paths()).containsExactly("/notifications", "/chat", "/tasks");
+        service.pin(user, "/notifications", false);
+        assertThat(service.desktop(user).paths()).containsExactly("/chat", "/tasks");
+        service.pin(user, "/bulletins", true);
+        assertThat(service.desktop(user).paths()).containsExactly("/chat", "/tasks", "/notifications");
+        service.pin(user, "/bulletins", false);
+        assertThat(favorites.findByOwnerIdOrderById(user.getId())).extracting(WorkspaceFavorite::getPath)
+                .containsExactly("/chat", "/tasks");
+        assertThat(service.desktop(other).paths()).containsExactly("/notifications", "/calendar");
+        service.pin(other, "/tasks", true);
+        assertThat(favorites.findByOwnerIdOrderById(other.getId())).extracting(WorkspaceFavorite::getPath)
+                .containsExactly("/notifications", "/calendar", "/tasks");
     }
 
     @Test

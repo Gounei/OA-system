@@ -35,6 +35,10 @@ public enum Role {
         return this == ADMIN || this == HR;
     }
 
+    public boolean isBulletinPublisher() {
+        return this == ADMIN || this == HR;
+    }
+
     public boolean isOrganizationManager() {
         return this == ADMIN || this == HR;
     }

@@ -314,37 +314,71 @@ async function checkMeetingActions(owner, guest, other, path, day) {
 
 async function checkBulletin(admin, owner) {
     const title = '会议室使用规范';
-    await admin.goto('/bulletins/new');
+    const closeReader = p => Promise.all([p.waitForEvent('load'), p.keyboard.press('Escape')]);
+    await admin.goto('/dashboard');
+    await admin.click('.topbar a[href="/notifications"]');
+    await admin.click('main a[href="/bulletins/new"]');
     await admin.fill('#title', title);
     await admin.fill('#content', '请按实际使用时间预约，会议结束后及时释放会议室。');
     await admin.check('input[name=scope][value=all]');
     if (!await admin.isChecked('[name=signatureRequired]')) await admin.click('.bulletin-settings .switch-track');
     await admin.click('#bulletinForm button[type=submit]');
     await admin.click('#confirmDialog button[value=confirm]');
-    await admin.waitForURL(/\/bulletins\/\d+$/);
-    const link = new URL(admin.url()).pathname;
+    await admin.waitForURL('**/notifications?scope=sent');
+    const sent = admin.locator('.notification-title a[data-notice]').filter({hasText: title});
+    const link = await sent.getAttribute('href');
+    assert.match(link, /^\/bulletins\/\d+$/);
+
     await owner.goto('/dashboard');
-    await owner.locator('.desk-news[href="' + link + '"]').click();
+    assert.equal(await owner.locator('.desk-bulletins, .sidebar a[href="/bulletins"], .sidebar a[href="/notifications"]').count(), 0);
+    await owner.click('.topbar a[href="/notifications"]');
+    assert.equal(await owner.locator('a[href="/bulletins/new"]').count(), 0);
+    const received = owner.locator('.notification-title a[data-notice]').filter({hasText: title});
+    await received.click();
+    await owner.locator('#noticeReader[open] #sign button').waitFor();
+    assert.equal(new URL(owner.url()).pathname, '/notifications');
+    assert.match(await owner.innerText('#noticeReader .bulletin-body'), /释放会议室/);
+    await closeReader(owner);
+    assert.equal(await owner.locator('.notification-item.unread').filter({hasText: title}).count(), 0);
+
     await owner.goto('/todos?kind=bulletin');
     await owner.locator('main a[href="' + link + '"]').click();
-    await owner.click('#sign button');
+    await owner.locator('#noticeReader[open] #sign button').waitFor();
+    await closeReader(owner);
+    await owner.setViewportSize({width: 375, height: 812});
+    await owner.goto('/bulletins?state=pending&keyword=' + encodeURIComponent(title));
+    assert.equal(new URL(owner.url()).searchParams.get('scope'), 'received');
+    assert.equal(await owner.inputValue('.mail-filters input[type=search]'), title);
+    const filtered = owner.url();
+    await received.click();
+    await owner.click('#noticeReader #sign button');
     await owner.click('#confirmDialog button[value=confirm]');
-    await owner.locator('main strong').filter({hasText: '已签收'}).first().waitFor();
+    await owner.locator('#noticeReader .bulletin-receipt strong').filter({hasText: '已签收'}).waitFor();
+    assert.ok(await owner.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await closeReader(owner);
+    assert.equal(owner.url(), filtered);
+    assert.equal(await received.count(), 0);
     await owner.goto('/todos?kind=bulletin');
     assert.equal(await owner.locator('main a[href="' + link + '"]').count(), 0);
-    await admin.reload();
-    assert.match(await admin.innerText('#progress'), /已签收 1/);
+    await sent.click();
+    assert.match(await admin.innerText('#noticeReader #progress'), /已签收 1/);
+    await admin.click('#progress a[href*="state=signed"]');
+    await admin.locator('#progress .bulletin-person').filter({hasText:'张伟'}).waitFor();
     const search = '/search?type=bulletins&q=' + encodeURIComponent(title);
     await owner.goto(search);
-    await owner.locator('main a[href="' + link + '"]').waitFor();
+    await owner.locator('main a[href="' + link + '"]').click();
+    await owner.locator('#noticeReader[open] .bulletin-body').waitFor();
+    await closeReader(owner);
     await admin.locator('details:has(#reason) summary').click();
     await admin.fill('#reason', '会议室规则更新');
     await admin.click('form:has(#reason) button[type=submit]');
     await admin.click('#confirmDialog button[value=confirm]');
-    await admin.locator('.flash-success').waitFor();
+    await admin.locator('#noticeReader .reader-status.done').filter({hasText: '已撤回'}).waitFor();
+    await closeReader(admin);
     await owner.reload();
     assert.equal(await owner.locator('main a[href="' + link + '"]').count(), 0);
-    console.log('PASS 公告发布、工作台、阅读保留待办、显式签收及进度');
+    await owner.setViewportSize({width: 1440, height: 920});
+    console.log('PASS 铃铛入口、消息与公告共用列表、原文抽屉、移动签收、进度和撤回');
 }
 
 async function checkPlanner(owner, guest, other) {
@@ -641,6 +675,12 @@ async function checkOrganization(admin, owner, manager) {
 }
 
 async function checkWorkspaceNavigation(owner, admin) {
+    const approvalShortcut = '.topbar a[href="/approvals"]';
+    assert.ok(await owner.isVisible('.sidebar a[href="/approvals"]'));
+    assert.ok(await owner.isHidden(approvalShortcut));
+    await owner.click('#menuToggle');
+    assert.ok(await owner.isVisible(approvalShortcut));
+    await owner.click('#menuToggle');
     await owner.click('.sidebar a[href="/apps"]');
     await owner.fill('#filterApps', '预订会议');
     assert.equal(await owner.locator('.app-item:visible').count(), 1);
@@ -656,6 +696,7 @@ async function checkWorkspaceNavigation(owner, admin) {
     await owner.keyboard.press('Enter');
     await owner.waitForURL(/\/search\?q=OA/);
     await owner.setViewportSize({width: 375, height: 812});
+    assert.ok(await owner.isVisible(approvalShortcut));
     await owner.fill('#searchTerm', '请假申请');
     await owner.press('#searchTerm', 'Enter');
     await owner.locator('main a[href="/applications/new/leave"]').waitFor();
@@ -666,6 +707,7 @@ async function checkWorkspaceNavigation(owner, admin) {
     await owner.setViewportSize({width: 1440, height: 900});
     await admin.click('.manage-link');
     await admin.locator('.org-overview').waitFor();
+    assert.ok(await admin.isVisible(approvalShortcut));
     await admin.click('.return-work');
     await admin.locator('.awaiting').waitFor();
 }

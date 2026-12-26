@@ -3,6 +3,7 @@ package com.example.flowoa.service;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -18,7 +19,7 @@ import com.example.flowoa.domain.Bulletin;
 import com.example.flowoa.domain.BulletinRecipient;
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.NotificationType;
-import com.example.flowoa.domain.Role;
+import com.example.flowoa.domain.Notification;
 import com.example.flowoa.dto.BulletinForm;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.BulletinRecipientRepository;
@@ -59,7 +60,7 @@ public class BulletinService {
     }
 
     private boolean canPublish(Employee actor) {
-        return actor.getRole() == Role.ADMIN || actor.getRole() == Role.HR;
+        return actor.getRole().isBulletinPublisher();
     }
 
     private PageRequest request(int page) {
@@ -81,6 +82,17 @@ public class BulletinService {
         if (rows.isEmpty() && page > 0 && rows.getTotalElements() > 0)
             rows = bulletins.list(actorId, sent, kind, state, term, request(0));
         return new Inbox(canPublish, sent, kind, state, q, rows);
+    }
+
+    /** 只查当前页中本人收到且未撤回的原文。消息已读与原文签收是两个不同的状态。 */
+    @Transactional(readOnly = true)
+    public Map<String, BulletinRepository.Row> receiptsFor(Long actorId, List<Notification> messages) {
+        var ids = messages.stream().map(Notification::getLink)
+                .filter(link -> link != null && link.matches("/bulletins/[0-9]{1,18}"))
+                .map(link -> Long.valueOf(link.substring("/bulletins/".length()))).distinct().toList();
+        if (ids.isEmpty()) return Map.of();
+        return bulletins.receivedByIds(actorId, ids).stream()
+                .collect(Collectors.toMap(row -> "/bulletins/" + row.getId(), row -> row));
     }
 
     @Transactional(readOnly = true)
@@ -203,7 +215,7 @@ public class BulletinService {
         for (var reader : receipts.readers(id)) {
             if (!reader.equals(actorId)) {
                 notices.notifyEmployee(employees.getReferenceById(reader), title,
-                        "发布人已撤回原文，原因：" + b.getWithdrawalReason(), NotificationType.SYSTEM, "/bulletins");
+                        "发布人已撤回原文，原因：" + b.getWithdrawalReason(), NotificationType.SYSTEM, "/notifications");
             }
         }
         audit.record(employee, "撤回" + b.getLabel(), b.getLabel(), id, b.getTitle() + " · " + b.getWithdrawalReason());

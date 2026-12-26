@@ -49,7 +49,8 @@
                 <ul class="todo-list" th:unless="${items.empty}">
                     <li th:each="item : ${items}" th:with="quick=${actions[item.key()]}">
                         <a class="todo-entry" th:href="${item.url}" th:classappend="${quick != null} ? 'can-handle'"
-                           th:attr="data-queue=${item.kind == 'approval'} ? @{/approvals(selected=${item.id})} : null">
+                           th:attr="data-queue=${item.kind == 'approval'} ? @{/approvals(selected=${item.id})} : null,
+                                    data-notice=${item.kind == 'bulletin' ? 'true' : null},aria-haspopup=${item.kind == 'bulletin' ? 'dialog' : null}">
                             <span class="todo-kind" th:text="${item.label}"></span>
                             <span class="todo-main">
                                 <span class="todo-heading">

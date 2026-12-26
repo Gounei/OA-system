@@ -18,8 +18,6 @@ import com.example.flowoa.service.TodoService;
 import com.example.flowoa.service.WorkspaceService;
 import com.example.flowoa.service.DashboardService;
 import com.example.flowoa.service.ApplicationService;
-import com.example.flowoa.repository.BulletinRepository;
-import org.springframework.data.domain.PageRequest;
 import com.example.flowoa.service.RequestDocuments;
 import com.example.flowoa.service.ScheduleService;
 
@@ -34,15 +32,13 @@ public class DashboardController {
     static final int PREVIEW_SIZE = 4;
 
     private final ScheduleService schedule;
-    private final BulletinRepository bulletins;
     private final RequestDocuments documents;
 
     public DashboardController(DashboardService dashboardService, TodoService todos,
                                FulfillmentService fulfillment, WorkspaceService workspace,
                                ScheduleService schedule, RequestDocuments documents,
-                               BulletinRepository bulletins, ApplicationService applications) {
+                               ApplicationService applications) {
         this.applications = applications;
-        this.bulletins = bulletins;
         this.schedule = schedule;
         this.documents = documents;
         this.dashboardService = dashboardService;
@@ -75,8 +71,6 @@ public class DashboardController {
         model.addAttribute("canViewAll", user.getRole().isCompanyApplications());
         model.addAttribute("globalView", globalView);
 
-        model.addAttribute("bulletins", bulletins.list(user.getId(), false, "all", "all", "%",
-                PageRequest.of(0, 3)).getContent());
         model.addAttribute("deskQueue", todos.overview(user, PREVIEW_SIZE, queueKind));
         return "dashboard";
     }

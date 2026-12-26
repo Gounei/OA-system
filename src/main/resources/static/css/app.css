@@ -216,7 +216,7 @@ h1, h2, h3, h4, h5, p { margin-top: 0; }
     border-radius: var(--radius-sm);
     color: var(--ink-2);
 }
-.topbar-icon:hover, .menu-toggle:hover { color: var(--primary); background: var(--primary-soft); }
+.topbar-icon:hover, .topbar-icon[aria-current], .menu-toggle:hover { color: var(--primary); background: var(--primary-soft); }
 .menu-toggle.sidebar-close { display: none; color: var(--ink-2); }
 .menu-toggle.sidebar-close:hover { background: var(--surface-soft); }
 .topbar-badge { position: absolute; top: -2px; right: -3px; background: var(--red); color: white; padding: 0 4px; min-width: 18px; height: 18px; border-radius: 50px; border: 1px solid white; font-size: 10px; }
@@ -232,6 +232,7 @@ h1, h2, h3, h4, h5, p { margin-top: 0; }
 .avatar-lg { width: 56px; height: 56px; font-size: 20px; }
 .avatar-xl { width: 92px; height: 92px; font-size: 32px; border: 4px solid white; }
 @media (min-width: 961px) {
+    body:not(.sidebar-folded) .approval-shortcut { display: none; }
     .sidebar-folded .sidebar { display: none; }
     .sidebar-folded .main-area { margin-left: 0; }
 }

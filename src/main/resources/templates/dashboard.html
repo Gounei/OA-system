@@ -42,7 +42,8 @@
                             </a>
                         </nav>
                         <a class="pending-row" th:each="item : ${deskQueue.items}" th:href="${item.url}"
-                           th:attr="data-queue=${item.kind == 'approval'} ? @{/approvals(selected=${item.id})} : null">
+                           th:attr="data-queue=${item.kind == 'approval'} ? @{/approvals(selected=${item.id})} : null,
+                                    data-notice=${item.kind == 'bulletin' ? 'true' : null},aria-haspopup=${item.kind == 'bulletin' ? 'dialog' : null}">
                             <span class="desk-kind" th:text="${item.label}"></span>
                             <span class="pending-copy">
                                 <strong th:text="${item.title}" th:title="${item.title}"></strong>
@@ -175,18 +176,6 @@
                                 <span th:text="${entry.title}"></span>
                             </a>
                         </div>
-                    </section>
-                    <section class="panel desk-bulletins">
-                        <div class="section-head">
-                            <h2>公告与制度</h2>
-                            <a class="panel-link" th:href="@{/bulletins}">查看全部 <svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg></a>
-                        </div>
-                        <p class="desk-clear" th:if="${bulletins.empty}">暂无公告</p>
-                        <a class="desk-news" th:each="b : ${bulletins}" th:href="@{/bulletins/{id}(id=${b.id})}">
-                            <span th:text="${b.title}"></span>
-                            <small th:if="${b.signatureRequired and b.signedAt == null}">待签收</small>
-                            <time th:text="${#temporals.format(b.publishedAt,'MM/dd')}"></time>
-                        </a>
                     </section>
                     <section class="distribution panel">
                         <div class="section-head">

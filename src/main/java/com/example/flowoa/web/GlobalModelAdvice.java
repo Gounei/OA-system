@@ -41,7 +41,11 @@ public class GlobalModelAdvice {
         // 仅在一级办公页面显示底部导航，编辑、详情和聊天窗口留出完整操作空间。
         model.addAttribute("mobileWorkspace", switch (path) {
             case "/dashboard", "/todos", "/calendar", "/chat", "/apps", "/tasks", "/notifications",
-                 "/bulletins", "/applications", "/contacts" -> true;
+                 "/applications", "/contacts" -> true;
+            default -> false;
+        });
+        model.addAttribute("noticeReader", switch (path) {
+            case "/notifications", "/dashboard", "/todos", "/search" -> true;
             default -> false;
         });
         model.addAttribute("managementPage", path.matches("/(manage|employees|departments|roles|delegations|workflow|audit|admin|calendar/rooms)(/.*)?"));

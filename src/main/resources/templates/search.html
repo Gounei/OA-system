@@ -45,7 +45,8 @@
                            th:href="@{/search(q=${searchQuery},type=${category.key})}"
                            th:text="|查看全部${category.label}|"></a>
                     </div>
-                    <a class="search-item" th:each="item : ${items.content}" th:href="${item.url}">
+                    <a class="search-item" th:each="item : ${items.content}" th:href="${item.url}"
+                       th:attr="data-notice=${category.key == 'bulletins' ? 'true' : null},aria-haspopup=${category.key == 'bulletins' ? 'dialog' : null}">
                         <svg class="icon" aria-hidden="true" th:if="${item.icon != null}">
                             <use th:href="|/icons.svg#${item.icon}|"></use>
                         </svg>

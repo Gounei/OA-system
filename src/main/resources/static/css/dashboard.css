@@ -202,8 +202,6 @@ a.figure:hover :is(.figure-label,strong) { color: var(--primary); }
 .agenda-actions a + a { border-left: 1px solid var(--line); }
 @media (max-width: 810px) {
     .desk-apps, .dashboard .agenda { order: 3; }
-    .dashboard .desk-bulletins { order: 4; }
-    .dashboard .desk-bulletins:has(.desk-clear) { display: none; }
     .dashboard .distribution:has(.ring[data-empty=true]) { display: none; }
     .dashboard .figures { margin-top: 0; order: 5; }
 }
@@ -221,10 +219,3 @@ a.figure:hover :is(.figure-label,strong) { color: var(--primary); }
     .desk-filters a { padding-block: 8px; }
     .awaiting:has(.desk-filters) .section-head { padding-bottom: 3px; }
 }
-
-.desk-bulletins { padding-bottom: 10px; }
-.desk-news { display: flex; align-items: baseline; gap: 8px; padding: 8px var(--inset); font-size: 13px; }
-.desk-news:hover { background: var(--surface-soft); color: var(--primary); }
-.desk-news span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.desk-news small { flex: none; font-size: 12px; color: var(--primary); }
-.desk-news time { margin-left: auto; color: var(--muted); font-size: 12px; }

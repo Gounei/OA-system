@@ -15,13 +15,14 @@
     <link rel="stylesheet" th:if="${title == '我的日历' or title == '会议室管理' or title == '通讯录' or title == '工作台'}" th:href="@{/css/planner.css}">
     <link rel="stylesheet" th:if="${title == '任务中心'}" th:href="@{/css/tasks.css}">
     <link rel="stylesheet" th:if="${title == '会议纪要'}" th:href="@{/css/minutes.css}">
-    <link rel="stylesheet" th:if="${title == '公告与制度'}" th:href="@{/css/bulletins.css}">
+    <link rel="stylesheet" th:if="${title == '消息中心' or noticeReader == true}" th:href="@{/css/bulletins.css}">
     <link rel="stylesheet" th:if="${title == '私聊'}" th:href="@{/css/chat.css}">
     <link rel="stylesheet" th:href="@{/css/fulfillment.css}">
     <link rel="stylesheet" th:href="@{/css/organization.css}">
     <link rel="stylesheet" th:if="${title == '审批代理'}" th:href="@{/css/delegations.css}">
     <link rel="stylesheet" th:if="${title == '待办中心'}" th:href="@{/css/todos.css}">
     <link rel="stylesheet" th:if="${title == '消息中心'}" th:href="@{/css/notifications.css}">
+    <link rel="stylesheet" th:if="${noticeReader}" th:href="@{/css/notice-reader.css}">
     <link rel="stylesheet" th:if="${title == '申请管理'}" th:href="@{/css/application-list.css}">
     <link rel="stylesheet" th:if="${title == '搜索'}" th:href="@{/css/search.css}">
     <link rel="stylesheet" th:if="${title == '应用中心' or title == '管理后台' or title == '角色权限'}" th:href="@{/css/catalog.css}">
@@ -70,17 +71,6 @@
                 <svg class="icon"><use href="/icons.svg#inbox"></use></svg>
                 <span>待办中心</span>
             </a>
-            <a class="nav-link" th:href="@{/bulletins}" th:classappend="${active == 'bulletins'} ? 'active'">
-                <svg class="icon"><use href="/icons.svg#bulletin"></use></svg>
-                <span>公告与制度</span>
-            </a>
-            <a class="nav-link" th:href="@{/notifications}" th:classappend="${active == 'notifications'} ? ' active' : ''">
-            <svg class="icon"><use href="/icons.svg#bell"></use></svg>
-            <span>消息中心</span>
-            <span class="nav-badge" data-unread-badge
-                  th:classappend="${unreadCount == 0} ? ' is-hidden' : ''"
-                  th:text="${unreadCount > 99 ? '99+' : unreadCount}">0</span>
-        </a>
             <a class="nav-link" th:href="@{/tasks}" th:classappend="${active == 'tasks'} ? 'active'">
                 <svg class="icon"><use href="/icons.svg#tasks"></use></svg>
                 <span>任务中心</span>
@@ -213,7 +203,7 @@
         <span class="nav-badge alert" data-chat-badge th:classappend="${chatCount == 0} ? ' is-hidden'"
               th:text="${chatCount > 99 ? '99+' : chatCount}">0</span>
     </a>
-    <a th:href="@{/apps}" th:attr="aria-current=${active == 'apps' ? 'page' : (#lists.contains({'tasks','bulletins','applications','contacts'}, active) ? 'location' : null)}">
+    <a th:href="@{/apps}" th:attr="aria-current=${active == 'apps' ? 'page' : (#lists.contains({'tasks','applications','contacts'}, active) ? 'location' : null)}">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#panel"></use></svg>应用
     </a>
 </nav>
@@ -249,13 +239,15 @@
         <a class="topbar-icon mobile-new" th:href="@{/applications/new}" data-tip="发起申请" aria-label="发起申请">
             <svg class="icon"><use href="/icons.svg#plus"></use></svg>
         </a>
-        <a class="topbar-icon" th:href="@{/notifications}" data-tip="消息中心" aria-label="消息中心">
+        <a class="topbar-icon" th:href="@{/notifications}" data-tip="消息中心" aria-label="消息中心"
+           th:attr="aria-current=${title == '消息中心' ? 'page' : null}">
             <svg class="icon"><use href="/icons.svg#bell"></use></svg>
             <span class="topbar-badge" data-unread-badge
                   th:classappend="${unreadCount == 0} ? ' is-hidden' : ''"
                   th:text="${unreadCount > 99 ? '99+' : unreadCount}">0</span>
         </a>
-        <a class="topbar-icon" th:href="@{/approvals}" data-tip="待办审批" aria-label="待办审批">
+        <a class="topbar-icon" th:href="@{/approvals}" th:classappend="${!managementPage} ? 'approval-shortcut'"
+           data-tip="待办审批" aria-label="待办审批">
             <svg class="icon"><use href="/icons.svg#check-square"></use></svg>
             <span class="topbar-badge" data-pending-badge
                   th:classappend="${pendingApprovalCount == 0} ? ' is-hidden' : ''"
@@ -280,6 +272,16 @@
     <script th:src="@{/js/validation.js}"></script>
     <script th:src="@{/js/components.js}"></script>
     <script th:src="@{/js/app.js}"></script>
+    <th:block th:if="${noticeReader}">
+        <dialog id="noticeReader" aria-labelledby="noticeReaderTitle">
+            <header class="reader-bar">
+                <h2 id="noticeReaderTitle">消息详情</h2>
+                <button type="button" class="btn-icon" data-close-reader aria-label="关闭"><svg class="icon"><use href="/icons.svg#x"></use></svg></button>
+            </header>
+            <div class="reader-content" aria-live="polite"></div>
+        </dialog>
+        <script th:src="@{/js/notice-reader.js}"></script>
+    </th:block>
 </th:block>
 </body>
 </html>

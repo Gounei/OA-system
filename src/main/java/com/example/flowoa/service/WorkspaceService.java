@@ -1,8 +1,10 @@
 package com.example.flowoa.service;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.LinkedHashMap;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -56,11 +58,16 @@ public class WorkspaceService {
         }
     }
 
+    private static String favoritePath(String path) {
+        return "/bulletins".equals(path) ? "/notifications" : path;
+    }
+
     public Desktop desktop(OaUserDetails user) {
         var available = catalog.available(user);
         var byPath = available.stream().collect(Collectors.toMap(Entry::url, Function.identity()));
         var pinned = favorites.findByOwnerIdOrderById(user.getId()).stream()
-                .map(f -> byPath.get(f.getPath())).filter(java.util.Objects::nonNull).toList();
+                .map(f -> favoritePath(f.getPath())).distinct()
+                .map(byPath::get).filter(Objects::nonNull).toList();
         return new Desktop(available, pinned);
     }
 
@@ -69,17 +76,36 @@ public class WorkspaceService {
         var owner = employees.findByIdForUpdate(user.getId()).filter(user::matchesSession)
                 .orElseThrow(() -> new AccessDeniedException("登录状态已变化"));
         var paths = catalog.available(user).stream().map(Entry::url).collect(Collectors.toSet());
-        if (!paths.contains(path)) throw new AccessDeniedException("应用不可用");
-        var saved = favorites.findByOwnerIdOrderById(owner.getId());
-        var existing = saved.stream().filter(f -> f.getPath().equals(path)).findFirst();
-        if (!pinned) {
-            existing.ifPresent(favorites::delete);
-        } else if (existing.isEmpty()) {
-            if (saved.stream().filter(f -> paths.contains(f.getPath())).count() >= MAX_FAVORITES)
-                throw new BusinessException("最多可固定 " + MAX_FAVORITES + " 个应用，请先移除一个");
-            favorites.deleteAll(saved.stream().filter(f -> !paths.contains(f.getPath())).toList());
-            favorites.save(new WorkspaceFavorite(owner, path));
+        String requested = favoritePath(path);
+        if (!paths.contains(requested)) throw new AccessDeniedException("应用不可用");
+
+        // 读时按最早的收藏位置展示，写时在员工锁内合并，旧页面上的收藏按钮也能正确取消。
+        var keep = new LinkedHashMap<String, WorkspaceFavorite>();
+        var remove = new ArrayList<WorkspaceFavorite>();
+        for (var favorite : favorites.findByOwnerIdOrderById(owner.getId())) {
+            String current = favoritePath(favorite.getPath());
+            if ((!pinned && current.equals(requested)) || keep.putIfAbsent(current, favorite) != null) {
+                remove.add(favorite);
+            }
         }
+        boolean add = pinned && !keep.containsKey(requested);
+        if (add) {
+            keep.forEach((url, favorite) -> {
+                if (!paths.contains(url)) remove.add(favorite);
+            });
+            keep.keySet().retainAll(paths);
+            if (keep.size() >= MAX_FAVORITES)
+                throw new BusinessException("最多可固定 " + MAX_FAVORITES + " 个应用，请先移除一个");
+        }
+        if (!remove.isEmpty()) {
+            favorites.deleteAll(remove);
+            // 先释放 (owner_id, path) 唯一键，再将保留的旧入口原位改为新路径。
+            favorites.flush();
+        }
+        keep.forEach((url, favorite) -> {
+            if (!favorite.getPath().equals(url)) favorite.repoint(url);
+        });
+        if (add) favorites.save(new WorkspaceFavorite(owner, requested));
     }
 
     public record Organization(long active, long total, int departments, List<Department> unassigned) {}

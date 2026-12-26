@@ -1,15 +1,15 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: head('公告与制度')}"></head>
+<head th:replace="~{fragments/layout :: head('消息中心')}"></head>
 <body>
 <div class="app-shell">
-    <aside th:replace="~{fragments/layout :: sidebar('bulletins')}"></aside>
+    <aside th:replace="~{fragments/layout :: sidebar('notifications')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar('公告与制度')}"></header>
+        <header th:replace="~{fragments/layout :: topbar('消息中心')}"></header>
         <main class="page-content bulletins">
             <div class="page-head">
-                <h1 class="page-title">发布内容</h1>
-                <a class="panel-link" th:href="@{/bulletins(scope=sent)}">我发布的</a>
+                <h1 class="page-title">发布公告或制度</h1>
+                <a class="panel-link" th:href="@{/notifications(scope=sent)}">我发布的</a>
             </div>
             <p role="alert" class="section-note danger" th:if="${formError}" th:text="${formError}"></p>
             <form class="bulletin-grid" id="bulletinForm" method="post" th:action="@{/bulletins}" th:object="${form}"
@@ -60,7 +60,7 @@
                     <p id="audienceCount" class="bulletin-estimate" aria-live="polite"></p>
                     <div class="bulletin-actions">
                         <button class="btn btn-primary" type="submit">发布</button>
-                        <a class="btn btn-secondary" th:href="@{/bulletins}">取消</a>
+                        <a class="btn btn-secondary" th:href="@{/notifications(scope=received)}">取消</a>
                     </div>
                 </aside>
             </form>

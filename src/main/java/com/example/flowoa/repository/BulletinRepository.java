@@ -55,11 +55,16 @@ public interface BulletinRepository extends JpaRepository<Bulletin, Long> {
               and (:kind = 'all' or b.kind = :kind)
             """ + MATCH;
 
-    @Query(value = """
+    String COLUMNS = """
             select b.id as id, b.kind as kind, b.title as title, b.publisherName as publisherName,
                    b.audience as audience, b.publishedAt as publishedAt, b.withdrawnAt as withdrawnAt,
                    b.signatureRequired as signatureRequired, r.readAt as readAt, r.signedAt as signedAt
-            """ + FILTER + " order by b.publishedAt desc, b.id desc", countQuery = "select count(b) " + FILTER)
+            """;
+
+    @Query(COLUMNS + RECEIVED + " and b.id in :ids")
+    List<Row> receivedByIds(Long employeeId, List<Long> ids);
+
+    @Query(value = COLUMNS + FILTER + " order by b.publishedAt desc, b.id desc", countQuery = "select count(b) " + FILTER)
     Page<Row> list(Long employeeId, boolean sent, String kind, String state, String term, Pageable pageable);
 
     boolean existsByPublisherIdAndSubmissionId(Long publisherId, String submissionId);

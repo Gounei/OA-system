@@ -22,4 +22,6 @@ public class WorkspaceFavorite {
     }
 
     public String getPath() { return path; }
+
+    public void repoint(String path) { this.path = path; }
 }

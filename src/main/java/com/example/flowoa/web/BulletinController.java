@@ -25,16 +25,18 @@ public class BulletinController {
         this.service = service;
     }
 
+    // 旧收藏、邮件和书签都定位到消息中心内的原分类，只保留已知的筛选项。
     @GetMapping
-    public String list(@AuthenticationPrincipal OaUserDetails user, @RequestParam(defaultValue = "received") String scope,
+    public String list(@RequestParam(defaultValue = "received") String scope,
                        @RequestParam(defaultValue = "all") String kind, @RequestParam(defaultValue = "all") String state,
-                       @RequestParam(defaultValue = "") String keyword, @RequestParam(defaultValue = "0") int page, Model model) {
-        var inbox = service.inbox(user.getId(), scope, kind, state, keyword, page);
-        model.addAttribute("inbox", inbox);
-        model.addAttribute("items", inbox.rows());
-        model.addAttribute("pages", PageSupport.numbers(inbox.rows()));
-        model.addAttribute("scope", inbox.sent() ? "sent" : "received");
-        return "bulletins/list";
+                       @RequestParam(defaultValue = "") String keyword, @RequestParam(defaultValue = "0") int page,
+                       RedirectAttributes redirect) {
+        redirect.addAttribute("scope", "sent".equals(scope) ? "sent" : "received");
+        if (!"all".equals(kind)) redirect.addAttribute("kind", kind);
+        if (!"all".equals(state)) redirect.addAttribute("state", state);
+        if (!keyword.isBlank()) redirect.addAttribute("keyword", keyword);
+        if (page > 0) redirect.addAttribute("page", page);
+        return "redirect:/notifications";
     }
 
     @GetMapping("/new")
@@ -59,9 +61,9 @@ public class BulletinController {
                           BindingResult binding, Model model, RedirectAttributes flash) {
         try {
             if (binding.hasErrors()) throw new BusinessException("请检查表单内容，或重新打开发布页");
-            Long id = service.publish(user.getId(), form);
+            service.publish(user.getId(), form);
             flash.addFlashAttribute("success", "发布成功，已向接收人发送站内消息");
-            return "redirect:/bulletins/" + id;
+            return "redirect:/notifications?scope=sent";
         } catch (BusinessException e) {
             model.addAttribute("formError", e.getMessage());
             return editor(user.getId(), model);
@@ -93,7 +95,7 @@ public class BulletinController {
             return "redirect:/bulletins/" + id;
         } catch (BusinessException e) {
             flash.addFlashAttribute("error", e.getMessage());
-            return "redirect:/bulletins";
+            return "redirect:/notifications?scope=received";
         }
     }
 

@@ -240,7 +240,7 @@
                     const selected = agenda?.dataset.selected;
                     if (selected) doc.querySelector('.agenda').dataset.selected = selected;
                     queue.replaceWith(next);
-                    for (const selector of ['.welcome-copy', '.recent-wrap', '.agenda', '.figures', '.distribution', '.desk-bulletins']) {
+                    for (const selector of ['.welcome-copy', '.recent-wrap', '.agenda', '.figures', '.distribution']) {
                         const updated = doc.querySelector(selector);
                         if (updated) document.querySelector(selector)?.replaceWith(updated);
                     }

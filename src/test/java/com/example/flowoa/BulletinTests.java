@@ -191,10 +191,21 @@ class BulletinTests {
                         .param("submissionId", f.getSubmissionId().toString()).param("scope", "all")
                         .param("title", "搬迁通知").param("signatureRequired", "true").param("content", "<script>block()</script>"))
                 .andExpect(status().is3xxRedirection()).andReturn();
-        var path = result.getResponse().getRedirectedUrl();
-        String list = mvc.perform(get("/bulletins").with(reader)).andExpect(status().isOk())
+        assertThat(result.getResponse().getRedirectedUrl()).isEqualTo("/notifications?scope=sent");
+        var published = service.inbox(id("hr"), "sent", "NOTICE", "active", "搬迁通知", 0);
+        var path = "/bulletins/" + published.rows().getContent().getFirst().getId();
+        mvc.perform(get("/bulletins").with(reader)).andExpect(redirectedUrl("/notifications?scope=received"));
+        mvc.perform(get("/bulletins").with(hr).param("scope", "sent").param("kind", "NOTICE")
+                        .param("state", "active").param("page", "1").param("returnUrl", "//example.org"))
+                .andExpect(redirectedUrl("/notifications?scope=sent&kind=NOTICE&state=active&page=1"));
+        mvc.perform(get("/notifications").param("scope", "sent").with(reader)).andExpect(status().isForbidden());
+        String list = mvc.perform(get("/notifications").param("scope", "received").with(reader)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(list).contains("搬迁通知", path, "待签收");
+        assertThat(list).contains("搬迁通知", path, "待签收", "阅读并签收", "消息中心", "noticeReader")
+                .doesNotContain("我发布的", "id=\"mailBatch\"", "/bulletins/new", "全部标为已读");
+        var sent = mvc.perform(get("/notifications").param("scope", "sent").with(hr))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(sent).contains("我发布的", "/bulletins/new", "搬迁通知", "查看签收").doesNotContain("id=\"mailBatch\"");
         String view = mvc.perform(get(path).with(reader)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(view).contains("&lt;script&gt;", "确认签收").doesNotContain("<script>block()", "接收进度");
         mvc.perform(post(path + "/sign").with(reader).with(csrf()).param("revision", "0")).andExpect(redirectedUrl(path));
@@ -227,5 +238,38 @@ class BulletinTests {
                     .containsExactlyInAnyOrder("已发布", "这份内容已经发布，请在「我发布的」中查看");
         }
         assertThat(service.inbox(actor, "sent", "POLICY", "active", "并发发布", 0).rows()).hasSize(1);
+    }
+
+    @Test
+    void oneInboxKeepsReceiptsSeparateFromMessageFlags(@Autowired WebApplicationContext context) throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        var reader = user(new OaUserDetails(person("zhangwei")));
+        Long employee = id("zhangwei");
+        var id = service.publish(id("hr"), form());
+        var home = mvc.perform(get("/dashboard").with(reader)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(home).contains("待签收", "aria-label=\"消息中心\"")
+                .doesNotContain("desk-bulletins", "href=\"/bulletins\"", "公告与制度</span>");
+        var inbox = mvc.perform(get("/notifications").with(reader).param("keyword", "差旅费用"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(inbox).contains("阅读并签收", "href=\"/bulletins/" + id + "\"", "差旅费用管理制度",
+                "id=\"mailBatch\"").doesNotContain("制度 · 差旅费用管理制度");
+        assertThat(received(employee, "unread").rows()).hasSize(1);
+        notices.markAllRead(employee);
+        notices.clearRead(employee);
+        var archive = mvc.perform(get("/notifications").with(reader).param("scope", "received")
+                        .param("state", "pending").param("kind", "POLICY").param("keyword", "差旅费用"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(archive).contains("差旅费用管理制度", "阅读并签收").doesNotContain("id=\"mailBatch\"");
+        assertThat(received(employee, "unread").rows()).hasSize(1);
+        service.detail(employee, id, "all", 0);
+        service.sign(employee, id, 0);
+        var signed = mvc.perform(get("/notifications").with(reader).param("scope", "received").param("state", "signed"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(signed).contains("差旅费用管理制度", " · 已签收", "查看原文").doesNotContain("阅读并签收");
+        var hidden = mvc.perform(get("/notifications").with(user(new OaUserDetails(person("lina"))))
+                        .param("scope", "received").param("keyword", "差旅费用"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(hidden).doesNotContain("差旅费用管理制度");
     }
 }

@@ -48,14 +48,13 @@ public class WorkspaceCatalog {
             apps.add(new Entry("全部申请", "按类型和状态查询公司申请", "/applications?scope=all", "filter", "审批与办理"));
         }
         apps.add(new Entry("任务中心", "创建、分派和跟进任务", "/tasks", "tasks", "日程与沟通"));
-        apps.add(new Entry("公告与制度", "查看公司公告和签收制度", "/bulletins", "bulletin", "日程与沟通"));
         apps.add(new Entry("我的日历", "查看日程、会议和休假安排", "/calendar", "calendar", "日程与沟通"));
         apps.add(new Entry("新建日程", "安排个人事项或邀请同事", "/calendar/new", "plus", "日程与沟通"));
         apps.add(new Entry("预订会议", "选择会议室并邀请参会人", "/calendar/new?meeting=true", "users", "日程与沟通"));
         apps.add(new Entry("日程邀请", "查看和回复收到的邀请", "/calendar/invitations", "clock", "日程与沟通"));
         apps.add(new Entry("通讯录", "查找同事和上下游企业", "/contacts", "contacts", "日程与沟通"));
         apps.add(new Entry("私聊", "与同事一对一沟通", "/chat", "message-circle", "日程与沟通"));
-        apps.add(new Entry("消息中心", "查看业务通知与提醒", "/notifications", "bell", "日程与沟通"));
+        apps.add(new Entry("消息中心", "查看业务通知，阅读和签收公告与制度", "/notifications", "bell", "日程与沟通"));
         apps.add(new Entry("个人中心", "个人资料与密码设置", "/profile", "user", "个人设置"));
         apps.addAll(management(user));
         return List.copyOf(apps);

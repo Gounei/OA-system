@@ -106,6 +106,13 @@ class WorkspaceSearchTests {
     }
 
     @Test
+    void bulletinAndNoticeKeywordsLeadToOneMessageCenterApp() {
+        for (String keyword : List.of("消息中心", "公告", "制度", "公告与制度", "通知")) {
+            assertThat(urls("zhangwei", keyword, "apps")).containsExactly("/notifications");
+        }
+    }
+
+    @Test
     void enabledDirectoryAndCatalogFollowCurrentAccess() {
         var colleague = user("lina");
         employees.findById(colleague.getId()).orElseThrow().setEmail("lina@flowoa.local");
