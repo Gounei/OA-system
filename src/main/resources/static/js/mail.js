@@ -1,0 +1,287 @@
+(() => {
+    'use strict';
+    const $ = id => document.getElementById(id);
+    const app = $('mailApp');
+    const workspace = app.querySelector('.mail-workspace');
+    const narrow = matchMedia('(max-width: 760px)');
+    const folders = {inbox: '收件箱', drafts: '草稿箱', sent: '已发送'};
+    const state = {folder: 'inbox', query: '', rows: [], current: null, unread: 0, contacts: []};
+    let composer, listRequest = 0, readRequest = 0, refreshTimer, searchTimer, toastTimer;
+
+    function element(tag, className, text) {
+        const e = document.createElement(tag);
+        if (className) e.className = className;
+        if (text != null) e.textContent = text;
+        return e;
+    }
+
+    function icon(name) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        const use = document.createElementNS(svg.namespaceURI, 'use');
+        use.setAttribute('href', '/icons.svg#' + name);
+        svg.setAttribute('class', 'icon-sm');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.append(use);
+        return svg;
+    }
+
+    function toast(text) {
+        clearTimeout(toastTimer);
+        $('mailToast').textContent = text;
+        $('mailToast').hidden = false;
+        toastTimer = setTimeout(() => $('mailToast').hidden = true, 3500);
+    }
+
+    async function request(path, method = 'GET', data) {
+        const headers = {Accept: 'application/json'};
+        if (method !== 'GET') headers['X-CSRF-TOKEN'] = app.dataset.token;
+        const form = data instanceof FormData;
+        if (data && !form) headers['Content-Type'] = 'application/json';
+        let response;
+        try {
+            response = await fetch('/api/mail/' + path, {
+                method, headers, cache: 'no-store', redirect: 'manual',
+                body: data && (form ? data : JSON.stringify(data))
+            });
+        } catch {
+            throw new Error('网络连接中断，请稍后重试');
+        }
+        if (response.type === 'opaqueredirect' || response.status === 401) throw new Error('登录已过期，请重新登录');
+        const payload = response.headers.get('content-type')?.includes('application/json') ? await response.json() : null;
+        if (!response.ok) {
+            const error = new Error(payload?.error || (response.status === 403 ? '登录已过期，请重新登录' : '操作失败，请稍后重试'));
+            error.status = response.status;
+            throw error;
+        }
+        return payload;
+    }
+
+    function size(bytes) {
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1048576) return Math.ceil(bytes / 1024) + ' KB';
+        return (bytes / 1048576).toFixed(1) + ' MB';
+    }
+
+    const formatTime = new Intl.DateTimeFormat('zh-CN', {hour: '2-digit', minute: '2-digit', hour12: false});
+    const formatDate = new Intl.DateTimeFormat('zh-CN', {month: 'numeric', day: 'numeric'});
+    function date(value, long = false) {
+        const d = new Date(value), today = new Date();
+        if (isNaN(d)) return '';
+        if (long) return d.toLocaleDateString('zh-CN') + ' ' + formatTime.format(d);
+        if (d.toDateString() === today.toDateString()) return formatTime.format(d);
+        return d.getFullYear() === today.getFullYear() ? formatDate.format(d) : d.toLocaleDateString('zh-CN');
+    }
+
+    const name = person => state.contacts.find(c => c.email === person.email)?.name || person.name || person.email;
+    const names = people => people.map(name).join('、');
+    const fullNames = people => people.map(p => name(p) === p.email ? p.email : name(p) + ' <' + p.email + '>').join('，');
+
+    function renderRows() {
+        const rows = state.rows.map(message => {
+            const row = element('button', 'mail-row');
+            row.dataset.id = message.id;
+            row.classList.toggle('unread', !message.seen && state.folder === 'inbox');
+            if (state.current?.id === message.id) row.setAttribute('aria-current', 'true');
+            const line = element('span', 'mail-line');
+            const title = names(state.folder === 'inbox' ? message.from : message.to);
+            line.append(element('strong', '', title || (state.folder === 'inbox' ? '未知发件人' : '未填写收件人')));
+            if (message.hasAttachment) line.append(icon('clip'));
+            line.append(element('time', '', date(message.date)));
+            row.append(line, element('span', 'mail-subject', message.subject || '（无主题）'),
+                element('span', 'mail-preview', message.preview || (message.hasAttachment ? '[附件]' : '')));
+            row.onclick = () => openMail(message);
+            return row;
+        });
+        const active = document.activeElement?.dataset.id;
+        $('mailList').replaceChildren(...rows);
+        if (active) rows.find(row => row.dataset.id === active)?.focus({preventScroll: true});
+    }
+
+    function badge(id, count) {
+        $(id).textContent = count > 99 ? '99+' : count || '';
+    }
+
+    function closeReader() {
+        readRequest++;
+        state.current = null;
+        workspace.classList.remove('reading');
+        $('mailReader').hidden = true;
+        $('mailWelcome').hidden = false;
+        $('mailWelcome').querySelector('p').textContent = state.folder === 'drafts' ? '选择草稿继续编辑' : '选择一封邮件阅读';
+        $('mailList').querySelector('[aria-current]')?.removeAttribute('aria-current');
+    }
+
+    function selectFolder(folder) {
+        state.folder = folder;
+        state.query = $('mailSearch').value = '';
+        clearTimeout(searchTimer);
+        app.querySelectorAll('[data-folder]').forEach(button => {
+            if (button.dataset.folder === folder) button.setAttribute('aria-current', 'page');
+            else button.removeAttribute('aria-current');
+        });
+        $('mailTitle').textContent = folders[folder];
+        closeReader();
+        load(true);
+    }
+
+    function listStatus(text) {
+        $('mailListStatus').textContent = text;
+        $('mailListStatus').hidden = !text;
+    }
+
+    async function load(reset = false, more = false, background = false) {
+        const requestId = ++listRequest;
+        const offset = more ? state.rows.length : 0;
+        if (reset) {
+            state.rows = [];
+            $('mailTotal').textContent = '';
+            $('mailList').replaceChildren();
+            $('mailMore').hidden = true;
+            listStatus('正在加载…');
+            app.querySelector('.mail-scroll').scrollTop = 0;
+        }
+        if (!background) $('mailRefresh').classList.add('busy');
+        $('mailMore').disabled = true;
+        const query = new URLSearchParams({folder: state.folder, offset, q: state.query});
+        try {
+            const page = await request('messages?' + query);
+            if (listRequest !== requestId) return;
+            const unique = new Map((more ? state.rows : []).concat(page.messages).map(m => [m.id, m]));
+            state.rows = Array.from(unique.values());
+            state.unread = page.unread;
+            badge('mailUnread', page.unread);
+            badge('mailDrafts', page.drafts);
+            $('mailTotal').textContent = page.total || '';
+            $('mailMore').hidden = state.rows.length >= page.total;
+            renderRows();
+            const empty = state.query ? '没有找到相关邮件' : {inbox: '收件箱为空', drafts: '暂无草稿', sent: '暂无已发送邮件'}[state.folder];
+            listStatus(state.rows.length ? '' : empty);
+            if (reset && !narrow.matches && state.folder !== 'drafts' && state.rows[0]?.seen) openMail(state.rows[0], true);
+        } catch (error) {
+            if (listRequest !== requestId) return;
+            if (!state.rows.length) listStatus(error.message);
+            else if (!background) toast(error.message);
+        } finally {
+            if (listRequest === requestId) {
+                $('mailRefresh').classList.remove('busy');
+                $('mailMore').disabled = false;
+            }
+        }
+    }
+
+    async function openMail(row, preview = false) {
+        if (row.folder === 'drafts' && composer.active(row.id)) return;
+        const serial = ++readRequest;
+        try {
+            const m = await request('messages/' + encodeURIComponent(row.id));
+            if (serial !== readRequest) return;
+            if (m.folder === 'drafts') {
+                composer.edit(m);
+                return;
+            }
+            state.current = m;
+            if (!preview) workspace.classList.add('reading');
+            $('mailReader').hidden = false;
+            $('mailWelcome').hidden = true;
+            $('mailReadSubject').textContent = m.subject || '（无主题）';
+            const from = names(m.from) || '未知发件人';
+            $('mailAvatar').textContent = from.slice(0, 1).toUpperCase();
+            $('mailFrom').textContent = from;
+            $('mailFromAddress').textContent = m.from[0]?.email === from ? '' : m.from[0]?.email || '';
+            $('mailDate').textContent = date(m.date, true);
+            const details = $('mailHeaders');
+            details.open = false;
+            details.querySelector('summary').textContent = '收件人　' + (names(m.to) || '未显示') +
+                (m.cc.length ? '　抄送　' + names(m.cc) : '');
+            const header = details.querySelector('div');
+            header.replaceChildren(element('p', '', '发件人　' + fullNames(m.from)), element('p', '', '收件人　' + fullNames(m.to)));
+            if (m.cc.length) header.append(element('p', '', '抄送　' + fullNames(m.cc)));
+            $('mailContent').textContent = m.body;
+            $('mailReader').querySelector('article').scrollTop = 0;
+            $('mailReplyAll').hidden = m.to.length + m.cc.length < 2 || m.folder === 'sent';
+            $('mailReply').hidden = m.folder === 'sent';
+            $('mailMark').hidden = m.folder !== 'inbox';
+            const links = $('mailDownloads');
+            links.hidden = !m.attachments.length;
+            links.replaceChildren(element('h3', '', '附件（' + m.attachments.length + '）'));
+            m.attachments.forEach((file, i) => {
+                const link = element('a', 'mail-attachment');
+                link.href = '/api/mail/messages/' + encodeURIComponent(m.id) + '/attachments/' + i;
+                link.append(icon('clip'), element('span', '', file.name), element('small', '', size(file.size)), icon('mail-download'));
+                links.append(link);
+            });
+            markLabel();
+            renderRows();
+            if (!preview && !m.seen && m.folder === 'inbox') await mark(m, true);
+        } catch (error) {
+            if (serial === readRequest) toast(error.message);
+        }
+    }
+
+    function markLabel() {
+        $('mailMark').querySelector('span').textContent = state.current?.seen ? '标为未读' : '标为已读';
+    }
+
+    async function mark(m, seen) {
+        $('mailMark').disabled = true;
+        try {
+            await request('messages/' + encodeURIComponent(m.id) + '/seen?seen=' + seen, 'POST');
+            m.seen = seen;
+            const row = state.rows.find(item => item.id === m.id);
+            if (row && row.seen !== seen) {
+                row.seen = seen;
+                state.unread = Math.max(0, state.unread + (seen ? -1 : 1));
+                badge('mailUnread', state.unread);
+                renderRows();
+            }
+            markLabel();
+        } catch (error) { toast(error.message); }
+        finally { $('mailMark').disabled = false; }
+    }
+
+    async function connect() {
+        $('mailRetry').hidden = true;
+        try {
+            const session = await request('session');
+            state.self = session.self;
+            state.contacts = session.contacts;
+            app.dataset.mode = session.mode;
+            app.dataset.address = session.self.email;
+            $('mailOwner').textContent = session.self.name;
+            $('mailAddress').textContent = session.self.email;
+            $('mailOffline').hidden = true;
+            workspace.hidden = false;
+            composer = createMailComposer({$, state, request, toast, icon, element, size, fullNames, date,
+                refresh: () => load(false, false, true)});
+            $('mailCompose').onclick = () => composer.edit();
+            $('mailReply').onclick = () => composer.respond(state.current, 'reply');
+            $('mailReplyAll').onclick = () => composer.respond(state.current, 'all');
+            $('mailForward').onclick = () => composer.respond(state.current, 'forward');
+            $('mailBack').onclick = closeReader;
+            $('mailMark').onclick = () => mark(state.current, !state.current.seen);
+            $('mailMore').onclick = () => load(false, true);
+            $('mailRefresh').onclick = () => load();
+            app.querySelectorAll('[data-folder]').forEach(button => button.onclick = () => selectFolder(button.dataset.folder));
+            $('mailSearch').oninput = () => {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(() => {
+                    state.query = $('mailSearch').value.trim();
+                    closeReader();
+                    load(true);
+                }, 280);
+            };
+            selectFolder('inbox');
+            setInterval(() => {
+                if (!document.hidden && !state.query && state.rows.length <= 30 && !composer.isEditing()) load(false, false, true);
+            }, 30000);
+        } catch (error) {
+            $('mailOffline').querySelector('p').textContent = error.message;
+            $('mailRetry').hidden = false;
+            clearTimeout(refreshTimer);
+            if (error.status === 503) refreshTimer = setTimeout(connect, 5000);
+        }
+    }
+
+    $('mailRetry').onclick = connect;
+    connect();
+})();

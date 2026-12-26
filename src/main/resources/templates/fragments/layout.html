@@ -17,6 +17,7 @@
     <link rel="stylesheet" th:if="${title == '会议纪要'}" th:href="@{/css/minutes.css}">
     <link rel="stylesheet" th:if="${title == '消息中心' or noticeReader == true}" th:href="@{/css/bulletins.css}">
     <link rel="stylesheet" th:if="${title == '私聊'}" th:href="@{/css/chat.css}">
+    <link rel="stylesheet" th:if="${title == '邮箱'}" th:href="@{/css/mail.css}">
     <link rel="stylesheet" th:href="@{/css/fulfillment.css}">
     <link rel="stylesheet" th:href="@{/css/organization.css}">
     <link rel="stylesheet" th:if="${title == '审批代理'}" th:href="@{/css/delegations.css}">
@@ -93,6 +94,10 @@
                     <span>私聊</span>
                     <span class="nav-badge alert" data-chat-badge th:classappend="${chatCount == 0} ? ' is-hidden'"
                           th:text="${chatCount > 99 ? '99+' : chatCount}">0</span>
+                </a>
+                <a class="nav-link" th:href="@{/mail}" th:classappend="${active == 'mail'} ? 'active'">
+                    <svg class="icon"><use href="/icons.svg#mail"></use></svg>
+                    <span>邮箱</span>
                 </a>
                 <a class="nav-link" th:href="@{/contacts}" th:classappend="${active == 'contacts'} ? 'active'">
                     <svg class="icon"><use href="/icons.svg#contacts"></use></svg>

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('邮箱')}"></head>
+<body class="mail-page">
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('mail')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('邮箱')}"></header>
+        <main id="mailApp" th:data-token="${_csrf.token}" th:data-actor="${loginUser.id}">
+            <section id="mailOffline" class="mail-empty" role="status">
+                <p>正在连接邮箱…</p><button class="btn btn-secondary" id="mailRetry" hidden>重新连接</button>
+            </section>
+            <div class="mail-workspace" hidden>
+                <aside class="mail-folders">
+                    <button class="btn btn-primary" id="mailCompose"><svg class="icon-sm"><use href="/icons.svg#edit"/></svg>写邮件</button>
+                    <nav aria-label="邮件文件夹">
+                        <button data-folder="inbox" aria-current="page"><svg class="icon"><use href="/icons.svg#inbox"/></svg>收件箱<b id="mailUnread"></b></button>
+                        <button data-folder="drafts"><svg class="icon"><use href="/icons.svg#mail-draft"/></svg>草稿箱<b id="mailDrafts"></b></button>
+                        <button data-folder="sent"><svg class="icon"><use href="/icons.svg#send"/></svg>已发送</button>
+                    </nav>
+                    <div class="mail-identity"><span id="mailOwner"></span><span id="mailAddress"></span></div>
+                </aside>
+                <section class="mail-index" aria-label="邮件列表">
+                    <header>
+                        <div class="mail-box-title">
+                            <h1 id="mailTitle">收件箱</h1><span id="mailTotal"></span>
+                            <button class="mail-icon" id="mailRefresh" title="刷新邮件" aria-label="刷新邮件"><svg class="icon-sm"><use href="/icons.svg#refresh"/></svg></button>
+                        </div>
+                        <label class="mail-search">
+                            <svg class="icon-sm"><use href="/icons.svg#search"/></svg>
+                            <input type="search" id="mailSearch" autocomplete="off" aria-label="搜索当前文件夹" maxlength="100" placeholder="搜索主题、联系人或摘要">
+                        </label>
+                    </header>
+                    <div class="mail-scroll">
+                        <div id="mailList"></div>
+                        <div id="mailListStatus" class="mail-empty" role="status"></div>
+                        <button class="mail-text" id="mailMore" hidden>加载更多</button>
+                    </div>
+                </section>
+                <section class="mail-view" aria-label="邮件阅读区">
+                    <div id="mailWelcome" class="mail-empty">
+                        <svg viewBox="0 0 140 98" width="140" height="98" aria-hidden="true">
+                            <ellipse cx="68" cy="88" rx="55" ry="4" fill="#eef2f8"/>
+                            <path d="m24 42 41-29q5-4 10 0l41 29v40H24Z" fill="#aac2f2"/>
+                            <g transform="rotate(-7 70 46)">
+                                <rect x="37" y="15" width="69" height="65" rx="4" fill="white" stroke="#c1d1ed"/>
+                                <path d="M49 28h18M49 37h43M49 46h34" stroke="#acc3f0" stroke-width="3" stroke-linecap="round"/>
+                            </g>
+                            <path d="M24 42 70 68 116 42V81q0 5-5 5H29q-5 0-5-5Z" fill="#dfeaff" stroke="#c1d3f5"/>
+                            <path d="M25 84 64 60q6-4 12 0l39 24" fill="#eaf1ff" stroke="#c1d3f5"/>
+                            <path d="m104 14 6-9m0 15 12-3" fill="none" stroke="#79a0ed" stroke-linecap="round" stroke-width="2"/>
+                        </svg>
+                        <p>选择一封邮件阅读</p>
+                    </div>
+                    <div id="mailReader" hidden>
+                        <div class="mail-tools">
+                            <button class="mail-icon" id="mailBack" aria-label="返回邮件列表"><svg class="icon"><use href="/icons.svg#arrow-left"/></svg></button>
+                            <button id="mailReply"><svg class="icon-sm"><use href="/icons.svg#mail-reply"/></svg>回复</button>
+                            <button id="mailReplyAll" hidden>回复全部</button>
+                            <button id="mailForward"><svg class="icon-sm"><use href="/icons.svg#mail-forward"/></svg>转发</button>
+                            <button id="mailMark"><svg class="icon-sm"><use href="/icons.svg#mail"/></svg><span>标为未读</span></button>
+                        </div>
+                        <article tabindex="0">
+                            <h2 id="mailReadSubject"></h2>
+                            <div class="mail-byline">
+                                <span class="mail-avatar" id="mailAvatar"></span>
+                                <div><strong id="mailFrom"></strong><span id="mailFromAddress"></span></div>
+                                <time id="mailDate"></time>
+                            </div>
+                            <details id="mailHeaders"><summary></summary><div></div></details>
+                            <div id="mailContent"></div>
+                            <section id="mailDownloads" hidden></section>
+                        </article>
+                    </div>
+                </section>
+            </div>
+            <section id="mailComposer" role="dialog" aria-label="撰写邮件" hidden>
+                <header>
+                    <button id="mailRestore" title="切换写信窗口"><strong>写邮件</strong></button>
+                    <span id="mailSaveState" role="status"></span>
+                    <button id="mailMinimize" class="mail-icon" aria-label="最小化" title="最小化"><svg class="icon-sm"><use href="/icons.svg#mail-minus"/></svg></button>
+                    <button id="mailExpand" class="mail-icon" aria-label="放大窗口" title="放大窗口"><svg class="icon-sm"><use href="/icons.svg#mail-max"/></svg></button>
+                    <button id="mailClose" class="mail-icon" aria-label="保存并关闭" title="保存并关闭"><svg class="icon"><use href="/icons.svg#x"/></svg></button>
+                </header>
+                <div class="mail-fields">
+                    <div class="mail-field mail-recipients" data-kind="to">
+                        <label for="mailTo">收件人</label>
+                        <div class="mail-tags"><input id="mailTo" placeholder="姓名或邮箱" autocomplete="off" maxlength="200" aria-autocomplete="list" aria-controls="mailSuggestions"></div>
+                        <button id="mailPickTo" class="mail-icon" aria-label="从通讯录选择收件人" title="从通讯录选择收件人"><svg class="icon"><use href="/icons.svg#contacts"/></svg></button>
+                        <button id="mailShowCc" class="mail-text">抄送</button>
+                    </div>
+                    <div class="mail-field mail-recipients" data-kind="cc" hidden>
+                        <label for="mailCc">抄送</label>
+                        <div class="mail-tags"><input id="mailCc" placeholder="姓名或邮箱" autocomplete="off" maxlength="200" aria-autocomplete="list" aria-controls="mailSuggestions"></div>
+                        <button id="mailPickCc" class="mail-icon" aria-label="从通讯录选择抄送人" title="从通讯录选择抄送人"><svg class="icon"><use href="/icons.svg#contacts"/></svg></button>
+                    </div>
+                    <div id="mailSuggestions" role="listbox" hidden></div>
+                    <div class="mail-field"><label for="mailSubject">主题</label><input id="mailSubject" maxlength="200" autocomplete="off"></div>
+                    <textarea id="mailBody" aria-label="邮件正文" placeholder="输入正文" maxlength="100000"></textarea>
+                    <div id="mailUploads" hidden></div>
+                </div>
+                <p id="mailEditError" role="alert" hidden></p>
+                <footer>
+                    <button class="btn btn-primary" id="mailSend" title="Ctrl / ⌘ + Enter"><svg class="icon-sm"><use href="/icons.svg#send"/></svg>发送</button>
+                    <button id="mailAttach" class="mail-action" title="单个附件不超过 5 MB"><svg class="icon-sm"><use href="/icons.svg#clip"/></svg>添加附件</button>
+                    <input id="mailFiles" type="file" multiple hidden>
+                    <button id="mailSave" class="mail-action">存草稿</button>
+                    <button id="mailDiscard" class="mail-icon" aria-label="丢弃草稿" title="丢弃草稿"><svg class="icon"><use href="/icons.svg#trash"/></svg></button>
+                </footer>
+            </section>
+            <dialog id="mailPicker" aria-labelledby="mailPickTitle">
+                <header><h2 id="mailPickTitle">选择收件人</h2><button class="mail-icon" id="mailPickClose" aria-label="关闭通讯录"><svg class="icon"><use href="/icons.svg#x"/></svg></button></header>
+                <label class="mail-search"><svg class="icon-sm"><use href="/icons.svg#search"/></svg>
+                    <input id="mailContactQuery" type="search" autocomplete="off" aria-label="搜索通讯录" placeholder="搜索姓名、部门或邮箱" autofocus>
+                </label>
+                <div class="mail-directory">
+                    <div id="mailOptions"></div>
+                    <aside><h3>已选择 <span id="mailSelectedCount"></span></h3><div id="mailChosen"></div></aside>
+                </div>
+                <footer><button id="mailPickCancel" class="btn btn-secondary">取消</button><button id="mailPickDone" class="btn btn-primary">确定</button></footer>
+            </dialog>
+            <dialog id="mailConfirm" aria-labelledby="mailQuestion">
+                <h2 id="mailQuestion"></h2>
+                <footer><button class="btn btn-secondary" id="mailCancel" autofocus>取消</button><button class="btn btn-primary" id="mailConfirmOk">确定</button></footer>
+            </dialog>
+            <p role="status" id="mailToast" hidden></p>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/mail-compose.js}"></script>
+<script th:src="@{/js/mail.js}"></script>
+</body>
+</html>

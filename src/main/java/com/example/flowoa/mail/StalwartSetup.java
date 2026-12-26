@@ -19,11 +19,11 @@ import java.util.Map;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /** 仅通过容器内回环地址完成本地初始化。宿主机不开放引导端口，也不接收管理密码参数。 */
 final class StalwartSetup {
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Map<String, String> USERS = Map.of("zhangwei", "张伟", "wangfang", "王芳", "manager", "周启航");
     private static final String CONTROL = "http://127.0.0.1:8080";
     private final MailDocker docker;
     private final Path directory;
@@ -137,28 +137,34 @@ final class StalwartSetup {
             if (domain.equals(user.path("domainId").asText())) existing.add(required(user, "name"));
         }
         Path file = directory.resolve("accounts.json");
-        if (Files.notExists(file)) {
-            if (USERS.keySet().stream().anyMatch(existing::contains)) {
-                throw new IOException("演示邮箱已存在，请恢复 accounts.json，未重置密码");
-            }
-            var generated = JSON.createObjectNode();
-            var random = new SecureRandom();
-            for (String name : USERS.keySet()) {
-                generated.putObject(name).put("address", name + "@" + MailSettings.LOCAL_DOMAIN)
-                        .put("password", HexFormat.of().formatHex(random.generateSeed(24)));
-            }
-            save("accounts.json", JSON.writerWithDefaultPrettyPrinter().writeValueAsString(generated));
-        }
-        var saved = JSON.readTree(file.toFile());
+        JsonNode saved = Files.notExists(file) ? JSON.createObjectNode() : JSON.readTree(file.toFile());
+        if (!(saved instanceof ObjectNode mappings)) throw new IOException("本地邮箱账号文件格式无效");
         var missing = new HashMap<String, Object>();
-        for (var user : USERS.entrySet()) {
-            String name = user.getKey();
-            String password = required(saved.path(name), "password");
+        var random = new SecureRandom();
+        boolean changed = false;
+        for (var user : MailAccounts.DEMO.entrySet()) {
+            String username = user.getKey();
+            String name = MailAccounts.localPart(username);
+            String address = name + "@" + MailSettings.LOCAL_DOMAIN;
+            if (!mappings.has(username)) {
+                if (existing.contains(name)) {
+                    throw new IOException("演示邮箱已存在，请恢复 accounts.json，未重置密码");
+                }
+                mappings.putObject(username).put("address", address)
+                        .put("password", HexFormat.of().formatHex(random.generateSeed(24)));
+                changed = true;
+            }
+            if (!address.equals(required(mappings.path(username), "address"))) {
+                throw new IOException("本地邮箱绑定不匹配，请检查 accounts.json");
+            }
+            String password = required(mappings.path(username), "password");
             if (!existing.contains(name)) {
-                missing.put(name, Map.of("@type", "User", "name", name, "description", user.getValue(), "domainId", domain,
-                        "credentials", Map.of("0", Map.of("@type", "Password", "secret", password))));
+                missing.put(username, Map.of("@type", "User", "name", name, "description", user.getValue().name(),
+                        "domainId", domain, "credentials", Map.of("0", Map.of("@type", "Password", "secret", password))));
             }
         }
+        // 先原子保存新增凭据，再请求建号。网络中断后可复用相同的密码安全重试。
+        if (changed) save("accounts.json", JSON.writerWithDefaultPrettyPrinter().writeValueAsString(mappings));
         if (!missing.isEmpty()) create("Account", missing);
     }
 

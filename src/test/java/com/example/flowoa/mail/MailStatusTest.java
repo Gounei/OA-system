@@ -1,8 +1,11 @@
 package com.example.flowoa.mail;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -18,6 +21,22 @@ import org.springframework.web.context.WebApplicationContext;
 @SpringBootTest
 @ActiveProfiles("test")
 class MailStatusTest {
+    @Test
+    void mailboxRequiresLoginAndCsrfEvenWhenServerIsOffline(@Autowired WebApplicationContext context,
+                                                             @Autowired EmployeeRepository employees) throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        var staff = new OaUserDetails(employees.findByUsername("zhangwei").orElseThrow());
+        mvc.perform(get("/mail")).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/api/mail/messages")).andExpect(status().is3xxRedirection());
+        mvc.perform(get("/mail").with(user(staff))).andExpect(status().isOk());
+        mvc.perform(get("/api/mail/session").with(user(staff))).andExpect(status().isServiceUnavailable());
+        mvc.perform(post("/api/mail/send").with(user(staff))).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/mail/drafts/test").with(user(staff))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/mail/send").with(user(staff)).with(csrf())
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().isServiceUnavailable());
+    }
+
     @Test
     void onlyAdministratorsCanReadNonSensitiveStatus(@Autowired WebApplicationContext context,
                                                      @Autowired EmployeeRepository employees) throws Exception {

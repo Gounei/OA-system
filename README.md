@@ -16,7 +16,7 @@
 
 **今天要办什么？上次提交的申请有结果了吗？** 打开 FlowOA，张伟一眼就能看到待收货的办公设备、周一的客户交付会，还有刚标记为「已付款」的杭州差旅报销单。
 
-FlowOA 是一套企业协同办公系统，把审批、日历和任务放在同一个工作台。员工可以直接发起[请假、报销、出差、采购和用印申请](docs/screenshots/application-center.png)，经理可以在[待办中心](docs/screenshots/workspace-todos.png)处理审批、回复会议邀请。管理员、人事和财务还能查看[全公司申请统计](docs/screenshots/dashboard.png)。
+FlowOA 是一套企业协同办公系统，把审批、日历、任务和邮件放在同一个工作台。员工可以直接发起[请假、报销、出差、采购和用印申请](docs/screenshots/application-center.png)，经理可以在[待办中心](docs/screenshots/workspace-todos.png)处理审批、回复会议邀请。管理员、人事和财务还能查看[全公司申请统计](docs/screenshots/dashboard.png)。
 
 ## 审批通过后，办到哪一步了？
 
@@ -61,6 +61,14 @@ FlowOA 是一套企业协同办公系统，把审批、日历和任务放在同�
   <a href="docs/screenshots/m-task-progress.png"><img src="docs/screenshots/m-task-progress.png" width="31%" alt="周启航从手机更新联调进度，记录已到位的人员和待复测的网络"></a>
 </p>
 
+## 出发前，再核对一遍行程
+
+王芳把客户走访安排发给李娜，抄送周启航。李娜打开收件箱，一边查阅原信，一边回复。写到一半要去开会，收起窗口就能保留草稿，路上用手机继续写，附上访谈问题清单。
+
+![李娜在收件箱中阅读客户走访安排，核对抄送人和附件](docs/screenshots/mail-inbox.png)
+
+[写邮件与自动存稿](docs/screenshots/mail-compose.png) · [从通讯录选人](docs/screenshots/mail-contacts.png) · [手机续写](docs/screenshots/mobile-mail-compose.png) · [使用与配置](docs/MAIL.md)
+
 ## 跨部门协作
 
 | 日常问题 | 在 FlowOA 里怎么处理 |
@@ -95,9 +103,9 @@ FlowOA 是一套企业协同办公系统，把审批、日历和任务放在同�
 
 ### 在本机体验邮件收发
 
-安装 Docker 和 Compose 后，启动 OA 即可同时启动独立的邮件服务。张伟、王芳和周启航拥有各自的测试邮箱。每封邮件的正文、附件和已读状态都会保留，重启 OA 后仍可查看。没有 Docker 时，OA 和统一认证照常运行。
+准备本机 Docker 和 Compose，像平常一样启动 OA。默认演示环境会自动启动独立的邮件服务器，给 11 名演示员工开通内部邮箱。用 `zhangwei` 登录，进入[邮箱](http://127.0.0.1:8090/mail)，从通讯录选择王芳并发送一封邮件。再用 `wangfang`（初始密码 `123456`）登录，即可阅读、下载附件和回复。无需在 OA 中另输邮箱密码。
 
-目前可用标准邮件客户端连接，也可以执行 `python3 src/test/mail/roundtrip.py` 验证双向收发。演示邮件仅在本地域内流转，OA 网页收件箱和邮箱单点登录尚未接入。[管理员查看状态](http://127.0.0.1:8090/admin/mail/status) · [邮件账号、连接参数和云端迁移](docs/MAIL.md)
+邮件仅在内部流转。没有 Docker 时，审批和统一认证仍可使用。[管理员查看状态](http://127.0.0.1:8090/admin/mail/status) · [邮件客户端、收发验收与独立部署](docs/MAIL.md)
 
 ## 演示账号
 
@@ -113,7 +121,7 @@ FlowOA 是一套企业协同办公系统，把审批、日历和任务放在同�
 
 [全部 11 个账号](docs/GUIDE.md#演示账号) · [图解请假审批](docs/GUIDE.md#请假审批演示) · [统一认证可用账号](docs/SSO.md#演示账号)
 
-> 页面截图取自独立演示库，包含为展示业务进度额外录入的单据、会议和任务。首次启动时，工作台内容会有所不同。
+> 页面截图取自独立演示库，包含为展示业务进度额外录入的单据、邮件、会议和任务。首次启动时，工作台内容会有所不同。
 
 ## 开发与部署
 

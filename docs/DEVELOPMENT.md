@@ -95,6 +95,7 @@ flowchart TD
 | `server.address`、`server.port` | `127.0.0.1`、`8090` | `SERVER_ADDRESS`、`SERVER_PORT` |
 | `oa.mail.enabled` | 仅 `demo` 默认开启 | 设置 `OA_MAIL_ENABLED=false` 可独立关闭邮件 |
 | `oa.mail.auto-start` | 仅 `demo` 默认开启 | 连接独立服务时显式设置 `OA_MAIL_AUTO_START=false` |
+| `oa.mail.accounts-file` | 空 | `OA_MAIL_ACCOUNTS_FILE` 指向独立部署的受保护员工绑定文件 |
 | `oa.mail.endpoint`、`oa.mail.domain` | 空 | 独立服务使用 `OA_MAIL_ENDPOINT` 和 `OA_MAIL_DOMAIN`，详见 [接入说明](MAIL.md#接入独立邮件服务) |
 | `oa.sso.enabled` | `true` | 通过 `OA_SSO_ENABLED=false` 关闭本机统一认证 |
 | `oa.sso.idp-port`、`oa.sso.portal-port` | `18080`、`18092` | `SSO_IDP_PORT`、`SSO_PORTAL_PORT` |
@@ -219,6 +220,7 @@ sh ./mvnw test
 | [Redis 恢复](../src/test/java/com/example/flowoa/RedisRecoveryTests.java) | `-Doa.redis.test=true`，PATH 中需有 `redis-server` | 启动临时实例，检查缓存隔离、断线降级与恢复 |
 | [浏览器业务回归](../src/test/browser/approval.cjs) | `-Doa.browser.test=true`，需 Node.js、Chrome 和 `playwright-core` | 多角色审批、工作台、移动端、通讯录、日程、任务及公告 |
 | [单点登录浏览器验证](../src/test/browser/sso.cjs) | 另行启动 OA 并执行脚本，见 [SSO 验证步骤](SSO.md#自动化验证) | 密码登录、跨应用免登、双向退出、未绑定账号与停用拦截 |
+| [邮箱网页验收](../src/test/browser/mail.cjs) | OA 和本地邮件服务就绪，使用浏览器回归依赖 | 选人、自动存稿、跨账号收发、手机回复和附件校验 |
 | [邮件服务验收](../src/test/mail/roundtrip.py) | 本机邮件服务就绪后执行，见 [收发与复验](MAIL.md#启动和验收) | 双向收发、JMAP、外域拒绝、附件完整性与重启后已读状态 |
 
 前两组测试默认跳过。要同时启用这两组，在 macOS 或 Linux 运行以下命令。临时安装的浏览器依赖不会写入仓库。如果 Chrome 不在默认位置，可通过 `CHROME_PATH` 指定其可执行文件。

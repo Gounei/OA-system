@@ -243,9 +243,10 @@ h1, h2, h3, h4, h5, p { margin-top: 0; }
     .sidebar-nav { padding-block: 0 8px; }
     .brand { height: 70px; }
 }
-@media (max-height: 800px) and (min-width: 961px) {
-    .workspace-nav .nav-link { min-height: clamp(32px, 7vh - 17px, 38px); }
-    .workspace-nav .nav-section { margin-block: 12px 4px; }
+@media (max-height: 850px) and (min-width: 961px) {
+    .workspace-nav { padding-bottom: 4px; }
+    .workspace-nav .nav-link { min-height: clamp(32px, 7.5vh - 22px, 38px); margin-block: 1px; }
+    .workspace-nav .nav-section { margin-block: 10px 3px; }
 }
 @media (max-height: 730px) and (min-width: 961px) {
     .nav-link { min-height: 36px; }

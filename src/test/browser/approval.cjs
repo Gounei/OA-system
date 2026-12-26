@@ -769,7 +769,7 @@ async function checkWorkspaceNavigation(owner, admin, finance) {
     const workspace = owner.getByRole('navigation', {name: '工作空间', exact: true});
     const groups = {
         '日常办公': ['/dashboard', '/todos', '/tasks', '/apps'],
-        '日程与沟通': ['/calendar', '/chat', '/contacts'],
+        '日程与沟通': ['/calendar', '/chat', '/mail', '/contacts'],
         '审批与办理': ['/applications', '/approvals', '/copies']
     };
     assert.deepEqual(await workspace.locator('.nav-section').allInnerTexts(), Object.keys(groups));

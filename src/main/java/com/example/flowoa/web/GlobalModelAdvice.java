@@ -51,7 +51,8 @@ public class GlobalModelAdvice {
             }
             model.addAttribute("ssoPortalUrl", services.portalUrl());
         });
-        if (user == null || request.getServletPath().startsWith("/api/chat")) {
+        if (user == null || request.getServletPath().startsWith("/api/chat")
+                || request.getServletPath().startsWith("/api/mail/")) {
             return;
         }
         String path = request.getRequestURI().substring(request.getContextPath().length());

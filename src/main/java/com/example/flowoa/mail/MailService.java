@@ -30,6 +30,8 @@ public final class MailService {
     private static final ObjectMapper JSON = new ObjectMapper();
     private final Environment environment;
     private volatile Status status = new Status("off", "off", "");
+    private record Connection(HttpClient http, URI origin) {}
+    private volatile Connection connection;
     private Thread worker;
 
     public record Status(String state, String mode, String domain) {}
@@ -39,6 +41,12 @@ public final class MailService {
     }
 
     public Status status() { return status; }
+
+    JmapClient connect(MailAccounts.Credentials credentials) {
+        Connection current = connection;
+        if (current == null || !"ready".equals(status.state())) throw new MailException(503, "邮件服务尚未就绪");
+        return new JmapClient(current.http(), current.origin(), credentials);
+    }
 
     @EventListener(ApplicationReadyEvent.class)
     public synchronized void start() {
@@ -93,6 +101,7 @@ public final class MailService {
                 .timeout(Duration.ofSeconds(4)).build();
         try (var client = HttpClient.newBuilder().sslContext(tls).connectTimeout(Duration.ofSeconds(2))
                 .proxy(HttpClient.Builder.NO_PROXY).build()) {
+            connection = new Connection(client, settings.endpoint());
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
             while (!Thread.currentThread().isInterrupted()) {
                 boolean available = false;
@@ -120,6 +129,8 @@ public final class MailService {
                 }
                 Thread.sleep(30000);
             }
+        } finally {
+            connection = null;
         }
     }
 
