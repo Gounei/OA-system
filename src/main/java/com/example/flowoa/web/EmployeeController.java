@@ -128,9 +128,9 @@ public class EmployeeController {
     @PostMapping("/{id}/reset-password")
     public String resetPassword(@PathVariable Long id, @RequestParam(defaultValue = "0") int page,
                                 @AuthenticationPrincipal OaUserDetails user, RedirectAttributes redirectAttributes) {
-        employeeService.resetPassword(id, user.getId());
-        redirectAttributes.addFlashAttribute("success",
-                "密码已重置为初始密码 " + EmployeeService.DEFAULT_PASSWORD + "，请提醒员工及时修改");
+        String temporary = employeeService.resetPassword(id, user.getId());
+        redirectAttributes.addFlashAttribute("temporaryPassword", temporary);
+        redirectAttributes.addFlashAttribute("resetUsername", employeeService.getById(id).getUsername());
         return "redirect:/employees?page=" + Math.max(page, 0);
     }
 

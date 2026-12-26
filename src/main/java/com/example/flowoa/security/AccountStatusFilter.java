@@ -35,7 +35,7 @@ public class AccountStatusFilter extends OncePerRequestFilter {
         if (authentication != null && authentication.isAuthenticated()
                 && authentication.getPrincipal() instanceof OaUserDetails principal) {
             Employee current = employeeRepository.findById(principal.getId()).orElse(null);
-            if (current == null || !current.isEnabled() || current.getRole() != principal.getRole()) {
+            if (current == null || !principal.matchesSession(current)) {
                 SecurityContextHolder.clearContext();
                 HttpSession session = request.getSession(false);
                 if (session != null) {
@@ -44,8 +44,15 @@ public class AccountStatusFilter extends OncePerRequestFilter {
                 response.sendRedirect(request.getContextPath() + "/login?expired");
                 return;
             }
-            request.setAttribute("currentProfile", new OaUserDetails(current.getId(), current.getUsername(), null,
-                    current.getFullName(), current.getRole(), current.getDepartment().getName(), true));
+            String path = request.getRequestURI().substring(request.getContextPath().length());
+            if (current.isPasswordChangeRequired() && !path.equals("/profile")
+                    && !path.equals("/profile/password") && !path.equals("/logout")) {
+                response.sendRedirect(request.getContextPath() + "/profile");
+                return;
+            }
+            var profile = new OaUserDetails(current);
+            profile.eraseCredentials();
+            request.setAttribute("currentProfile", profile);
         }
         filterChain.doFilter(request, response);
     }
@@ -55,7 +62,7 @@ public class AccountStatusFilter extends OncePerRequestFilter {
         String uri = request.getRequestURI();
         String contextPath = request.getContextPath();
         String path = contextPath.isEmpty() ? uri : uri.substring(contextPath.length());
-        return path.startsWith("/css/") || path.startsWith("/js/") || path.startsWith("/img/")
+        return path.startsWith("/webjars/") || path.startsWith("/css/") || path.startsWith("/js/") || path.startsWith("/img/")
                 || path.equals("/icons.svg") || path.equals("/favicon.svg")
                 || path.equals("/login") || path.equals("/error");
     }

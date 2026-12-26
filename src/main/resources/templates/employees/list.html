@@ -9,6 +9,10 @@
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
+            <div class="section-note" th:if="${temporaryPassword != null}" role="status">
+                <span>账号 <strong th:text="${resetUsername}"></strong> 的临时密码为
+                    <code th:text="${temporaryPassword}"></code>。仅本次显示，请安全交付本人，登录后需立即修改。</span>
+            </div>
             <div class="page-head">
                 <div>
                     <h1 class="page-title">员工管理</h1>
@@ -113,8 +117,8 @@
                                         <svg class="icon-sm"><use href="/icons.svg#edit"></use></svg>
                                         编辑
                                     </a>
-                                    <form th:action="@{/employees/{id}/reset-password(id=${emp.id})}" method="post"
-                                          data-action="重置密码" th:attr="data-confirm='确认将员工「' + ${emp.fullName} + '」的密码重置为初始密码 123456 吗？'">
+                                    <form th:if="${emp.id != loginUser.id}" th:action="@{/employees/{id}/reset-password(id=${emp.id})}" method="post"
+                                          data-action="重置密码" th:attr="data-confirm='确认将员工「' + ${emp.fullName} + '」的密码重置为随机临时密码吗？所有已登录设备将退出。'">
                                         <input type="hidden" name="page" th:value="${employees.number}">
                                         <button type="submit" class="btn-icon" data-tip="重置密码" aria-label="重置密码">
                                             <svg class="icon-sm"><use href="/icons.svg#key"></use></svg>

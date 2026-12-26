@@ -8,7 +8,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
+import org.springframework.security.core.Authentication;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import com.example.flowoa.dto.ChangePasswordForm;
 import com.example.flowoa.exception.BusinessException;
@@ -39,7 +42,8 @@ public class ProfileController {
     @PostMapping("/password")
     public String changePassword(@AuthenticationPrincipal OaUserDetails user,
                                  @Valid @ModelAttribute("passwordForm") ChangePasswordForm form,
-                                 BindingResult bindingResult, Model model, RedirectAttributes redirectAttributes) {
+                                 BindingResult bindingResult, Model model, Authentication authentication,
+                                 HttpServletRequest request, HttpServletResponse response) {
         model.addAttribute("employee", employeeService.getById(user.getId()));
         if (bindingResult.hasErrors()) {
             return "profile/index";
@@ -50,7 +54,7 @@ public class ProfileController {
             model.addAttribute("passwordError", exception.getMessage());
             return "profile/index";
         }
-        redirectAttributes.addFlashAttribute("success", "登录密码已更新，请妥善保管新密码");
-        return "redirect:/profile";
+        new SecurityContextLogoutHandler().logout(request, response, authentication);
+        return "redirect:/login?changed";
     }
 }

@@ -23,13 +23,6 @@ public class OaUserDetailsService implements UserDetailsService {
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
         Employee employee = employeeRepository.findByUsername(username)
                 .orElseThrow(() -> new UsernameNotFoundException("账号或密码错误"));
-        return new OaUserDetails(
-                employee.getId(),
-                employee.getUsername(),
-                employee.getPasswordHash(),
-                employee.getFullName(),
-                employee.getRole(),
-                employee.getDepartment() == null ? "" : employee.getDepartment().getName(),
-                employee.isEnabled());
+        return new OaUserDetails(employee);
     }
 }

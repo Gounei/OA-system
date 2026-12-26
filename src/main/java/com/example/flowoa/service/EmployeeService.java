@@ -28,7 +28,7 @@ import jakarta.persistence.criteria.Predicate;
 @Service
 public class EmployeeService {
 
-    public static final String DEFAULT_PASSWORD = "123456";
+    private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
 
     private final EmployeeRepository employeeRepository;
     private final DepartmentRepository departmentRepository;
@@ -169,7 +169,9 @@ public class EmployeeService {
         boolean wasEnabled = target.isEnabled();
         applyProfile(target, form, email, department);
         if (form.getPassword() != null && !form.getPassword().isBlank()) {
+            if (id.equals(actorId)) throw new BusinessException("请在个人中心修改自己的密码");
             target.setPasswordHash(passwordEncoder.encode(form.getPassword()));
+            target.setPasswordChangeRequired(true);
         }
         employeeRepository.save(target);
 
@@ -212,14 +214,20 @@ public class EmployeeService {
     }
 
     @Transactional
-    public void resetPassword(Long id, Long actorId) {
+    public String resetPassword(Long id, Long actorId) {
         Employee actor = getById(actorId);
         Employee target = getById(id);
         ensureCanManage(actor, target, target.getRole());
-        target.setPasswordHash(passwordEncoder.encode(DEFAULT_PASSWORD));
+        if (id.equals(actorId)) throw new BusinessException("请在个人中心修改自己的密码");
+        byte[] bytes = new byte[15];
+        RANDOM.nextBytes(bytes);
+        String temporary = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        target.setPasswordHash(passwordEncoder.encode(temporary));
+        target.setPasswordChangeRequired(true);
         employeeRepository.save(target);
         auditService.record(actor, "重置密码", "员工", target.getId(),
                 "重置员工「" + target.getFullName() + "」的登录密码");
+        return temporary;
     }
 
     @Transactional
@@ -238,6 +246,7 @@ public class EmployeeService {
             throw new BusinessException("新密码不能与当前密码相同");
         }
         employee.setPasswordHash(passwordEncoder.encode(form.getNewPassword()));
+        employee.setPasswordChangeRequired(false);
         employeeRepository.save(employee);
         auditService.record(employee, "修改密码", "员工", employee.getId(), "员工修改了本人登录密码");
     }

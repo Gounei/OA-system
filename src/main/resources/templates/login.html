@@ -41,9 +41,12 @@
             </div>
             <div class="login-alert warning" th:if="${param.expired != null}" role="alert">
                 <svg class="icon"><use href="/icons.svg#info"></use></svg>
-                <span>账号状态或角色已发生变化，当前会话已结束，请重新登录。</span>
+                <span>当前会话已失效，请重新登录。</span>
             </div>
 
+            <div class="login-alert success" th:if="${param.changed != null}" role="status">
+                密码已更新，请使用新密码登录。
+            </div>
             <form class="login-form" th:action="@{/login}" method="post" id="loginForm">
                 <div class="form-field">
                     <label class="field-label" for="username">登录账号</label>

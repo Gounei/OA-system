@@ -9,6 +9,9 @@
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
+            <div class="section-note" th:if="${employee.passwordChangeRequired}" role="alert">
+                请使用临时密码作为当前密码，设置新的登录密码后再继续办公。
+            </div>
             <div class="page-head">
                 <div>
                     <h1 class="page-title">个人中心</h1>
@@ -67,7 +70,7 @@
                     <div class="detail-section-head">
                         <svg class="icon"><use href="/icons.svg#lock"></use></svg>
                         <h2>修改登录密码</h2>
-                        <small>密码修改后立即生效</small>
+                        <small>密码修改后所有设备需重新登录</small>
                     </div>
 
                     <div class="section-note danger" th:if="${passwordError != null}" style="margin-bottom: 18px;">

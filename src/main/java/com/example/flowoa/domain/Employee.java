@@ -37,6 +37,19 @@ public class Employee {
     @Column(name = "password_hash", nullable = false, length = 100)
     private String passwordHash;
 
+    @Column(length = 36)
+    private String sessionVersion;
+
+    private Boolean passwordChangeRequired;
+
+    public String getSessionVersion() { return sessionVersion; }
+    public boolean isPasswordChangeRequired() { return Boolean.TRUE.equals(passwordChangeRequired); }
+    public void setPasswordChangeRequired(boolean required) { this.passwordChangeRequired = required; }
+
+    private void invalidateSessions() {
+        sessionVersion = java.util.UUID.randomUUID().toString();
+    }
+
     @Column(name = "full_name", nullable = false, length = 50)
     private String fullName;
 
@@ -100,6 +113,7 @@ public class Employee {
 
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+        invalidateSessions();
     }
 
     public String getFullName() {
@@ -139,6 +153,7 @@ public class Employee {
     }
 
     public void setRole(Role role) {
+        if (this.role != role) invalidateSessions();
         this.role = role;
     }
 
@@ -155,6 +170,7 @@ public class Employee {
     }
 
     public void setEnabled(boolean enabled) {
+        if (this.enabled != enabled) invalidateSessions();
         this.enabled = enabled;
     }
 

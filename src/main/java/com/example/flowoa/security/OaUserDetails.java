@@ -4,37 +4,48 @@ import java.io.Serializable;
 import java.util.Collection;
 import java.util.List;
 
+import org.springframework.security.core.CredentialsContainer;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.Role;
 
 /**
  * 登录会话中保存的用户信息，避免每个页面重复查询用户与角色。
  */
-public class OaUserDetails implements UserDetails, Serializable {
+public class OaUserDetails implements UserDetails, CredentialsContainer, Serializable {
 
     private static final long serialVersionUID = 1L;
 
     private final Long id;
     private final String username;
-    private final String password;
+    private transient String password;
+    private final String sessionVersion;
     private final String fullName;
     private final Role role;
     private final String departmentName;
     private final boolean enabled;
 
-    public OaUserDetails(Long id, String username, String password, String fullName,
-                         Role role, String departmentName, boolean enabled) {
-        this.id = id;
-        this.username = username;
-        this.password = password;
-        this.fullName = fullName;
-        this.role = role;
-        this.departmentName = departmentName;
-        this.enabled = enabled;
+    public OaUserDetails(Employee employee) {
+        this.id = employee.getId();
+        this.username = employee.getUsername();
+        this.password = employee.getPasswordHash();
+        this.fullName = employee.getFullName();
+        this.role = employee.getRole();
+        this.departmentName = employee.getDepartment().getName();
+        this.enabled = employee.isEnabled();
+        this.sessionVersion = employee.getSessionVersion();
     }
+
+    public boolean matchesSession(Employee employee) {
+        return employee.isEnabled() && employee.getRole() == role
+                && java.util.Objects.equals(sessionVersion, employee.getSessionVersion());
+    }
+
+    @Override
+    public void eraseCredentials() { password = null; }
 
     public Long getId() {
         return id;

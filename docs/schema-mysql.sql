@@ -47,6 +47,8 @@ CREATE TABLE `employees` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
     `employee_no` VARCHAR(20) NULL COMMENT '员工编号，如 EMP0001',
     `username` VARCHAR(40) NOT NULL COMMENT '登录账号',
+    `session_version` VARCHAR(36) NULL,
+    `password_change_required` BIT(1) NULL,
     `password_hash` VARCHAR(100) NOT NULL COMMENT 'BCrypt 密码哈希',
     `full_name` VARCHAR(50) NOT NULL COMMENT '姓名',
     `email` VARCHAR(100) NOT NULL COMMENT '邮箱',
