@@ -38,7 +38,7 @@ public class DashboardController {
         model.addAttribute("globalView", globalView);
 
         List<ApprovalTask> pendingTasks = List.of();
-        if (approvalService.pendingCount(user.getId()) > 0) {
+        if (model.getAttribute("pendingApprovalCount") instanceof Long count && count > 0) {
             Page<ApprovalTask> pending = approvalService.pending(user.getId(), 0);
             pendingTasks = pending.getContent().stream().limit(3).toList();
         }

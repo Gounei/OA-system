@@ -9,10 +9,13 @@
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
+            <div class="section-note is-hidden" role="status" data-list-changed>
+                列表已更新，<a class="panel-link" href="">刷新查看</a>
+            </div>
             <div class="page-head">
                 <div>
                     <h1 class="page-title">消息中心</h1>
-                    <p class="page-subtitle">审批进度、待办提醒与系统通知，当前有 <strong th:text="${unreadCount}">0</strong> 条未读消息。</p>
+                    <p class="page-subtitle">审批进度、待办提醒与系统通知，当前有 <strong data-unread-count th:text="${unreadCount}">0</strong> 条未读消息。</p>
                 </div>
             </div>
 
@@ -24,12 +27,12 @@
                         </a>
                         <a class="tab" th:classappend="${unreadOnly} ? ' active' : ''" th:href="@{/notifications(unreadOnly=true)}">
                             未读消息
-                            <span class="tab-count" th:if="${unreadCount > 0}" th:text="${unreadCount}">0</span>
+                            <span class="tab-count" th:classappend="${unreadCount == 0} ? ' is-hidden' : ''" data-unread-count th:text="${unreadCount}">0</span>
                         </a>
                     </div>
                     <div class="flex gap-8 flex-wrap">
                         <form th:action="@{/notifications/read-all}" method="post" class="inline-form">
-                            <button type="submit" class="btn btn-secondary btn-sm" th:disabled="${unreadCount == 0}">
+                            <button type="submit" class="btn btn-secondary btn-sm" data-read-all th:disabled="${unreadCount == 0}">
                                 <svg class="icon-sm"><use href="/icons.svg#check"></use></svg>
                                 全部标为已读
                             </button>

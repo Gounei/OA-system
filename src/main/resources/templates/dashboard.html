@@ -17,7 +17,7 @@
                 <div class="welcome-copy">
                     <h1><span th:text="${@fmt.greeting()}">你好</span>，<span th:text="${loginUser.fullName}">陈明远</span></h1>
                     <p>
-                        <a th:href="@{/approvals}">待我审批 <strong th:text="${pendingApprovalCount}">0</strong> 项</a>
+                        <a th:href="@{/approvals}">待我审批 <strong data-pending-count th:text="${pendingApprovalCount}">0</strong> 项</a>
                         <span class="welcome-divider"></span>
                         <a th:href="@{/notifications}">未读消息 <strong data-unread-count th:text="${unreadCount}">0</strong> 条</a>
                     </p>
@@ -50,7 +50,7 @@
                     </a>
                     <a class="figure" th:href="@{/approvals}">
                         <span class="figure-label">待我审批</span>
-                        <span class="figure-value"><strong th:text="${pendingApprovalCount}">0</strong><small>进入待办</small></span>
+                        <span class="figure-value"><strong data-pending-count th:text="${pendingApprovalCount}">0</strong><small>进入待办</small></span>
                     </a>
                     <a class="figure" th:href="@{/applications(status='APPROVED')}">
                         <span class="figure-label">已通过申请</span>
@@ -67,7 +67,7 @@
                 <div class="activity-feed">
                     <section class="awaiting panel" th:unless="${#lists.isEmpty(pendingTasks)}">
                         <div class="section-head">
-                            <h2>待我审批 <span class="todo-count" th:text="${pendingApprovalCount}">1</span></h2>
+                            <h2>待我审批 <span class="todo-count" data-pending-count th:text="${pendingApprovalCount}">1</span></h2>
                             <a class="panel-link" th:href="@{/approvals}">全部待办 <svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg></a>
                         </div>
                         <a class="pending-row" th:each="task : ${pendingTasks}" th:with="app=${task.application}"

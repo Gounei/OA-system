@@ -155,6 +155,11 @@ class ApplicationPageTests {
         mvc.perform(get("/employees")).andExpect(status().isForbidden());
     }
 
+    @Test
+    void pollingReturnsBothCounters() throws Exception {
+        assertThat(page("/api/notifications/unread-count")).contains("\"pending\":", "\"unread\":");
+    }
+
     private String page(String url) throws Exception {
         return mvc.perform(get(url)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     }

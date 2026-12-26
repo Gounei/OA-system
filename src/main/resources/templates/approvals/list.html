@@ -9,10 +9,13 @@
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
+            <div class="section-note is-hidden" role="status" data-list-changed>
+                列表已更新，<a class="panel-link" href="">刷新查看</a>
+            </div>
             <div class="page-head">
                 <div>
                     <h1 class="page-title">待办审批</h1>
-                    <p class="page-subtitle">共 <strong th:text="${pendingApprovalCount}">0</strong> 项待办，优先展示加急申请。</p>
+                    <p class="page-subtitle">共 <strong data-pending-count th:text="${pendingApprovalCount}">0</strong> 项待办，优先展示加急申请。</p>
                 </div>
                 <div class="page-actions">
                     <div class="segmented">

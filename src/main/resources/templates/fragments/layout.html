@@ -61,7 +61,8 @@
         <a class="nav-link" th:href="@{/approvals}" th:classappend="${active == 'approvals'} ? ' active' : ''">
             <svg class="icon"><use href="/icons.svg#check-square"></use></svg>
             <span>待办审批</span>
-            <span class="nav-badge alert" th:if="${pendingApprovalCount > 0}"
+            <span class="nav-badge alert" data-pending-badge
+                  th:classappend="${pendingApprovalCount == 0} ? ' is-hidden' : ''"
                   th:text="${pendingApprovalCount > 99 ? '99+' : pendingApprovalCount}">0</span>
         </a>
         <a class="nav-link" th:href="@{/notifications}" th:classappend="${active == 'notifications'} ? ' active' : ''">
@@ -155,7 +156,8 @@
         </a>
         <a class="topbar-icon" th:href="@{/approvals}" data-tip="待办审批" aria-label="待办审批">
             <svg class="icon"><use href="/icons.svg#check-square"></use></svg>
-            <span class="topbar-badge" th:if="${pendingApprovalCount > 0}"
+            <span class="topbar-badge" data-pending-badge
+                  th:classappend="${pendingApprovalCount == 0} ? ' is-hidden' : ''"
                   th:text="${pendingApprovalCount > 99 ? '99+' : pendingApprovalCount}">0</span>
         </a>
         <a class="mobile-account" aria-label="个人中心" th:href="@{/profile}">

@@ -15,7 +15,7 @@
         initApplicationForm();
         initDecisionForms();
         initQueueLinks();
-        initUnreadPolling();
+        initCountPolling();
         initSearch();
     });
 
@@ -128,12 +128,15 @@
 
     function initQueueLinks() {
         const desktop = window.matchMedia('(min-width: 1024px)');
-        document.querySelectorAll('[data-queue]').forEach(link => {
-            const detail = link.href;
-            const update = () => { link.href = desktop.matches ? link.dataset.queue : detail; };
-            desktop.addEventListener('change', update);
-            update();
-        });
+        function update() {
+            document.querySelectorAll('[data-queue]').forEach(link => {
+                link.dataset.detail ||= link.href;
+                link.href = desktop.matches ? link.dataset.queue : link.dataset.detail;
+            });
+        }
+        desktop.addEventListener('change', update);
+        document.addEventListener('queueupdated', update);
+        update();
     }
 
     function initDecisionForms() {
@@ -166,35 +169,64 @@
         });
     }
 
-    function initUnreadPolling() {
-        if (!document.querySelector('[data-unread-badge]') && !document.querySelector('.sidebar')) {
-            return;
+    function initCountPolling() {
+        if (!document.querySelector('[data-unread-badge]')) return;
+        let polling = false;
+        const feed = document.querySelector('.activity-feed');
+        const notice = document.querySelector('[data-list-changed]');
+        const count = kind => Number(document.querySelector('[data-' + kind + '-count]')?.textContent);
+        let displayed = count('pending');
+
+        function update(kind, value) {
+            document.querySelectorAll('[data-' + kind + '-badge]').forEach(badge => {
+                badge.textContent = value > 99 ? '99+' : String(value);
+                badge.classList.toggle('is-hidden', value === 0);
+            });
+            document.querySelectorAll('[data-' + kind + '-count]').forEach(node => {
+                node.textContent = String(value);
+                if (node.matches('.tab-count')) node.classList.toggle('is-hidden', value === 0);
+            });
         }
-        function applyUnread(count) {
-            document.querySelectorAll('[data-unread-badge]').forEach(function (badge) {
-                badge.textContent = count > 99 ? '99+' : String(count);
-                badge.classList.toggle('is-hidden', count === 0);
-            });
-            document.querySelectorAll('[data-unread-count]').forEach(function (node) {
-                node.textContent = String(count);
-            });
+
+        async function poll() {
+            if (polling || document.hidden) return;
+            polling = true;
+            try {
+                const result = await fetch('/api/notifications/unread-count', {
+                    headers: { Accept: 'application/json' }, cache: 'no-store'
+                });
+                if (!result.ok || result.redirected) return;
+                const { unread, pending } = await result.json();
+                if (!Number.isInteger(unread) || !Number.isInteger(pending)) return;
+                if (notice && (document.body.matches('.inbox-page')
+                        ? count('pending') !== pending : count('unread') !== unread)) {
+                    // 不覆盖正在填写的审批意见。
+                    notice.classList.remove('is-hidden');
+                }
+                update('unread', unread);
+                update('pending', pending);
+                const readAll = document.querySelector('[data-read-all]');
+                if (readAll) readAll.disabled = unread === 0;
+                if (feed && displayed !== pending) {
+                    const page = await fetch('/dashboard', { cache: 'no-store' });
+                    if (!page.ok || page.redirected) return;
+                    const doc = new DOMParser().parseFromString(await page.text(), 'text/html');
+                    if (!doc.querySelector('.activity-feed')) return;
+                    const next = doc.querySelector('.awaiting');
+                    feed.querySelector('.awaiting')?.remove();
+                    if (next) feed.prepend(next);
+                    displayed = Number(doc.querySelector('[data-pending-count]').textContent);
+                    update('pending', displayed);
+                    document.dispatchEvent(new Event('queueupdated'));
+                }
+            } catch {
+                // 保留当前页面，下一轮重试。
+            } finally {
+                polling = false;
+            }
         }
-        window.setInterval(function () {
-            fetch('/api/notifications/unread-count', {
-                headers: { 'Accept': 'application/json' },
-                credentials: 'same-origin'
-            }).then(function (response) {
-                if (!response.ok || !response.headers.get('content-type') || response.headers.get('content-type').indexOf('application/json') === -1) {
-                    return null;
-                }
-                return response.json();
-            }).then(function (data) {
-                if (data && typeof data.unread === 'number') {
-                    applyUnread(data.unread);
-                }
-            }).catch(function () {
-                // 网络短暂波动时保持现有角标，下一页请求会自动刷新。
-            });
-        }, 30000);
+        window.setInterval(poll, 30000);
+        document.addEventListener('visibilitychange', poll);
+        window.addEventListener('pageshow', event => { if (event.persisted) poll(); });
     }
 })();
