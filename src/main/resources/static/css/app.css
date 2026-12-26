@@ -132,6 +132,7 @@ h1, h2, h3, h4, h5, p { margin-top: 0; }
 .new-request .icon { width: 18px; }
 .sidebar-nav { flex: 1; overflow-y: auto; padding: 0 0 16px; scrollbar-width: thin; }
 .nav-section { margin: 20px 14px 7px; color: #717986; font-size: 12px; letter-spacing: .05em; }
+.workspace-nav > :first-child .nav-section { margin-top: 6px; }
 .nav-link {
     display: flex;
     align-items: center;
@@ -241,6 +242,10 @@ h1, h2, h3, h4, h5, p { margin-top: 0; }
     .nav-link { min-height: 40px; }
     .sidebar-nav { padding-block: 0 8px; }
     .brand { height: 70px; }
+}
+@media (max-height: 800px) and (min-width: 961px) {
+    .workspace-nav .nav-link { min-height: clamp(32px, 7vh - 17px, 38px); }
+    .workspace-nav .nav-section { margin-block: 12px 4px; }
 }
 @media (max-height: 730px) and (min-width: 961px) {
     .nav-link { min-height: 36px; }
@@ -493,7 +498,8 @@ input[readonly] { color: var(--muted); background: var(--surface-soft); box-shad
     .sidebar .brand { width: fit-content; height: 66px; }
     .menu-toggle.sidebar-close { display: grid; position: absolute; top: 12px; right: 10px; height: 42px; width: 42px; }
     body.sidebar-open { overflow: hidden; }
-    body.sidebar-open .sidebar { visibility: visible; transform: translateX(0); }
+    /* 打开时立即允许当前菜单项获得焦点，收起时等滑动结束再隐藏。 */
+    body.sidebar-open .sidebar { visibility: visible; transform: translateX(0); transition-property: transform; }
     body.sidebar-open .sidebar-overlay { display: block; }
     .main-area { margin-left: 0; }
     .form-grid.three { grid-template-columns: repeat(2,minmax(0,1fr)); }

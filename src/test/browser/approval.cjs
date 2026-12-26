@@ -674,7 +674,41 @@ async function checkOrganization(admin, owner, manager) {
     console.log('PASS 角色筛选、组织树、限时代理、停用交接及会话失效');
 }
 
-async function checkWorkspaceNavigation(owner, admin) {
+async function checkWorkspaceNavigation(owner, admin, finance) {
+    const workspace = owner.getByRole('navigation', {name: '工作空间', exact: true});
+    const groups = {
+        '日常办公': ['/dashboard', '/todos', '/tasks', '/apps'],
+        '日程与沟通': ['/calendar', '/chat', '/contacts'],
+        '审批与办理': ['/applications', '/approvals', '/copies']
+    };
+    assert.deepEqual(await workspace.locator('.nav-section').allInnerTexts(), Object.keys(groups));
+    for (const [name, paths] of Object.entries(groups)) {
+        const links = workspace.getByRole('group', {name, exact: true}).getByRole('link');
+        assert.deepEqual(await links.evaluateAll(items => items.map(a => a.getAttribute('href'))), paths, name);
+    }
+
+    const payments = finance.getByRole('group', {name: '审批与办理'}).getByRole('link', {name: '付款台账'});
+    assert.equal(await payments.getAttribute('href'), '/payments');
+    for (const page of [admin, finance]) {
+        const original = page.viewportSize();
+        await page.setViewportSize({width: 1280, height: 720});
+        assert.ok(await page.locator('.workspace-nav').evaluate(nav => nav.scrollHeight <= nav.clientHeight));
+        await page.setViewportSize(original);
+    }
+
+    const desktop = finance.viewportSize();
+    await finance.setViewportSize({width: 360, height: 640});
+    await finance.goto('/payments');
+    await finance.click('#menuToggle');
+    assert.ok(await payments.evaluate(link => {
+        const item = link.getBoundingClientRect();
+        const nav = link.closest('nav').getBoundingClientRect();
+        return link === document.activeElement && item.top >= nav.top && item.bottom <= nav.bottom;
+    }));
+    await finance.keyboard.press('Escape');
+    await finance.setViewportSize(desktop);
+    await finance.goto('/dashboard');
+
     const approvalShortcut = '.topbar a[href="/approvals"]';
     assert.ok(await owner.isVisible('.sidebar a[href="/approvals"]'));
     assert.ok(await owner.isHidden(approvalShortcut));
@@ -721,7 +755,7 @@ async function check(browser) {
     assert.equal(await manager.locator('.scope').innerText(), '仅本人');
     assert.equal(await finance.locator('.scope').innerText(), '全公司');
     assert.equal(await finance.locator('a[href="/employees"]').count(), 0);
-    await checkWorkspaceNavigation(owner, admin);
+    await checkWorkspaceNavigation(owner, admin, finance);
     const count = kind => manager.locator('[data-' + kind + '-count]').first().innerText().then(Number);
     const before = { unread: await count('unread'), pending: await count('pending') };
     const path = await submit(owner, title);
