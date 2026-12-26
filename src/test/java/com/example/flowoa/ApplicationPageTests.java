@@ -142,6 +142,19 @@ class ApplicationPageTests {
         assertThat(page("/applications/" + old.getId())).contains(oldName + " · " + department);
     }
 
+    @Test
+    void employeesOnlySeePersonalTotals() throws Exception {
+        assertThat(page("/dashboard")).contains("仅本人").doesNotContain("全公司", "在职员工");
+    }
+
+    @Test
+    @WithUserDetails("finance")
+    void financeGetsCompanyTotalsWithoutEmployeeOrCompanyListAccess() throws Exception {
+        assertThat(page("/dashboard")).contains("全公司", "本月已通过")
+                .doesNotContain("href=\"/employees\"", "scope=all", "全部申请");
+        mvc.perform(get("/employees")).andExpect(status().isForbidden());
+    }
+
     private String page(String url) throws Exception {
         return mvc.perform(get(url)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     }

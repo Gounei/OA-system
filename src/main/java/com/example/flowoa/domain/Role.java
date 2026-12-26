@@ -23,6 +23,10 @@ public enum Role {
         return description;
     }
 
+    public boolean isCompanyStats() {
+        return this == ADMIN || this == HR || this == FINANCE;
+    }
+
     public boolean isAdmin() {
         return this == ADMIN;
     }

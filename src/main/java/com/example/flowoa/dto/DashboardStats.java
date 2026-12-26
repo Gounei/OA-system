@@ -15,11 +15,6 @@ public class DashboardStats {
     private long approvedApplications;
     private long rejectedApplications;
     private long withdrawnApplications;
-    private long myApplications;
-    private long myPending;
-    private long myApproved;
-    private long todoCount;
-    private long unreadCount;
     private long monthlyNew;
     private long monthlyApproved;
     private BigDecimal monthlyApprovedAmount = BigDecimal.ZERO;
@@ -90,46 +85,6 @@ public class DashboardStats {
 
     public void setWithdrawnApplications(long withdrawnApplications) {
         this.withdrawnApplications = withdrawnApplications;
-    }
-
-    public long getMyApplications() {
-        return myApplications;
-    }
-
-    public void setMyApplications(long myApplications) {
-        this.myApplications = myApplications;
-    }
-
-    public long getMyPending() {
-        return myPending;
-    }
-
-    public void setMyPending(long myPending) {
-        this.myPending = myPending;
-    }
-
-    public long getMyApproved() {
-        return myApproved;
-    }
-
-    public void setMyApproved(long myApproved) {
-        this.myApproved = myApproved;
-    }
-
-    public long getTodoCount() {
-        return todoCount;
-    }
-
-    public void setTodoCount(long todoCount) {
-        this.todoCount = todoCount;
-    }
-
-    public long getUnreadCount() {
-        return unreadCount;
-    }
-
-    public void setUnreadCount(long unreadCount) {
-        this.unreadCount = unreadCount;
     }
 
     public long getMonthlyNew() {

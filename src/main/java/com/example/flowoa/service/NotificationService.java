@@ -4,7 +4,6 @@ import java.util.List;
 
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -42,10 +41,7 @@ public class NotificationService {
     }
 
     @Transactional
-    @Caching(evict = {
-            @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.DASHBOARD, allEntries = true)
-    })
+    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, key = "#userId")
     public String open(Long notificationId, Long userId) {
         Notification notification = notificationRepository.findByIdAndRecipientId(notificationId, userId)
                 .orElseThrow(() -> new BusinessException("消息不存在或已被清理"));
@@ -57,19 +53,13 @@ public class NotificationService {
     }
 
     @Transactional
-    @Caching(evict = {
-            @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.DASHBOARD, allEntries = true)
-    })
+    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, key = "#userId")
     public void markAllRead(Long userId) {
         notificationRepository.markAllRead(userId);
     }
 
     @Transactional
-    @Caching(evict = {
-            @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.DASHBOARD, allEntries = true)
-    })
+    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, key = "#userId")
     public int clearRead(Long userId) {
         return notificationRepository.deleteAllRead(userId);
     }

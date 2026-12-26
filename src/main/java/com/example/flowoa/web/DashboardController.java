@@ -29,15 +29,16 @@ public class DashboardController {
 
     @GetMapping("/dashboard")
     public String dashboard(@AuthenticationPrincipal OaUserDetails user, Model model) {
-        DashboardStats stats = dashboardService.stats(user.getId());
+        DashboardStats stats = dashboardService.stats(user);
         model.addAttribute("stats", stats);
         model.addAttribute("applicationTypes", ApplicationType.values());
         model.addAttribute("recentApplications", dashboardService.recent(user.getId()));
-        boolean globalView = user.getRole() == Role.ADMIN || user.getRole() == Role.HR;
+        boolean globalView = user.getRole().isCompanyStats();
+        model.addAttribute("canViewAll", user.getRole() == Role.ADMIN || user.getRole() == Role.HR);
         model.addAttribute("globalView", globalView);
 
         List<ApprovalTask> pendingTasks = List.of();
-        if (stats.getTodoCount() > 0) {
+        if (approvalService.pendingCount(user.getId()) > 0) {
             Page<ApprovalTask> pending = approvalService.pending(user.getId(), 0);
             pendingTasks = pending.getContent().stream().limit(3).toList();
         }

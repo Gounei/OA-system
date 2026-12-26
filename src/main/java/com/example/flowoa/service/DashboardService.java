@@ -4,6 +4,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.EnumMap;
+
+import com.example.flowoa.security.OaUserDetails;
 
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
@@ -14,57 +17,49 @@ import com.example.flowoa.domain.ApplicationType;
 import com.example.flowoa.domain.ApprovalApplication;
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.Role;
-import com.example.flowoa.domain.TaskStatus;
 import com.example.flowoa.dto.DashboardStats;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.ApprovalApplicationRepository;
-import com.example.flowoa.repository.ApprovalTaskRepository;
 import com.example.flowoa.repository.DepartmentRepository;
 import com.example.flowoa.repository.EmployeeRepository;
-import com.example.flowoa.repository.NotificationRepository;
 
 @Service
 public class DashboardService {
 
     private final ApprovalApplicationRepository applicationRepository;
-    private final ApprovalTaskRepository taskRepository;
     private final EmployeeRepository employeeRepository;
     private final DepartmentRepository departmentRepository;
-    private final NotificationRepository notificationRepository;
 
     public DashboardService(ApprovalApplicationRepository applicationRepository,
-                            ApprovalTaskRepository taskRepository,
                             EmployeeRepository employeeRepository,
-                            DepartmentRepository departmentRepository,
-                            NotificationRepository notificationRepository) {
+                            DepartmentRepository departmentRepository) {
         this.applicationRepository = applicationRepository;
-        this.taskRepository = taskRepository;
         this.employeeRepository = employeeRepository;
         this.departmentRepository = departmentRepository;
-        this.notificationRepository = notificationRepository;
     }
 
-    /**
-     * 工作台统计缓存 5 分钟；申请、审批、员工等变更会主动清空该缓存。
-     */
-    @Cacheable(cacheNames = CacheNames.DASHBOARD, key = "#userId")
+    // 汇总缓存和个人缓存分开，员工详情、待办及未读从各自的权限范围查询。
+    @Cacheable(cacheNames = CacheNames.DASHBOARD, key = "#user.role.companyStats ? 'company' : 'mine:' + #user.id")
     @Transactional(readOnly = true)
-    public DashboardStats stats(Long userId) {
-        Employee actor = employeeRepository.findById(userId)
-                .orElseThrow(() -> new BusinessException("员工账号不存在"));
+    public DashboardStats stats(OaUserDetails user) {
+        boolean company = user.getRole().isCompanyStats();
+        Long owner = company ? null : user.getId();
         LocalDate firstDay = LocalDate.now().withDayOfMonth(1);
         LocalDateTime monthStart = firstDay.atStartOfDay();
         LocalDateTime nextMonthStart = firstDay.plusMonths(1).atStartOfDay();
 
         DashboardStats stats = new DashboardStats();
-        stats.setTotalEmployees(employeeRepository.count());
-        stats.setActiveEmployees(employeeRepository.countByEnabledTrue());
-        stats.setTotalDepartments(departmentRepository.count());
-
-        long pending = applicationRepository.countByStatus(ApplicationStatus.PENDING);
-        long approved = applicationRepository.countByStatus(ApplicationStatus.APPROVED);
-        long rejected = applicationRepository.countByStatus(ApplicationStatus.REJECTED);
-        long withdrawn = applicationRepository.countByStatus(ApplicationStatus.WITHDRAWN);
+        if (company) {
+            stats.setTotalEmployees(employeeRepository.count());
+            stats.setActiveEmployees(employeeRepository.countByEnabledTrue());
+            stats.setTotalDepartments(departmentRepository.count());
+        }
+        var counts = new EnumMap<ApplicationStatus, Long>(ApplicationStatus.class);
+        applicationRepository.countsByStatus(owner).forEach(row -> counts.put(row.getStatus(), row.getTotal()));
+        long pending = counts.getOrDefault(ApplicationStatus.PENDING, 0L);
+        long approved = counts.getOrDefault(ApplicationStatus.APPROVED, 0L);
+        long rejected = counts.getOrDefault(ApplicationStatus.REJECTED, 0L);
+        long withdrawn = counts.getOrDefault(ApplicationStatus.WITHDRAWN, 0L);
         long total = pending + approved + rejected + withdrawn;
         stats.setPendingApplications(pending);
         stats.setApprovedApplications(approved);
@@ -76,18 +71,10 @@ public class DashboardService {
         stats.setRejectedPercent(percent(rejected, total));
         stats.setWithdrawnPercent(percent(withdrawn, total));
 
-        stats.setMyApplications(applicationRepository.countByApplicantId(userId));
-        stats.setMyPending(applicationRepository.countByApplicantIdAndStatus(userId, ApplicationStatus.PENDING));
-        stats.setMyApproved(applicationRepository.countByApplicantIdAndStatus(userId, ApplicationStatus.APPROVED));
-        stats.setTodoCount(taskRepository.countPendingForUser(TaskStatus.PENDING, userId, actor.getRole()));
-        stats.setUnreadCount(notificationRepository.countByRecipientIdAndReadFalse(userId));
-
-        stats.setMonthlyNew(applicationRepository
-                .countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(monthStart, nextMonthStart));
-        stats.setMonthlyApproved(applicationRepository.countByStatusAndCompletedAtGreaterThanEqualAndCompletedAtLessThan(
-                ApplicationStatus.APPROVED, monthStart, nextMonthStart));
+        stats.setMonthlyNew(applicationRepository.countNew(owner, monthStart, nextMonthStart));
+        stats.setMonthlyApproved(applicationRepository.countApproved(owner, monthStart, nextMonthStart));
         BigDecimal monthlyAmount = applicationRepository.sumApprovedAmount(
-                ApplicationStatus.APPROVED, monthStart, nextMonthStart,
+                owner, ApplicationStatus.APPROVED, monthStart, nextMonthStart,
                 List.of(ApplicationType.EXPENSE, ApplicationType.PROCUREMENT));
         stats.setMonthlyApprovedAmount(monthlyAmount == null ? BigDecimal.ZERO : monthlyAmount);
         return stats;
