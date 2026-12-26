@@ -1,6 +1,8 @@
 (() => {
     const $ = id => document.getElementById(id);
     const root = $('chat');
+    const watermark = root.querySelector('.chat-watermark');
+    const watermarkLabel = watermark.querySelector('text');
     const peer = Number(root.dataset.peer || 0);
     const url = '/api/chat/' + peer;
     const scroll = $('chatScroll');
@@ -205,6 +207,11 @@
             // null 表示首次进入。0 是空会话已完成初始化的有效游标。
             const query = peer ? '?peer=' + peer + '&resume=true' + (last === null ? '' : '&after=' + last) : '';
             const data = await api('/api/chat' + query);
+            const label = data.watermark || '';
+            if (watermarkLabel.textContent !== label) {
+                watermarkLabel.textContent = label;
+                watermark.hidden = !label;
+            }
             failures = 0;
             $('chatStatus').hidden = true;
             if (peer && !data.chats.some(c => c.peer.id === peer)) {

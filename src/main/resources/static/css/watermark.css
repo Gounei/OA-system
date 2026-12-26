@@ -1,0 +1,52 @@
+/* 只覆盖私聊面板或设置预览。随容器缩放，不进入消息流和复制选区。 */
+.chat-watermark {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.chat-watermark svg { display: block; }
+.chat-watermark text { font-size: 14px; font-weight: 500; fill: #344361; fill-opacity: .115; }
+/* 保留消息、搜索结果和历史记录上的标记，避开标题和输入控件。 */
+#chat :is(header, .chat-search, #compose) { z-index: 3; background: var(--surface); }
+
+.security-settings { max-width: 980px; }
+.security-settings .page-head, .watermark-setting {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+.security-settings .page-title, .watermark-setting h2 { margin: 0; }
+.watermark-setting .switch { min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--muted); }
+.watermark-setting [aria-checked="true"] .switch-track { background: var(--primary); }
+.watermark-setting [aria-checked="true"] .switch-track::after { transform: translateX(18px); }
+#watermarkScope, .watermark-example figcaption { font-size: 13px; color: var(--muted); margin: 0; }
+.watermark-example { margin: 22px 0 0; padding-top: 18px; border-top: 1px solid var(--line); }
+.watermark-preview {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 22px;
+    margin-top: 10px;
+    padding: 32px 6%;
+    border-radius: var(--radius-sm);
+    background: #f8f9fb;
+    overflow: hidden;
+}
+.watermark-preview > span {
+    max-width: 85%;
+    border: 1px solid var(--line);
+    border-radius: 4px 10px 10px;
+    background: var(--surface);
+    padding: 9px 14px;
+}
+.watermark-preview > span + span {
+    align-self: flex-end;
+    background: #dce9ff;
+    border-color: transparent;
+    border-radius: 10px 4px 10px 10px;
+}

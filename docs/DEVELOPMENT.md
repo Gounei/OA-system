@@ -118,9 +118,9 @@ mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
 
 ### 存量库升级
 
-**先停止应用并备份数据库。** MySQL 的 DDL 会自动提交。若之前通过 Hibernate 改动了结构，或曾中断迁移，先对照表结构核实已执行的部分。每份增量脚本只执行一次。
+**先停止应用并备份数据库。** MySQL 的 DDL 会自动提交。若之前通过 Hibernate 改动了结构，或曾中断迁移，先对照表结构核实已执行的部分。跳过已完成的迁移。
 
-找到当前库对应的起始版本，从该行开始依次执行到末尾。例如，已有 `aa1aecc` 的表结构，执行最后两行即可。若已经完成 `eb02759` 的增量迁移，不要重复执行。
+找到当前库对应的起始版本，从该行开始依次执行到末尾。例如，已有 `aa1aecc` 的表结构，从 `upgrade-aa1aecc-mysql.sql` 开始。若已完成 `eb02759` 的增量迁移，升级到支持私聊水印的版本时只需执行 `upgrade-5ebe117-mysql.sql`。即使保持水印关闭，也需先建表再启动应用，以通过表结构校验。
 
 | 起始版本与脚本 | 主要变更 |
 | --- | --- |
@@ -132,6 +132,7 @@ mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
 | [24c1a40](upgrade-24c1a40-mysql.sql) | 工作台常用应用 |
 | [aa1aecc](upgrade-aa1aecc-mysql.sql) | 多级部门和审批代理 |
 | [eb02759](upgrade-eb02759-mysql.sql) | 任务、进展、会议纪要、公告及收件人共 5 张表 |
+| [5ebe117](upgrade-5ebe117-mysql.sql) | 新增 `security_settings` 表，保存全员私聊水印开关。默认关闭，重复执行保留当前设置 |
 
 ```bash
 # 仅从 53c837f 升级时需要执行首行，其他版本从对应文件名所在行开始
@@ -143,11 +144,12 @@ mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-b3bb1ce-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-24c1a40-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-aa1aecc-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-eb02759-mysql.sql
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-5ebe117-mysql.sql
 ```
 
 从 `53c837f` 升级时，系统按升级时可用的姓名、工号、部门和岗位补录一次申请人档案，无法还原更早的人员变更。旧记录缺失的凭证、办理结果和节点激活时间保留为空。请核对部门负责人和代理经理，特别是原来依赖跨部门代审的部门。存量演示账号不会自动删除，正式启用前请核对并停用。
 
-H2 演示库首次升级前请备份 `data` 目录。默认 `ddl-auto=update` 下，应用会自动扩展审批状态枚举，无需执行 MySQL 脚本。
+H2 演示库首次升级前请备份 `data` 目录。默认 `ddl-auto=update` 下，应用会自动扩展审批状态枚举并创建 `security_settings` 表，无需执行 MySQL 脚本。
 
 ### 连接与初始化
 

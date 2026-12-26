@@ -67,6 +67,7 @@ FlowOA 是一套企业协同办公系统，把审批、日历和任务放在同�
 | --- | --- |
 | 新制度还有谁没签收？ | 这份[归档规范](docs/screenshots/bulletin-signatures.png)发给了 5 人，3 人读过，2 人已签收。发布人可以分别查看阅读和签收名单。 |
 | 客户和供应商的联系方式在哪？ | 在[通讯录](docs/screenshots/partners.png)里分开管理上游供应商和下游客户，按需共享给本部门或全公司。 |
+| 分享私聊截图时，如何辨认来源？ | 管理员可开启[全员私聊水印](docs/GUIDE.md#私聊水印)。同一段对话，每个人看到的都是自己的姓名和工号。 |
 | 经理休假，谁接新申请？ | 人事可以提前[设置审批代理](docs/screenshots/delegations.png)，指定生效时段。经理提交自己的申请时，系统也会检查审批人是否需要回避。 |
 | 项目换人，谁主持后续会议？ | 停用账号时，可以把未结束的会议和共享日程[转交给在职同事](docs/screenshots/employee-handover.png)，或取消安排并释放会议室。 |
 | 只记得项目名，怎么找单据？ | 按 <kbd>Ctrl</kbd> + <kbd>K</kbd> 或 <kbd>⌘</kbd> + <kbd>K</kbd>，搜索[“杭州”](docs/screenshots/workspace-search.png)，一次找到自己有权查看的出差、采购和报销单。 |

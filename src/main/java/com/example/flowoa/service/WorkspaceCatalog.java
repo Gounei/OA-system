@@ -70,6 +70,7 @@ public class WorkspaceCatalog {
         if (user.getRole() == Role.ADMIN) {
             entries.add(new Entry("审批流程", "设置审批条件、节点和发布版本", "/workflow", "workflow", "业务配置"));
             entries.add(new Entry("会议室管理", "维护会议室容量和预订状态", "/calendar/rooms", "map-pin", "业务配置"));
+            entries.add(new Entry("安全设置", "管理全员私聊水印", "/admin/security", "lock", "系统管理"));
             entries.add(new Entry("审计日志", "按操作人和业务记录追溯变更", "/audit", "shield", "系统管理"));
             entries.add(new Entry("缓存管理", "查看缓存状态，按需清理缓存", "/admin/cache", "database", "系统管理"));
         }

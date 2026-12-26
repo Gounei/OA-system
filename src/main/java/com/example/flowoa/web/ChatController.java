@@ -8,18 +8,22 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.ChatService;
+import com.example.flowoa.service.SecuritySettingsService;
 
 @Controller
 public class ChatController {
     private final ChatService chat;
+    private final SecuritySettingsService settings;
 
-    public ChatController(ChatService chat) {
+    public ChatController(ChatService chat, SecuritySettingsService settings) {
         this.chat = chat;
+        this.settings = settings;
     }
 
     @GetMapping({"/chat", "/chat/{peer}"})
     public String chat(@AuthenticationPrincipal OaUserDetails user, @PathVariable(required = false) Long peer, Model model) {
         if (peer != null) model.addAttribute("peer", chat.person(user.getId(), peer));
+        model.addAttribute("chatWatermarkEnabled", settings.chatWatermarkEnabled());
         return "chat";
     }
 }

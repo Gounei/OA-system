@@ -17,6 +17,7 @@
     <link rel="stylesheet" th:if="${title == '会议纪要'}" th:href="@{/css/minutes.css}">
     <link rel="stylesheet" th:if="${title == '消息中心' or noticeReader == true}" th:href="@{/css/bulletins.css}">
     <link rel="stylesheet" th:if="${title == '私聊'}" th:href="@{/css/chat.css}">
+    <link rel="stylesheet" th:if="${title == '私聊' or title == '安全设置'}" th:href="@{/css/watermark.css}">
     <link rel="stylesheet" th:href="@{/css/fulfillment.css}">
     <link rel="stylesheet" th:href="@{/css/organization.css}">
     <link rel="stylesheet" th:if="${title == '审批代理'}" th:href="@{/css/delegations.css}">
@@ -166,6 +167,10 @@
                     <span>会议室管理</span>
                 </a>
                 <div class="nav-section">系统管理</div>
+                <a class="nav-link" th:href="@{/admin/security}" th:classappend="${active == 'security'} ? ' active' : ''">
+                    <svg class="icon"><use href="/icons.svg#lock"></use></svg>
+                    <span>安全设置</span>
+                </a>
                 <a class="nav-link" th:href="@{/audit}" th:classappend="${active == 'audit'} ? ' active' : ''">
                 <svg class="icon"><use href="/icons.svg#shield"></use></svg>
                 <span>审计日志</span>

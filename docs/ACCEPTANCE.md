@@ -28,6 +28,8 @@
 | 日程参与人 | 从「新建日程」按部门搜索和勾选同事，关闭窗口再打开，保存后由参与人接受，再由发起人移除 | 取消修改保留原选择，保存前不通知。全天安排可回复。移除后原参与人无权访问，清空名单后恢复个人日程。 |
 | 同事私聊 | 从「通讯录 → 公司同事」发消息，另一账号打开、回复，再用第三个账号检查会话 | 双方看到相同历史，已读回执与侧栏未读更新。第三人无权读取，审批通知数量不变。 |
 | 私聊重试与翻页 | 同一消息重试两次，连续发送超过 40 条，向前加载历史 | 相同请求仅一条消息。时间顺序正确、无遗漏、无重复。禁用账号无法继续收发。 |
+| 全员私聊水印 | 两名员工分别在电脑和手机上打开同一段私聊。管理员开启水印，双方查找历史消息、复制文字并回复，再由管理员关闭水印 | 默认关闭。开关变化在下次同步后生效，双方各自看到本人的姓名和工号，缺少工号时显示账号 ID。水印不影响阅读、选择和发送，复制的正文不含水印。 |
+| 水印设置权限与审计 | 分别用普通员工和人事账号访问安全设置、提交变更。管理员修改开关后重启应用并查询审计日志 | 非管理员不能查看或更改设置。重启保留开关状态，按「私聊水印设置」可查操作人、时间和开关变更，日志不含聊天正文。 |
 | 会议预约 | 两位组织者同时预订同一会议室相同时段，再预订紧邻时段 | 第一组仅一人成功，紧邻时段可正常预订。容量不足和已停用资源无法使用。 |
 | 邀请与回复 | 添加同事并邀请，重复回复，修改时间，撤回邀请，取消会议 | 新邀请有消息，回复幂等。改期需重新确认，原页面无法回复旧版本。移除后失去访问权，取消后释放资源。 |
 | 联系人 | 维护上游、下游企业联系人，切换可见范围并归档 | 仅授权范围内可见，非录入人不能修改私人或部门记录。归档后从在用列表和邀请候选中移除，可恢复。 |
@@ -83,6 +85,7 @@
 
 - [待办](../src/test/java/com/example/flowoa/TodoTests.java)、[申请列表](../src/test/java/com/example/flowoa/ApplicationListTests.java)和[消息中心](../src/test/java/com/example/flowoa/NotificationCenterTests.java)覆盖分类检索、分页、授权、日期边界、批量已读及过期页面操作。
 - [任务](../src/test/java/com/example/flowoa/WorkTaskTests.java)、[纪要](../src/test/java/com/example/flowoa/MeetingMinutesTests.java)、[公告](../src/test/java/com/example/flowoa/BulletinTests.java)和[私聊](../src/test/java/com/example/flowoa/DirectMessageTests.java)覆盖参与人授权、定向发布、签收、重试、并发修改及权限回收。
+- [私聊水印](../src/test/java/com/example/flowoa/ChatWatermarkTests.java)验证开关权限、查看人身份、会话同步和变更审计。
 - [日程与通讯录](../src/test/java/com/example/flowoa/PlannerTests.java)覆盖农历边界、日程隔离、参与人增减、私聊隔离与重试、参会回复、会议室和联系人可见性。
 - [并发预订](../src/test/java/com/example/flowoa/ConcurrentBookingTests.java)模拟两名组织者同时提交同一时段的预订。
 

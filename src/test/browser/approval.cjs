@@ -256,7 +256,7 @@ async function checkCollaboration(browser, owner, manager, finance, admin) {
     console.log('PASS 流程试算、分支预览、前后加签、财务会签、抄送收件与回执');
 }
 
-async function checkChat(owner, guest, other) {
+async function checkChat(owner, guest, other, admin) {
     const text = '你收到评审资料了吗？<b>测试</b>';
     const reply = '已收到，明天一起核对。';
     await owner.goto('/contacts');
@@ -277,6 +277,18 @@ async function checkChat(owner, guest, other) {
     await guest.locator('.bubble').filter({hasText: text}).first().waitFor();
     assert.ok(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await guest.fill('#chatBody', reply);
+    await admin.goto('/admin/security');
+    const toggle = admin.getByRole('switch', {name: '私聊水印'});
+    assert.equal(await toggle.getAttribute('aria-checked'), 'false');
+    await toggle.click();
+    await admin.waitForSelector('[role="switch"][aria-checked="true"]');
+    for (const [page, name] of [[owner, '张伟'], [guest, '周启航']]) {
+        const mark = page.locator('#chat .chat-watermark');
+        await mark.waitFor();
+        assert.ok((await mark.textContent()).includes(name + ' · EMP'));
+        assert.equal(await mark.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+    }
+    assert.equal(await guest.inputValue('#chatBody'), reply);
     await guest.click('#compose button');
     await owner.locator('.bubble').filter({hasText: reply}).first().waitFor({timeout: 10000});
     await owner.locator('.mine small').filter({hasText: '已读'}).first().waitFor();
@@ -290,10 +302,14 @@ async function checkChat(owner, guest, other) {
     await owner.click('.work-editor button[type=submit]');
     await owner.locator('.work-from a').click();
     await owner.locator('#chatContext .bubble').filter({hasText: reply}).first().waitFor();
+    assert.ok(await owner.locator('.chat-watermark').isVisible());
     await guest.click('.return-chats');
     await guest.locator('.chat-person').first().waitFor();
     assert.equal(await guest.locator('#recent b').count(), 0);
-    console.log('PASS 通讯录私聊、跨账号收发、历史、已读、文本转义与移动端返回');
+    await toggle.click();
+    await admin.waitForSelector('[role="switch"][aria-checked="false"]');
+    for (const page of [owner, guest]) await page.locator('.chat-watermark').waitFor({state: 'hidden'});
+    console.log('PASS 通讯录私聊、查看人水印同步、跨账号收发、历史、已读、文本转义与移动端返回');
 }
 
 async function checkMeetingActions(owner, guest, other, path, day) {
@@ -915,7 +931,7 @@ async function check(browser) {
     assert.equal(await count('pending'), sameCount);
     await checkWorkspace(owner, manager, finance);
     await checkCollaboration(browser, owner, manager, finance, admin);
-    await checkChat(owner, manager, finance);
+    await checkChat(owner, manager, finance, admin);
     await checkPlanner(owner, manager, finance);
     await checkBulletin(admin, owner);
     await checkDailyWork(owner, manager, admin);
