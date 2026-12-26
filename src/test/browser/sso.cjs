@@ -68,6 +68,17 @@ async function checkLocal(context) {
     await page.click(logout);
     await page.waitForURL(oa + '/login?logout');
     console.log('PASS 本地密码登录仍可用，且不会自动登录独立门户');
+    // 只有三名预置员工绑定了统一身份。各角色单独验证本地登录与门户令牌的边界。
+    for (const [user, password, name] of [['manager', 'manager123', '周启航'], ['admin', 'admin123', '陈明远'],
+        ['finance', 'finance123', '沈静怡'], ['hr', 'hr123', '林晓雯']]) {
+        await signInLocal(page, user, password);
+        assert.equal(await page.innerText('.account-label strong'), name);
+        assert.equal((await context.request.get(oa + '/api/sso/me', {maxRedirects: 0})).status(), 401);
+        assert.ok(await page.isHidden('a[data-sso-portal]'));
+        await page.click(logout);
+        await page.waitForURL(oa + '/login?logout');
+    }
+    console.log('PASS 五种角色的本地会话都无法代替独立门户令牌');
 }
 
 async function checkEmployee(context) {
@@ -136,6 +147,18 @@ async function checkEmployee(context) {
     await other.goto(portal + '/');
     await expectIdentityLogin(other);
     console.log('PASS 从 OA 退出后，原门户会话也不能继续访问');
+}
+
+async function checkManager(context) {
+    const page = await context.newPage();
+    await signIn(page, 'manager', 'manager123');
+    await page.waitForURL(oa + '/dashboard');
+    assert.equal(await page.innerText('.account-label strong'), '周启航');
+    const other = await openPortal(page);
+    assert.match(await other.innerText('body'), /周启航/);
+    assert.equal((await page.goto(oa + '/approvals')).status(), 200);
+    assert.equal((await page.goto(oa + '/manage')).status(), 403);
+    console.log('PASS 经理统一登录后可进入审批队列、在门户查看本人名片，无法进入管理后台');
 }
 
 async function checkAdmin(context) {
@@ -232,7 +255,7 @@ async function checkDisable(context) {
     const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined,
         channel: process.env.CHROME_PATH ? undefined : 'chrome', headless: true });
     try {
-        const tests = [checkEmployee, checkLocal, checkAdmin, checkUnbound];
+        const tests = [checkEmployee, checkLocal, checkManager, checkAdmin, checkUnbound];
         if (process.env.SSO_TEST_DISABLE === '1') tests.push(checkDisable);
         for (const test of tests) {
             const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });

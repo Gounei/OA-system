@@ -112,7 +112,7 @@ SERVER_PORT=8190 SSO_IDP_PORT=18180 SSO_PORTAL_PORT=18192 sh ./mvnw spring-boot:
 
 ## 自动化验证
 
-在启动 OA 后另开终端，准备 Node.js 和 Chrome。可用 `CHROME_PATH` 指定 Chromium 可执行文件。默认测试会产生登录审计记录，不会停用员工。若自定义端口，测试时设置 `SSO_OA_PORT` 为实际 OA 端口，并传入相同的 `SSO_IDP_PORT` 和 `SSO_PORTAL_PORT`。
+在启动 OA 后另开终端，准备 Node.js 和 Chrome。可用 `CHROME_PATH` 指定 Chromium 可执行文件。默认测试会依次验证五种角色的本地登录、三名已绑定员工的统一登录和未绑定账号的拒绝路径，会产生登录审计记录，不会停用员工。若自定义端口，测试时设置 `SSO_OA_PORT` 为实际 OA 端口，并传入相同的 `SSO_IDP_PORT` 和 `SSO_PORTAL_PORT`。
 
 ```bash
 npm install --prefix .tools/browser --no-save --package-lock=false playwright-core

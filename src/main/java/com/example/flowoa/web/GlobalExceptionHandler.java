@@ -13,7 +13,10 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.servlet.resource.ResourceHttpRequestHandler;
+import org.springframework.web.util.DisconnectedClientHelper;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import com.example.flowoa.exception.BusinessException;
@@ -25,6 +28,8 @@ import jakarta.servlet.http.HttpServletResponse;
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final DisconnectedClientHelper disconnected = new DisconnectedClientHelper(
+            GlobalExceptionHandler.class.getName());
 
     /**
      * 业务异常统一以站内提示返回：POST 失败回到来源页，GET 失败回到来源页或工作台。
@@ -85,8 +90,15 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public String handleUnexpected(Exception exception, HttpServletResponse response) {
+    public String handleUnexpected(Exception exception, HttpServletRequest request, HttpServletResponse response) {
+        // 静态文件传输中切换页面，浏览器可能主动断开。仅在响应传输阶段识别断开，
+        // 避免将数据库、邮件等上游连接故障误判为用户取消。
+        if ((response.isCommitted() || request.getAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE)
+                instanceof ResourceHttpRequestHandler) && disconnected.checkAndLogClientDisconnectedException(exception)) {
+            return null;
+        }
         log.error("未处理的服务端异常", exception);
+        if (response.isCommitted()) return null;
         response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         return "error/500";
     }
