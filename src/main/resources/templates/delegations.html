@@ -11,7 +11,7 @@
             <div class="page-head">
                 <div>
                     <h1 class="page-title">审批代理</h1>
-                    <p class="page-subtitle">代理期间，新到达的部门经理审批优先交给代理经理。已分配的待办保持不变。</p>
+                    <p class="page-subtitle">代理期间，新的部门审批优先交给代理经理，已有待办不变。</p>
                 </div>
                 <a class="panel-link" th:href="@{/departments}">管理部门负责人</a>
             </div>
@@ -41,7 +41,9 @@
                                 <input type="text" required autocomplete="off" inputmode="numeric" placeholder="18:00"
                                        maxlength="5" th:field="*{endTime}" data-delegation-time>
                             </div>
-                            <p id="duration" class="field-hint">按北京时间执行。开始时间已过的安排将在保存后立即生效。</p>
+                            <p class="field-hint" role="status">
+                                <span id="duration">北京时间</span><span id="immediateHint" hidden> · 保存后立即生效</span>
+                            </p>
                         </div>
                         <div class="form-field">
                             <label for="reason">代理事由</label>
@@ -93,6 +95,28 @@
             field.setCustomValidity(!field.value || /^([01]\d|2[0-3]):[0-5]\d$/.test(field.value)
                 ? '' : '请输入有效时间，例如 09:30');
         });
+    }
+    const period = document.querySelector('.delegation-form .request-period');
+    if (period) {
+        const {startDate, startTime, endDate, endTime} = period.closest('form').elements;
+        const immediate = document.getElementById('immediateHint');
+        let effectTimer;
+        function refreshEffect() {
+            clearTimeout(effectTimer);
+            const start = Date.parse(startDate.value + 'T' + startTime.value + ':00+08:00');
+            const end = Date.parse(endDate.value + 'T' + endTime.value + ':00+08:00');
+            const now = Date.now();
+            const valid = [startDate, startTime, endDate, endTime].every(input => input.validity.valid) && start < end;
+            immediate.hidden = !valid || !(start <= now && now < end);
+            if (valid && now < end) {
+                const next = now < start ? start : end;
+                effectTimer = setTimeout(refreshEffect, Math.min(next - now, 86400000));
+            }
+        }
+        period.addEventListener('input', refreshEffect);
+        period.addEventListener('validitychange', refreshEffect);
+        window.addEventListener('pageshow', refreshEffect);
+        refreshEffect();
     }
 </script>
 </body>

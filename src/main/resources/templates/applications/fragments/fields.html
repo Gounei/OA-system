@@ -47,12 +47,12 @@
     <p class="field-hint" id="amountHint" th:text="${hint}"></p>
 </div>
 
-<div th:fragment="reason(label, hint)" class="form-field">
+<div th:fragment="reason(label, hint)" class="form-field reason-field">
     <label for="reason"><span th:text="${label}">申请事由</span> <span class="required-mark">*</span></label>
     <textarea id="reason" th:field="*{reason}" th:errorclass="is-invalid" rows="3"
               minlength="5" maxlength="2000" required th:placeholder="${hint}" aria-describedby="reasonHint"></textarea>
     <p class="field-error" th:errors="*{reason}"></p>
-    <p class="field-hint" id="reasonHint">至少填写 5 个字符<span id="reasonCount"></span></p>
+    <p class="field-hint" id="reasonHint"><span id="reasonCount"></span></p>
 </div>
 </body>
 </html>

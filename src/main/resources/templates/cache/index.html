@@ -12,7 +12,7 @@
             <div class="page-head">
                 <div>
                     <h1 class="page-title">缓存管理</h1>
-                    <p class="page-subtitle">查看 Redis 运行状态，管理各类业务缓存。</p>
+                    <p class="page-subtitle" th:if="${overview.online}" th:text="|Redis ${overview.redisVersion} · 运行正常|"></p>
                 </div>
                 <div class="page-actions">
                     <a class="btn btn-secondary" th:href="@{/admin/cache}">
@@ -29,23 +29,9 @@
                 </div>
             </div>
 
-            <section class="cache-hero">
-                <div class="cache-hero-copy">
-                    <h2>Redis 服务状态</h2>
-                    <p>看板统计、流程定义、部门选项、未读消息数和待办审批数通过 Spring Cache 写入 Redis。员工、部门、流程、申请与消息变更时会主动失效相关缓存；Redis 暂时不可用时业务自动降级为数据库访问。</p>
-                </div>
-                <div class="redis-state" th:classappend="${overview.online} ? ' online' : ' offline'">
-                    <svg class="icon"><use href="/icons.svg#database"></use></svg>
-                    <div>
-                        <strong th:text="${overview.online ? 'Redis 运行正常' : 'Redis 暂不可用'}">Redis 运行正常</strong>
-                        <small th:text="${overview.online ? 'Redis ' + overview.redisVersion + ' · Spring Cache 已连接' : '业务已自动降级为数据库访问'}">Redis 5.0 · Spring Cache 已连接</small>
-                    </div>
-                </div>
-            </section>
-
             <div class="section-note warning" th:if="${!overview.online}" style="margin-bottom: 18px;">
                 <svg class="icon"><use href="/icons.svg#alert-triangle"></use></svg>
-                <span>当前未能连接 Redis。系统仍可正常访问业务数据，但缓存读写会跳过并记录告警日志。请检查 Redis 服务（默认 127.0.0.1:6379）后刷新本页。</span>
+                <span>Redis 暂不可用，已切换为直接读取数据库。请检查 Redis 服务后刷新指标。</span>
             </div>
 
             <section class="metric-grid">
@@ -74,7 +60,13 @@
                             <h2 class="cache-title" th:text="${cache.label}">看板统计</h2>
                             <span class="cache-key" th:text="'oa:cache:' + ${cache.name} + '::*'">oa:cache:dashboardStats::*</span>
                         </div>
-                        <span class="badge badge-blue" th:text="${cache.keyCount} + ' 个键'">0 个键</span>
+                        <form th:action="@{/admin/cache/{name}/clear(name=${cache.name})}" method="post" class="inline-form"
+                              data-action="清空缓存" th:attr="data-confirm='确认清空「' + ${cache.label} + '」缓存空间吗？后续访问会重新从数据库加载。'">
+                            <button type="submit" class="btn btn-secondary btn-sm">
+                                <svg class="icon-sm"><use href="/icons.svg#trash"></use></svg>
+                                清空
+                            </button>
+                        </form>
                     </div>
                     <p class="cache-desc" th:text="${cache.description}">缓存说明</p>
                     <div class="cache-stats">
@@ -91,24 +83,7 @@
                             <strong class="mono" th:text="${cache.name}">dashboardStats</strong>
                         </div>
                     </div>
-                    <div class="cache-card-foot">
-                        <span>清空后，下一次访问将从数据库重新加载并回填缓存</span>
-                        <form th:action="@{/admin/cache/{name}/clear(name=${cache.name})}" method="post" class="inline-form"
-                              data-action="清空缓存" th:attr="data-confirm='确认清空「' + ${cache.label} + '」缓存空间吗？后续访问会重新从数据库加载。'">
-                            <button type="submit" class="btn btn-secondary btn-sm">
-                                <svg class="icon-sm"><use href="/icons.svg#trash"></use></svg>
-                                清空
-                            </button>
-                        </form>
-                    </div>
                 </article>
-            </div>
-
-            <div class="section-note" style="margin-top: 18px;">
-                <svg class="icon"><use href="/icons.svg#info"></use></svg>
-                <span>
-                    缓存键统一使用 <span class="mono">oa:cache:</span> 前缀。看板与待办类缓存 TTL 较短（2-5 分钟），作为主动失效之外的兜底一致性保障；流程与部门缓存 TTL 为 60 分钟，并在配置修改时立即失效。
-                </span>
             </div>
         </main>
     </div>

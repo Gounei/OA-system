@@ -62,6 +62,7 @@
 .role-members b { font-weight: 500; }
 a.role-row:hover { background: var(--surface-soft); }
 .access-notes { margin-top: 16px; padding: 20px 24px; }
+.access-notes summary { cursor: pointer; }
 .access-notes p { margin: 9px 0 0; color: var(--muted); line-height: 1.7; font-size: 13px; }
 @media (max-width: 810px) {
     .role-head { display: none; }

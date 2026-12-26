@@ -13,10 +13,7 @@
                 请使用临时密码作为当前密码，设置新的登录密码后再继续办公。
             </div>
             <div class="page-head">
-                <div>
-                    <h1 class="page-title">个人中心</h1>
-                    <p class="page-subtitle">查看您的账号与组织信息，定期更新登录密码，保障账号安全。</p>
-                </div>
+                <h1 class="page-title">个人中心</h1>
             </div>
 
             <div class="profile-grid">
@@ -93,7 +90,6 @@
                                        autocomplete="new-password" placeholder="6-64 位新密码"
                                        th:errorclass="${#fields.hasErrors('newPassword')} ? 'is-invalid' : ''">
                                 <p class="field-error" th:if="${#fields.hasErrors('newPassword')}" th:errors="*{newPassword}">新密码有误</p>
-                                <p class="field-hint">建议组合使用字母、数字和符号，避免跨网站复用。</p>
                             </div>
                             <div class="form-field">
                                 <label for="confirmPassword">确认新密码 <span class="required-mark">*</span></label>
@@ -110,11 +106,6 @@
                             </button>
                         </div>
                     </form>
-
-                    <div class="profile-security-note">
-                        <svg class="icon"><use href="/icons.svg#shield"></use></svg>
-                        <span>请勿将账号借给他人使用。如发现异常登录或权限变化，请立即修改密码并联系系统管理员。</span>
-                    </div>
                 </section>
             </div>
         </main>

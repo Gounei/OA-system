@@ -38,12 +38,9 @@
         });
         byId('chosenPeople').replaceChildren(...chips);
         byId('visibilityHint').textContent = chosen.length
-            ? '保存后将通知 ' + chosen.length + ' 位同事。参与人可查看详情、备注和参与名单。'
+            ? '将通知 ' + chosen.length + ' 位同事，参与人可查看详情、' + (isMeeting ? '议程' : '备注') + '和参与名单。'
             : editingShared ? '保存后将撤回全部邀请，原参与人将无法再查看详情。'
-            : isMeeting ? '从公司通讯录选择同事，保存后发送邀请。' : '未添加参与人，仅自己可见。';
-        if (!isMeeting) byId('scheduleHint').textContent = chosen.length
-            ? '参与人可接受或拒绝邀请。修改时间或地点后，需要重新确认。'
-            : '其他人查看忙闲时，只能看到你在该时段已有安排。';
+            : isMeeting ? '未添加参与人，保存后不会发送邀请。' : '详情仅自己可见，其他人只能查看忙闲。';
         const submit = form.querySelector('[type=submit]');
         if (!chosen.length && editingShared) submit.textContent = '保存并撤回邀请';
         else if (!isMeeting) submit.textContent = chosen.length ? '保存并通知参与人' : '保存日程';

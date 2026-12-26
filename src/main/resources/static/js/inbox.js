@@ -107,7 +107,6 @@
             // 保留后端渲染的操作地址和 CSRF 字段。意见草稿只存在当前页面内。
             const comment = form.elements.comment;
             comment.value = drafts.get(link.dataset.id) || '';
-            comment.placeholder = '填写审批意见，退回或驳回时必填';
             comment.addEventListener('input', () => drafts.set(link.dataset.id, comment.value));
             form.addEventListener('submit', decide);
             tools.append(form);

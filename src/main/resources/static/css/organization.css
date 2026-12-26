@@ -1,3 +1,5 @@
+.page-content.org-editor { max-width: 1040px; }
+.access-notes summary { cursor: pointer; }
 .organization { overflow: hidden; }
 .organization [hidden] { display: none; }
 .org-toolbar, .org-actions, .org-label, .org-name h3 { display: flex; align-items: center; gap: 12px; }

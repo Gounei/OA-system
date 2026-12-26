@@ -16,8 +16,8 @@
         const label = field.getAttribute('aria-label') || field.labels?.[0]?.textContent.replace(/\s*\*\s*$/, '').trim()
             || field.tomselect?.control.getAttribute('aria-label') || '此项';
         if (state.customError) return field.validationMessage;
+        if (field.dataset.requiredMessage && !field.value.trim()) return field.dataset.requiredMessage;
         if (state.valueMissing || (field.required && !field.value.trim())) {
-            if (field.name === 'comment') return '请填写驳回原因';
             if (field.name === 'confirmPassword') return '请再次输入密码';
             if (field.name === 'amount') return '请输入金额';
             if (field.matches('select')) return '请选择' + label;
@@ -82,6 +82,12 @@
     document.addEventListener('submit', event => {
         const form = event.target;
         if (event.submitter?.formNoValidate || form.noValidate || form.method === 'dialog') return;
+        // 按本次提交的操作校验，避免上次退回或驳回的必填状态阻止通过。
+        if (form.hasAttribute('data-decision-form')) {
+            const comment = form.elements.comment;
+            comment.dataset.requiredMessage = event.submitter?.dataset.commentRequired || '';
+            if (!comment.dataset.requiredMessage) show(comment, '');
+        }
         for (const field of form.querySelectorAll('input, select, textarea')) {
             if (!field.willValidate || !message(field)) continue;
             event.preventDefault();

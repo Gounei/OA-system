@@ -13,7 +13,6 @@
         initSidebar();
         initPasswordToggles();
         initApplicationForm();
-        initDecisionForms();
         initQueueLinks();
         initCountPolling();
         initSearch();
@@ -114,12 +113,21 @@
             });
         }
 
-        const { reason, priority } = form.elements;
+        const { title, reason, priority } = form.elements;
         const counter = document.getElementById('reasonCount');
         const priorityTip = document.getElementById('priorityTip');
 
+        function checkLength(field) {
+            // 与服务端 String.trim() 一致，仅去除首尾 U+0020 及以下的字符。
+            const length = field.value.replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '').length;
+            field.setCustomValidity(field.value && length < field.minLength
+                ? '至少填写 ' + field.minLength + ' 个字符，不含首尾空格' : '');
+            return length;
+        }
+
         function updateHints() {
-            counter.textContent = reason.value.length + ' / ' + reason.maxLength;
+            checkLength(title);
+            counter.textContent = checkLength(reason) + ' / ' + reason.maxLength;
             priorityTip.hidden = priority.value !== 'URGENT';
         }
 
@@ -139,18 +147,6 @@
         desktop.addEventListener('change', update);
         document.addEventListener('queueupdated', update);
         update();
-    }
-
-    function initDecisionForms() {
-        // 详情页和待办阅读区使用同一份表单。
-        document.addEventListener('click', event => {
-            const button = event.target.closest('form[data-decision-form] button[name="decision"]');
-            if (!button) return;
-            const comment = button.form.elements.comment;
-            comment.required = button.value !== 'approve';
-            comment.placeholder = comment.required ? '请填写需要补正的内容或驳回原因' : '填写审批意见（选填）';
-            comment.dispatchEvent(new Event('change', { bubbles: true }));
-        });
     }
 
     function initSearch() {

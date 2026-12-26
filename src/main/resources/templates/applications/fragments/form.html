@@ -56,7 +56,7 @@
                         <select multiple th:field="*{ccIds}" aria-describedby="ccHelp">
                             <option th:each="p : ${people}" th:value="${p.id}" th:text="|${p.fullName} · ${p.department.name} · ${p.employeeNo}|"></option>
                         </select>
-                        <p class="field-hint" id="ccHelp">选填，最多 20 人。提交后发送标题与进度摘要，正文和附件不会随抄送发送。</p>
+                        <p class="field-hint" id="ccHelp">最多 20 人。仅发送标题和进度，不含正文和附件。</p>
                     </div>
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary btn-lg" th:disabled="${!available}">提交申请</button>
@@ -81,7 +81,7 @@
                         </li>
                     </ol>
                     <p th:unless="${available}">流程未启用或尚未配置审批步骤。</p>
-                    <p th:if="${available}"><span th:text="|流程 V${currentVersion} · 审批中可撤回|"></span> · <a class="text-primary" th:href="@{/applications/drafts}">查看草稿箱</a></p>
+                    <p th:if="${available}">审批中可撤回 · <a class="text-primary" th:href="@{/applications/drafts}">查看草稿箱</a></p>
                 </aside>
             </form>
         </main>

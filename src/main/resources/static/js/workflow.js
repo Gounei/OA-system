@@ -6,12 +6,14 @@
     const rows = document.getElementById('stepRows');
     const add = document.getElementById('addStep');
     const enabled = text.form.elements.enabled;
+    const threshold = document.getElementById('threshold');
+    const thresholdHint = document.getElementById('thresholdHint');
     const maxSteps = 6;
     const initial = text.value.split(/\r?\n/).filter(line => line.trim()).map(line => line.split('|'));
     const roles = Array.from(template.content.querySelector('select').options).map(o => o.value);
     enabled.addEventListener('change', () => {
-        document.querySelector('[data-enabled-caption]').textContent =
-            enabled.checked ? '启用流程，允许提交该类申请' : '停用流程，暂停接收该类新申请';
+        document.querySelector('[data-enabled-caption]').textContent = enabled.checked ? '启用流程' : '停用流程';
+        document.querySelector('[data-stop-impact]').hidden = enabled.checked;
     });
     if (initial.length > maxSteps || initial.some(parts =>
         ![2, 4].includes(parts.length) ||
@@ -23,13 +25,21 @@
             const input = row.querySelector('input');
             const name = input.value.trim();
             const role = row.querySelector('select').value;
+            const mode = row.querySelector('[data-mode]').value;
+            const jointHint = row.querySelector('[data-joint-hint]');
+            jointHint.hidden = mode !== 'ALL';
+            if (!jointHint.hidden) {
+                jointHint.textContent = role === 'MANAGER'
+                    ? '申请人所在部门的负责人和代理经理须共同审批，两人都同意后流转。'
+                    : '会签至少需要两名独立审批人，全部同意后流转。';
+            }
             input.setCustomValidity(!name ? '请输入节点名称' : name.includes('|') ? '名称中不能包含竖线' : '');
             row.setAttribute('aria-label', '第 ' + (index + 1) + ' 个审批节点');
             row.querySelector('.step-index').textContent = index + 1;
             row.querySelector('[data-move="-1"]').disabled = index === 0;
             row.querySelector('[data-move="1"]').disabled = index === entries.length - 1;
             row.querySelector('[data-remove]').disabled = entries.length === 1;
-            return [name, role, row.querySelector('[data-mode]').value, row.querySelector('[data-route]').value].join('|');
+            return [name, role, mode, row.querySelector('[data-route]').value].join('|');
         });
         text.value = lines.join('\n');
         add.disabled = entries.length >= maxSteps;
@@ -79,12 +89,19 @@
     document.getElementById('textConfig').hidden = true;
     const trial = document.getElementById('trial');
     const result = document.getElementById('trialResult');
-    const threshold = document.getElementById('threshold');
     let revision = 0;
     function resetTrial() {
         revision++;
         result.replaceChildren();
-        document.getElementById('trialCondition').hidden = !threshold.value.trim();
+        const hasThreshold = !!threshold.value.trim();
+        document.getElementById('trialCondition').hidden = !hasThreshold;
+        const routes = Array.from(rows.querySelectorAll('[data-route]'), select => select.value);
+        const hint = hasThreshold
+            ? (routes.includes('HIGH') ? '达到阈值走加审路径，否则走常规路径。两条路径均经过通用节点。'
+                : '请将至少一个节点设为「仅加审路径」。')
+            : (routes.some(route => route !== 'BOTH') ? '设置分支节点后需填写加审阈值。' : '');
+        thresholdHint.hidden = !hint;
+        if (thresholdHint.textContent !== hint) thresholdHint.textContent = hint;
     }
     resetTrial();
     text.form.addEventListener('input', resetTrial);

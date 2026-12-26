@@ -61,7 +61,14 @@ async function checkWorkspace(owner, manager, finance) {
     await owner.locator('.draft-link').filter({ hasText: subject }).first().click();
     assert.equal(await owner.inputValue('#amount'), '314.58');
     assert.match(await owner.locator('.file-picker').innerText(), /差旅清单.pdf/);
+    const reasonError = owner.locator('.form-field:has(#reason) .field-error');
+    await owner.fill('#reason', '请假三天 ');
+    await owner.locator('#reason').blur();
+    assert.equal(await owner.innerText('#reasonCount'), '4 / 2000');
+    assert.match(await reasonError.innerText(), /5 个字符/);
     await owner.fill('#reason', '杭州客户现场回访，申请报销往返交通费。');
+    assert.ok(await reasonError.isHidden());
+    assert.doesNotMatch(await owner.innerText('#reasonHint'), /至少/);
     await owner.click('[data-application] button[type=submit]');
     await owner.waitForURL(/\/applications\/\d+$/);
     const original = new URL(owner.url()).pathname;
@@ -70,6 +77,7 @@ async function checkWorkspace(owner, manager, finance) {
     assert.ok(await owner.locator('form[action$="/remind"] button').isDisabled());
     await manager.goto('/approvals?keyword=' + encodeURIComponent(subject));
     await manager.locator('.task-link').filter({hasText: subject}).first().waitFor();
+    await checkDecisionFeedback(manager);
     await manager.goto(original);
     assert.match(await manager.locator('.detail-items').innerText(), /往返高铁/);
     assert.equal(await manager.locator('.attachments a').count(), 0);
@@ -77,6 +85,7 @@ async function checkWorkspace(owner, manager, finance) {
     await finance.goto(original);
     const [attachment] = await Promise.all([finance.waitForEvent('download'), finance.click('.attachments a')]);
     assert.equal(attachment.suggestedFilename(), proof.name);
+    await checkDecisionFeedback(finance);
     await finance.fill('#comment', '请补充出差日期');
     await finance.click('#decision button[value=return]');
     await finance.locator('.flash-success').waitFor();
@@ -134,6 +143,18 @@ async function checkWorkspace(owner, manager, finance) {
     console.log('PASS 草稿、明细、附件、催办、补正重提、付款登记、行程重叠与窄屏布局');
 }
 
+async function checkDecisionFeedback(page) {
+    const form = page.locator('form[data-decision-form]');
+    const error = form.locator('.field-error');
+    await form.locator('button[value=return]').click();
+    assert.match(await error.innerText(), /补正/);
+    assert.doesNotMatch(await error.innerText(), /驳回/);
+    await form.locator('button[value=reject]').click();
+    assert.match(await error.innerText(), /驳回/);
+    await form.locator('[name=comment]').fill('请补交相关票据');
+    assert.ok(await error.isHidden());
+}
+
 async function checkCollaboration(browser, owner, manager, finance, admin) {
     const [finance2, hr, recipient] = await Promise.all([
         login(browser, 'finance2', 'finance123'), login(browser, 'hr', 'hr123'), login(browser, 'lina', '123456')
@@ -144,9 +165,14 @@ async function checkCollaboration(browser, owner, manager, finance, admin) {
         select.tomselect.setValue(option.value);
     }, name);
     await admin.goto('/workflow/EXPENSE/edit');
+    const jointHint = admin.locator('#stepRows [data-joint-hint]').nth(1);
+    assert.ok(await jointHint.isHidden());
+    assert.ok(await admin.locator('#thresholdHint').isHidden());
     await admin.fill('#threshold', '1000');
+    assert.ok(await admin.locator('#thresholdHint').isVisible());
     await admin.fill('#description', '部门经理核实业务，财务共同复核。单笔满 1,000 元需追加预算终审。');
     await pick(admin, '#stepRows .step-row:nth-child(2) select[data-mode]', 'ALL');
+    assert.ok(await jointHint.isVisible());
     await admin.click('#addStep');
     const row = '#stepRows .step-row:nth-child(3) ';
     await admin.fill(row + 'input[aria-label="节点名称"]', '预算终审');
@@ -178,6 +204,7 @@ async function checkCollaboration(browser, owner, manager, finance, admin) {
     await owner.waitForURL(/\/applications\/\d+$/);
     const path = new URL(owner.url()).pathname;
     await recipient.goto('/copies?unread=true');
+    assert.match(await recipient.innerText('main'), /首次查阅时间/);
     await recipient.locator('.draft-link').filter({hasText: '上海客户回访差旅费'}).first().click();
     await recipient.locator('.copy-summary').waitFor();
     assert.doesNotMatch(await recipient.innerText('main'), /客户现场需求调研|1,000|去审批/);
@@ -202,6 +229,7 @@ async function checkCollaboration(browser, owner, manager, finance, admin) {
     assert.match(await owner.innerText('.detail-status'), /已通过/);
     await recipient.goto('/copies?unread=true');
     assert.equal(await recipient.locator('.draft-link').filter({hasText: '上海客户回访差旅费'}).count(), 0);
+    assert.doesNotMatch(await recipient.innerText('main'), /首次查阅时间/);
     const second = await submit(owner, '前加签与抄送回归');
     await manager.goto(second);
     await manager.click('#collaboration details:last-child summary');
@@ -321,7 +349,9 @@ async function checkBulletin(admin, owner) {
     await admin.fill('#title', title);
     await admin.fill('#content', '请按实际使用时间预约，会议结束后及时释放会议室。');
     await admin.check('input[name=scope][value=all]');
-    if (!await admin.isChecked('[name=signatureRequired]')) await admin.click('.bulletin-settings .switch-track');
+    assert.ok(await admin.locator('#signatureHint').isHidden());
+    await admin.click('.bulletin-settings .switch-track');
+    assert.ok(await admin.locator('#signatureHint').isVisible());
     await admin.click('#bulletinForm button[type=submit]');
     await admin.click('#confirmDialog button[value=confirm]');
     await admin.waitForURL('**/notifications?scope=sent');
@@ -405,6 +435,7 @@ async function checkPlanner(owner, guest, other) {
     await owner.getByText('新建日程', {exact: true}).click();
     await owner.fill('#title', '整理资料与评审准备');
     await owner.locator('.switch-track').click();
+    assert.doesNotMatch(await owner.innerText('#duration'), /4 位/);
     await pickGuest();
     await owner.click('#openPeople');
     await owner.locator('#peopleRows label').filter({hasText: '周启航'}).click();
@@ -450,6 +481,13 @@ async function checkPlanner(owner, guest, other) {
     assert.match(await guest.innerText('.day-agenda'), /供应商交付计划评审/);
     await checkMeetingActions(owner, guest, other, path, day);
     await owner.goto(path + '/edit');
+    const reminder = owner.locator('#scheduleHint');
+    assert.ok(await reminder.isHidden());
+    const originalTime = await owner.inputValue('#startTime');
+    await owner.fill('#startTime', '09:15');
+    assert.ok(await reminder.isVisible());
+    await owner.fill('#startTime', originalTime);
+    assert.ok(await reminder.isHidden());
     await owner.fill('#startTime', '0930');
     await submit(owner);
     await guest.goto(path);
@@ -472,6 +510,13 @@ async function checkPlanner(owner, guest, other) {
     await other.goto('/calendar?date=' + day);
     assert.doesNotMatch(await other.innerText('main'), /整理季度预算/);
     await owner.goto('/contacts/new?group=upstream');
+    const scopeHint = owner.locator('#contactVisibility');
+    assert.ok(await scopeHint.isHidden());
+    for (const [scope, label] of [['DEPARTMENT', '本部门'], ['COMPANY', '全公司'], ['PRIVATE', '']]) {
+        await owner.locator('#visibility').evaluate((select, value) => select.tomselect.setValue(value), scope);
+        assert.equal(await scopeHint.isVisible(), Boolean(label));
+        if (label) assert.ok((await scopeHint.innerText()).includes(label));
+    }
     await owner.fill('#name', '王宁');
     await owner.fill('#company', '远帆设备（示例）');
     await owner.fill('#email', 'sales@example.test');
@@ -543,6 +588,15 @@ async function checkDailyWork(owner, manager, admin) {
 
     await owner.goto('/tasks?scope=created&state=open&due=week&keyword=' + encodeURIComponent(key));
     await owner.locator('a.work-row').filter({hasText: subject}).click();
+    await owner.click('.work-adjust summary');
+    const transferHint = owner.locator('#transferHint');
+    assert.ok(await transferHint.isHidden());
+    const assignee = owner.locator('.work-adjust #assigneeId');
+    const originalAssignee = await assignee.inputValue();
+    await assignee.evaluate(el => el.tomselect.setValue([...el.options].find(o => o.value && o.value !== el.value).value));
+    assert.ok(await transferHint.isVisible());
+    await assignee.evaluate((el, previous) => el.tomselect.setValue(previous), originalAssignee);
+    assert.ok(await transferHint.isHidden());
     await owner.click('.work-edit summary');
     await owner.fill('#details', '请确认联调时间，补齐验收文档。');
     await owner.click('button[value=edit]');
@@ -632,6 +686,7 @@ async function checkOrganization(admin, owner, manager) {
     const team = admin.locator('.org-unit').filter({hasText: '技术部'}).first();
     await team.getByText('新增下级').click();
     assert.ok(await admin.inputValue('#parentId'));
+    assert.doesNotMatch(await admin.innerText('main'), /删除前请先/);
     await admin.fill('#name', '平台工程组');
     await admin.fill('#code', 'PLATFORM');
     await admin.click('.form-main button[type=submit]');
@@ -681,18 +736,17 @@ async function checkPasswordFeedback(page) {
     const warning = '新密码不能与当前密码相同';
     const group = page.locator('.form-field:has(#newPassword)');
     const error = group.locator('.field-error').filter({hasText: warning});
-    const hint = group.locator('.field-hint');
     const initial = await page.innerText('.profile-form');
-    assert.doesNotMatch(initial, /BCrypt/i);
+    assert.doesNotMatch(initial, /BCrypt|避免跨网站复用|请勿将账号借给/i);
+    assert.match(initial, /所有设备需重新登录/);
+    assert.match(await page.getAttribute('#newPassword', 'placeholder'), /6-64/);
     assert.ok(!initial.includes(warning));
     await page.fill('#currentPassword', sample);
     assert.ok(await error.isHidden());
     await page.fill('#newPassword', sample);
     assert.ok(await error.isVisible());
-    assert.ok(await hint.isHidden());
     await page.fill('#currentPassword', sample + 'x');
     assert.ok(await error.isHidden());
-    assert.ok(await hint.isVisible());
     await page.fill('#currentPassword', sample);
     assert.ok(await error.isVisible());
     await page.fill('#newPassword', sample + 'x');
@@ -800,6 +854,9 @@ async function check(browser) {
     assert.ok(await admin.locator('#delegateId').count());
     await admin.goto('/workflow');
     await admin.goto('/admin/cache');
+    assert.doesNotMatch(await admin.innerText('main'), /回填缓存|缓存键统一使用/);
+    await admin.goto('/employees/new');
+    assert.doesNotMatch(await admin.innerText('main'), /停用前|交接方式/);
     await admin.goto('/employees');
     await owner.setViewportSize({width: 375, height: 812});
     for (const [slug, end, limit] of [['leave', '20280101', 365], ['trip', '20270630', 180]]) {

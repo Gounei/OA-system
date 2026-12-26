@@ -20,6 +20,26 @@
         btn.addEventListener('click', () => roomSelect.tomselect.setValue(btn.dataset.room));
     }
 
+    const scheduleHint = document.getElementById('scheduleHint');
+    if (scheduleHint) {
+        const timeAndPlace = () => {
+            const allDay = fields.allDay?.checked === true;
+            return [fields.startDate.value, fields.endDate.value, allDay,
+                allDay ? '' : fields.startTime.value, allDay ? '' : fields.endTime.value,
+                roomSelect?.value, fields.location.value.trim()].join('|');
+        };
+        const original = timeAndPlace();
+        // 校验失败回显的是提交值，不能用它推断原安排是否已变更。
+        const retry = !!form.querySelector('[role="alert"]');
+        scheduleHint.textContent = retry ? '若更改时间或地点，原参与人需重新确认。' : '时间或地点已变更，原参与人需重新确认。';
+        const check = () => {
+            const hasExisting = [...guestSelect.selectedOptions].some(option => option.defaultSelected);
+            scheduleHint.hidden = !hasExisting || (!retry && timeAndPlace() === original);
+        };
+        for (const event of ['input', 'change', 'validitychange']) form.addEventListener(event, check);
+        check();
+    }
+
     function update() {
         clearTimeout(timer);
         request?.abort();

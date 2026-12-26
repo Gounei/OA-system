@@ -47,7 +47,7 @@
                             </label>
                             <p id="deptEmpty" class="field-hint" hidden>没有匹配的部门</p>
                         </div>
-                        <p class="field-hint">仅发送给所选部门的直属成员。下级部门需单独勾选。</p>
+                        <p class="field-hint">仅通知直属成员，下级部门需单独勾选。</p>
                         <p id="deptError" class="field-error" role="alert" hidden></p>
                     </div>
                     <div class="bulletin-sign-choice">
@@ -55,7 +55,7 @@
                             <input type="checkbox" th:field="*{signatureRequired}">
                             <span class="switch-track"></span><span>要求签收</span>
                         </label>
-                        <p class="field-hint">开启后，接收人需在原文中确认签收。仅打开页面会记录为已读。</p>
+                        <p class="field-hint" id="signatureHint" role="status" th:hidden="${!form.signatureRequired}">已读不代表签收，接收人需在原文中确认。</p>
                     </div>
                     <p id="audienceCount" class="bulletin-estimate" aria-live="polite"></p>
                     <div class="bulletin-actions">

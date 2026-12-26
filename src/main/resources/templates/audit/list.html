@@ -10,10 +10,7 @@
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
             <div class="page-head">
-                <div>
-                    <h1 class="page-title">审计日志</h1>
-                    <p class="page-subtitle">查询登录、申请流转、组织调整和缓存管理记录。</p>
-                </div>
+                <h1 class="page-title">审计日志</h1>
                 <div class="page-actions">
                     <a class="btn btn-secondary" th:href="@{/audit}">
                         <svg class="icon"><use href="/icons.svg#refresh"></use></svg>
@@ -129,11 +126,6 @@
                     </div>
                 </div>
             </section>
-
-            <div class="section-note" style="margin-top: 16px;">
-                <svg class="icon"><use href="/icons.svg#lock"></use></svg>
-                <span>审计日志为只读数据，仅系统管理员可查看。日志中不记录密码、会话令牌等敏感信息，详情内容仅包含业务操作摘要。</span>
-            </div>
         </main>
     </div>
 </div>

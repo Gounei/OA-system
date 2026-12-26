@@ -22,7 +22,7 @@
                     <div class="section-note danger" role="alert" th:if="${formError}" th:text="${formError}"></div>
                     <div class="form-field">
                         <label for="title" th:text="*{meeting} ? '会议主题' : '日程标题'"></label>
-                        <input type="text" required maxlength="100" th:field="*{title}" th:placeholder="*{meeting} ? '例如，季度产品评审' : '填写日程标题'">
+                        <input type="text" required maxlength="100" th:field="*{title}" th:placeholder="*{meeting} ? '例如，季度产品评审' : null">
                     </div>
                     <label class="switch" th:unless="*{meeting}">
                         <input type="checkbox" th:field="*{allDay}">
@@ -39,7 +39,7 @@
                             <label for="endTime">结束时间</label>
                             <input type="text" autocomplete="off" inputmode="numeric" placeholder="10:00" maxlength="5" th:field="*{endTime}">
                         </div>
-                        <p id="duration" class="field-hint">北京时间 · 日期可直接输入 8 位数字，时间可输入 4 位数字。</p>
+                        <p id="duration" class="field-hint">北京时间</p>
                     </div>
                     <div class="form-field">
                         <label for="openPeople">参与人</label>
@@ -55,6 +55,7 @@
                             </button>
                         </div>
                         <p class="field-hint" id="visibilityHint" aria-live="polite"></p>
+                        <p class="field-hint" id="scheduleHint" th:if="${editing != null}" role="status" hidden></p>
                     </div>
                     <th:block th:if="*{meeting}">
                         <div class="form-field">
@@ -91,9 +92,7 @@
                             <p th:if="${rooms.empty}" class="field-hint">暂无可用会议室，可填写线上会议链接或其他地点。</p>
                         </div>
                         <a class="panel-link" th:if="${loginUser.role.name() == 'ADMIN'}" th:href="@{/calendar/rooms}">管理会议室</a>
-                        <p class="field-hint" th:if="${editing != null}">修改时间或地点后，参会人需重新确认。</p>
                     </th:block>
-                    <p class="field-hint" th:unless="*{meeting}" id="scheduleHint"></p>
                 </aside>
             </form>
             <dialog id="peopleDialog" class="people-dialog" aria-labelledby="peopleHeading">

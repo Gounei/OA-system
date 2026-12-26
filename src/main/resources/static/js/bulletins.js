@@ -7,6 +7,7 @@
     const length = document.getElementById('bulletinLength');
     const error = document.getElementById('deptError');
     const all = form.querySelector('[data-total]');
+    const signatureHint = document.getElementById('signatureHint');
 
     const update = () => {
         error.hidden = true;
@@ -15,7 +16,9 @@
             : selected.reduce((n, item) => n + Number(item.dataset.members), 0);
         const audience = all.checked ? '全体员工' : selected.length + ' 个部门';
         count.textContent = audience + ' · 预计通知 ' + size + ' 人';
-        form.dataset.confirm = count.textContent + (form.elements.signatureRequired.checked ? '，需签收。' : '。')
+        const requiresSignature = form.elements.signatureRequired.checked;
+        signatureHint.hidden = !requiresSignature;
+        form.dataset.confirm = count.textContent + (requiresSignature ? '，需签收。' : '。')
             + '以发布时在职人员为准，发布后原文不可修改。';
     };
     const updateLength = () => { length.textContent = body.value.length.toLocaleString('zh-CN') + ' / 10,000 字'; };

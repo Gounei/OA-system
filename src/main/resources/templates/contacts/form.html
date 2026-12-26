@@ -50,12 +50,12 @@
                     </div>
                     <div class="form-field span-2">
                         <label for="visibility">可见范围</label>
-                        <select th:field="*{visibility}">
+                        <select th:field="*{visibility}" aria-describedby="contactVisibility">
                             <option value="PRIVATE">仅自己</option>
                             <option value="DEPARTMENT">本部门</option>
                             <option value="COMPANY">全公司</option>
                         </select>
-                        <p class="field-hint">联系方式和备注将一同共享，仅录入人可改变范围。</p>
+                        <p class="field-hint" id="contactVisibility" role="status" hidden></p>
                     </div>
                 </div>
                 <div class="form-actions">
@@ -67,7 +67,6 @@
     </div>
 </div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-
-
+<script th:src="@{/js/contacts.js}"></script>
 </body>
 </html>

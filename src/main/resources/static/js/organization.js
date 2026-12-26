@@ -1,4 +1,11 @@
 (() => {
+    const relationHint = document.querySelector('[data-move-impact]');
+    if (relationHint) {
+        const parent = document.getElementById('parentId');
+        const initial = parent.value;
+        parent.addEventListener('change', () => { relationHint.hidden = parent.value === initial; });
+    }
+
     const tree = document.querySelector('.organization');
     if (!tree) return;
     const toggles = [...tree.querySelectorAll('.org-toggle')];

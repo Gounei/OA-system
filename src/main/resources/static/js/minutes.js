@@ -11,7 +11,7 @@
     form.addEventListener('submit', event => {
         if (event.submitter?.value === 'publish') {
             form.dataset.action = '发布纪要';
-            form.dataset.confirm = '未拒绝邀请的参会人将收到通知，发布版本会保留在历史记录中。';
+            form.dataset.confirm = '发布后，未拒绝邀请的参会人将收到通知，可查看本次纪要和历史版本。';
             form.dataset.safe = 'true';
         } else {
             delete form.dataset.confirm;

@@ -12,16 +12,11 @@
             <div class="page-head">
                 <div>
                     <h1 class="page-title">审批流程</h1>
-                    <p class="page-subtitle">为各类申请设置审批顺序、审批角色和启用状态。</p>
+                    <p class="page-subtitle">流程变更仅影响新申请，已提交的申请按原流程审批。</p>
                 </div>
                 <div class="page-actions">
                     <span class="badge badge-teal" th:text="'共 ' + ${flows.size()} + ' 类流程'">共 5 类流程</span>
                 </div>
-            </div>
-
-            <div class="section-note" style="margin-bottom: 18px;">
-                <svg class="icon"><use href="/icons.svg#shield"></use></svg>
-                <span>每条流程支持 1 至 6 个节点。配置变更仅影响新申请。停用后无法再提交该类申请，已提交的申请继续按原流程审批。</span>
             </div>
 
             <div class="flow-grid">

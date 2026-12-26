@@ -43,7 +43,7 @@
                                 <span th:if="${minutes.edition > 0}" th:text="|正在修订第 ${minutes.edition} 版|"></span>
                                 <span id="minutesCount" th:text="|${#strings.length(content)} / ${limit}|"></span>
                             </div>
-                            <p id="visibilityHint" class="field-hint">草稿仅自己可见。发布后，未拒绝邀请的参会人可查看纪要和历史版本。</p>
+                            <p id="visibilityHint" class="field-hint">草稿仅自己可见。</p>
                         </div>
                         <div class="minutes-buttons" th:unless="${stale == true}">
                             <button class="btn btn-secondary" type="submit" name="action" value="draft">保存草稿</button>

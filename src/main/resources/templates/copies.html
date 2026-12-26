@@ -12,7 +12,7 @@
                 <div class="page-head">
                     <div>
                         <h1 class="page-title">抄送给我</h1>
-                        <p class="page-subtitle">查阅申请摘要与最新进度，无需审批。</p>
+                        <p class="page-subtitle" th:if="${items.content.^[readAt == null] != null}">首次查阅时间会同步给抄送人，无需审批。</p>
                     </div>
                     <div class="segmented">
                         <a th:href="@{/copies(keyword=${keyword})}" th:classappend="${!unread} ? 'active'">全部</a>
@@ -57,7 +57,6 @@
                         <dt>审批进度</dt><dd th:text="${app.status.name() == 'PENDING' ? '第 ' + app.currentStep + ' / ' + app.totalSteps + ' 级' : app.status.label}"></dd>
                         <dt>抄送来源</dt><dd th:text="|${copy.senderName} · ${@fmt.dateTime(copy.createdAt)}|"></dd>
                     </dl>
-                    <p class="field-hint">本页仅展示申请摘要。首次查阅时间已同步给抄送发起人。</p>
                 </article>
             </th:block>
         </main>

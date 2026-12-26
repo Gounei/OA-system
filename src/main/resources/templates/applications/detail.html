@@ -168,27 +168,19 @@
                                         </div>
                                         <th:block th:if="${stage.members.size() == 1}">
                                             <div class="timeline-meta">
-                                                <span>
-                                                    审批角色：<strong th:text="${task.approverRole.label}">部门经理</strong>
-                                                </span>
                                                 <span th:if="${task.approver != null}">
-                                                    审批人：<strong th:text="${task.approver.fullName}">周启航</strong>
+                                                    <strong th:text="${task.approver.fullName}">周启航</strong> · <span th:text="${task.approverRole.label}">部门经理</span>
                                                 </span>
-                                                <span th:if="${task.approver == null and task.status.name() == 'PENDING'}">
-                                                    候选人：<strong th:text="${task.approverRole.label}">财务专员</strong>
-                                                </span>
+                                                <span th:if="${task.approver == null}"
+                                                      th:text="${task.status.name() == 'PENDING' ? '等待' + task.approverRole.label + '处理' : task.approverRole.label}"></span>
                                                 <span th:if="${task.handledAt != null}">
                                                     <span th:text="${@fmt.dateTime(task.handledAt)}">2026-12-24 09:30</span>
                                                 </span>
                                             </div>
                                             <div class="timeline-waiting" th:if="${task.activatedAt != null and task.status.name() == 'PENDING'}"
                                                  th:text="|${@fmt.dateTime(task.activatedAt)} 开始等待审批|"></div>
-                                            <div class="timeline-waiting" th:if="${task.status.name() == 'WAITING'}"
-                                                 th:text="${task.activatedAt != null ? '前加签中，当前审批暂停' : '上一节点审批通过后自动激活'}"></div>
+                                            <div class="timeline-waiting" th:if="${task.status.name() == 'WAITING' and task.activatedAt != null}">前加签中，当前审批暂停</div>
                                             <div class="timeline-comment" th:if="${task.extra}" th:text="|${task.requestedBy} 发起${task.addPosition == 'BEFORE' ? '前加签' : '后加签'} · ${task.addReason}|"></div>
-                                            <div class="timeline-waiting" th:if="${task.status.name() == 'PENDING' and task.approver == null}">
-                                                该节点由角色池审批，符合角色的审批人均可处理
-                                            </div>
                                             <div class="timeline-comment" th:if="${task.comment != null and task.comment != ''}">
                                                 <strong th:text="${task.status.name() == 'REJECTED' ? '驳回意见：' : '审批意见：'}">审批意见：</strong>
                                                 <span th:text="${task.comment}">同意。</span>
@@ -205,27 +197,25 @@
                     <div class="action-card" id="decision" th:if="${view.actionableTaskId != null}">
                         <div class="action-card-head">
                             <h3>待您审批</h3>
-                            <p>请核对申请信息后处理</p>
                         </div>
                         <form th:action="@{/approvals/tasks/{id}/decide(id=${view.actionableTaskId})}" method="post" data-decision-form>
                             <label for="comment">审批意见</label>
                             <div class="decision-note">
                                 <textarea id="comment" name="comment" maxlength="500"
-                                          placeholder="填写审批意见（选填）"></textarea>
+                                          placeholder="通过时选填，退回或驳回时必填"></textarea>
                             </div>
                             <div class="decision-actions">
                                 <button type="submit" name="decision" value="approve" class="btn btn-success">
                                     <svg class="icon"><use href="/icons.svg#check"></use></svg>
                                     通过
                                 </button>
-                                <button type="submit" name="decision" value="return" class="btn btn-secondary">退回补正</button>
-                                <button type="submit" name="decision" value="reject" class="btn btn-danger">
+                                <button type="submit" name="decision" value="return" data-comment-required="请说明需要补正的内容" class="btn btn-secondary">退回补正</button>
+                                <button type="submit" name="decision" value="reject" data-comment-required="请填写驳回原因" class="btn btn-danger">
                                     <svg class="icon"><use href="/icons.svg#x"></use></svg>
                                     驳回
                                 </button>
                             </div>
                         </form>
-                        <p class="action-card-foot">退回补正或驳回时需填写意见。</p>
                     </div>
 
                     <section class="side-card collaboration" id="collaboration" th:if="${ccRecords != null}">
@@ -267,16 +257,12 @@
                                     <select multiple required id="ccIds" name="ccIds">
                                         <option th:each="p : ${people}" th:value="${p.id}" th:text="|${p.fullName} · ${p.department.name} · ${p.employeeNo}|"></option>
                                     </select>
-                                    <p class="field-hint">只发送标题与进度摘要，每次最多 20 人。</p>
+                                    <p class="field-hint">每次最多 20 人。仅发送标题和进度，不含正文和附件。</p>
                                 </div>
                                 <button class="btn btn-secondary" type="submit">发送抄送</button>
                             </form>
                         </details>
                     </section>
-
-                    <div class="section-note" th:if="${view.actionableTaskId == null and app.status.name() == 'PENDING' and app.applicant.id == loginUser.id}">
-                        <span th:text="'申请正在等待第 ' + ${app.currentStep} + ' / ' + ${app.totalSteps} + ' 级审批人处理，进度更新会第一时间通知您。'">等待审批</span>
-                    </div>
 
                     <div class="side-card">
                         <h3 class="side-card-title">申请人信息</h3>
@@ -313,7 +299,6 @@
                                th:href="@{/applications/{id}/revise(id=${app.id})}" th:text="${app.status.name() == 'RETURNED' ? '补正申请' : '修改后重新提交'}"></a>
                         </div>
                         <div class="withdraw-box" th:if="${view.canWithdraw}">
-                            <p>申请仍在审批中。撤回后未完成节点将全部取消，且无法恢复。</p>
                             <form th:action="@{/applications/{id}/withdraw(id=${app.id})}" method="post"
                                   data-action="撤回申请" data-confirm="确认撤回这份申请吗？撤回后未完成的审批节点将全部取消，且无法恢复。">
                                 <button type="submit" class="btn btn-danger btn-sm">

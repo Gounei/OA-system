@@ -66,7 +66,8 @@
                             <form th:action="${path}" method="post" th:object="${form}">
                                 <input type="hidden" name="revision" th:value="${task.revision}">
                                 <th:block th:replace="~{tasks/fields :: assignment}"></th:block>
-                                <p class="field-hint" th:if="${task.applicationId == null}">转交后，新负责人可查看全部进展，任务将回到待开始状态。</p>
+                                <p class="field-hint" th:if="${task.applicationId == null}" id="transferHint"
+                                   th:attr="data-assignee=${task.assignee.id}" role="status" hidden>新负责人可查看全部进展，任务将回到待开始状态。</p>
                                 <button class="btn btn-primary btn-sm" name="operation" value="assign" type="submit">保存调整</button>
                             </form>
                         </details>
