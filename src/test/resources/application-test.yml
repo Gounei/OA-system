@@ -21,3 +21,6 @@ spring:
       port: 6379
       timeout: 300ms
       connect-timeout: 300ms
+
+oa:
+  seal-custodian: admin

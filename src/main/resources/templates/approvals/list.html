@@ -15,13 +15,15 @@
             <div class="page-head">
                 <div>
                     <h1 class="page-title">待办审批</h1>
-                    <p class="page-subtitle">共 <strong data-pending-count th:text="${pendingApprovalCount}">0</strong> 项待办，优先展示加急申请。</p>
+                    <p class="page-subtitle">共 <strong data-pending-count th:text="${pendingApprovalCount}">0</strong> 项待办</p>
                 </div>
                 <div class="page-actions">
-                    <div class="segmented">
-                        <a th:href="@{/approvals}" class="active">待我审批</a>
-                        <a th:href="@{/approvals/history}">审批记录</a>
-                    </div>
+                    <form class="queue-search" method="get" th:action="@{/approvals}">
+                        <input type="search" name="keyword" th:value="${keyword}" maxlength="80"
+                               aria-label="搜索待办" placeholder="搜索申请人、标题、编号或节点">
+                        <a th:if="${keyword != ''}" th:href="@{/approvals}" class="panel-link">清空</a>
+                        <button class="btn-icon" aria-label="搜索待办"><svg class="icon-sm"><use href="/icons.svg#search"></use></svg></button>
+                    </form>
                 </div>
             </div>
 
@@ -29,7 +31,7 @@
                 <nav class="panel task-list" aria-label="待我审批">
                     <div class="queue-head">
                         <strong>待处理</strong>
-                        <span th:text="'本页 ' + ${tasks.numberOfElements} + ' 项'">本页 1 项</span>
+                        <span th:text="${keyword != '' ? '匹配 ' + tasks.totalElements + ' 项' : '本页 ' + tasks.numberOfElements + ' 项'}"></span>
                     </div>
                     <div class="task-items">
                         <a class="task-link" th:each="task : ${tasks.content}" th:with="app=${task.application}"
@@ -38,7 +40,7 @@
                                 <span class="avatar avatar-sm" th:text="${@fmt.initials(app.applicantName)}"></span>
                                 <strong th:text="${app.applicantName}"></strong>
                                 <span th:text="${app.applicantDepartment}"></span>
-                                <time th:text="${@fmt.relative(app.createdAt)}"></time>
+                                <time th:text="${@fmt.relative(task.activatedAt ?: app.createdAt)}"></time>
                             </span>
                             <span class="task-title">
                                 <span th:text="${app.title}"></span>
@@ -71,16 +73,17 @@
                     <span class="empty-icon">
                         <svg class="icon"><use href="/icons.svg#check"></use></svg>
                     </span>
-                    <h3>待办已清空</h3>
-                    <p>当前没有需要您处理的审批任务。新的待办会通过站内消息提醒，您也可以前往审批记录查看已处理的事项。</p>
-                    <a class="btn btn-secondary btn-sm" th:href="@{/approvals/history}">查看审批记录</a>
+                    <h3 th:text="${keyword != '' ? '没有匹配的待办' : '待办已清空'}"></h3>
+                    <p th:if="${keyword == ''}">新待办会通过消息中心提醒。</p>
+                    <a th:if="${keyword != ''}" th:href="@{/approvals}" class="panel-link">查看全部待办</a>
+                    <a class="btn btn-secondary btn-sm" th:if="${keyword == ''}" th:href="@{/approvals/history}">查看审批记录</a>
                 </div>
             </section>
 
             <div class="pagination" th:if="${tasks.totalPages > 1}">
                 <span class="page-info" th:text="'第 ' + ${tasks.number + 1} + ' / ' + ${tasks.totalPages} + ' 页 · 共 ' + ${tasks.totalElements} + ' 项待办'">共 0 项待办</span>
                 <div class="page-links">
-                    <a class="page-link" th:if="${tasks.hasPrevious()}" th:href="@{/approvals(page=${tasks.number - 1})}" aria-label="上一页">
+                    <a class="page-link" th:if="${tasks.hasPrevious()}" th:href="@{/approvals(keyword=${keyword},page=${tasks.number - 1})}" aria-label="上一页">
                         <svg class="icon"><use href="/icons.svg#chevron-left"></use></svg>
                     </a>
                     <span class="page-link is-disabled" th:if="${!tasks.hasPrevious()}" aria-hidden="true">
@@ -88,9 +91,9 @@
                     </span>
                     <th:block th:each="i : ${pageNumbers}">
                         <a class="page-link" th:classappend="${i == tasks.number} ? ' is-current' : ''"
-                           th:href="@{/approvals(page=${i})}" th:text="${i + 1}">1</a>
+                           th:href="@{/approvals(keyword=${keyword},page=${i})}" th:text="${i + 1}">1</a>
                     </th:block>
-                    <a class="page-link" th:if="${tasks.hasNext()}" th:href="@{/approvals(page=${tasks.number + 1})}" aria-label="下一页">
+                    <a class="page-link" th:if="${tasks.hasNext()}" th:href="@{/approvals(keyword=${keyword},page=${tasks.number + 1})}" aria-label="下一页">
                         <svg class="icon"><use href="/icons.svg#chevron-right"></use></svg>
                     </a>
                     <span class="page-link is-disabled" th:if="${!tasks.hasNext()}" aria-hidden="true">
@@ -98,10 +101,6 @@
                     </span>
                 </div>
             </div>
-            <p class="queue-hint" th:if="${tasks.totalElements > 0}">
-                <svg class="icon-sm"><use href="/icons.svg#shield"></use></svg>
-                待办包含分配给您和所属角色的申请。同一任务如已由他人处理，系统会提示最新状态。
-            </p>
         </main>
     </div>
 </div>

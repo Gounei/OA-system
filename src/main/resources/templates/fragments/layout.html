@@ -11,6 +11,7 @@
     <link rel="stylesheet" th:href="@{/css/components.css}">
     <link rel="stylesheet" th:if="${title == '工作台'}" th:href="@{/css/dashboard.css}">
     <link rel="stylesheet" th:if="${title == '待办审批'}" th:href="@{/css/inbox.css}">
+    <link rel="stylesheet" th:href="@{/css/workspace.css}">
 </head>
 <body>
 
@@ -54,17 +55,6 @@
             <span>工作台</span>
         </a>
 
-        <a class="nav-link" th:href="@{/applications}" th:classappend="${active == 'applications'} ? ' active' : ''">
-            <svg class="icon"><use href="/icons.svg#files"></use></svg>
-            <span th:text="${loginUser.role.name() == 'ADMIN' or loginUser.role.name() == 'HR' ? '申请管理' : '我的申请'}">我的申请</span>
-        </a>
-        <a class="nav-link" th:href="@{/approvals}" th:classappend="${active == 'approvals'} ? ' active' : ''">
-            <svg class="icon"><use href="/icons.svg#check-square"></use></svg>
-            <span>待办审批</span>
-            <span class="nav-badge alert" data-pending-badge
-                  th:classappend="${pendingApprovalCount == 0} ? ' is-hidden' : ''"
-                  th:text="${pendingApprovalCount > 99 ? '99+' : pendingApprovalCount}">0</span>
-        </a>
         <a class="nav-link" th:href="@{/notifications}" th:classappend="${active == 'notifications'} ? ' active' : ''">
             <svg class="icon"><use href="/icons.svg#bell"></use></svg>
             <span>消息中心</span>
@@ -72,6 +62,41 @@
                   th:classappend="${unreadCount == 0} ? ' is-hidden' : ''"
                   th:text="${unreadCount > 99 ? '99+' : unreadCount}">0</span>
         </a>
+        <a class="nav-link" th:href="@{/calendar}" th:classappend="${active == 'calendar'} ? 'active'">
+            <svg class="icon"><use href="/icons.svg#calendar"></use></svg>
+            <span>我的日历</span>
+        </a>
+        <div class="nav-section">审批中心</div>
+        <a class="nav-link" th:href="@{/approvals}" th:classappend="${active == 'approvals'} ? ' active' : ''">
+            <svg class="icon"><use href="/icons.svg#check-square"></use></svg>
+            <span>待办审批</span>
+            <span class="nav-badge alert" data-pending-badge
+                  th:classappend="${pendingApprovalCount == 0} ? ' is-hidden' : ''"
+                  th:text="${pendingApprovalCount > 99 ? '99+' : pendingApprovalCount}">0</span>
+        </a>
+        <a class="nav-link" th:href="@{/applications}" th:classappend="${active == 'applications'} ? ' active' : ''">
+            <svg class="icon"><use href="/icons.svg#files"></use></svg>
+            <span th:text="${loginUser.role.name() == 'ADMIN' or loginUser.role.name() == 'HR' ? '申请管理' : '我的申请'}">我的申请</span>
+        </a>
+        <a class="nav-link" th:href="@{/approvals/history}" th:classappend="${active == 'history'} ? 'active'">
+            <svg class="icon"><use href="/icons.svg#clock"></use></svg>
+            <span>审批记录</span>
+        </a>
+        <a class="nav-link" th:href="@{/applications/drafts}" th:classappend="${active == 'drafts'} ? 'active'">
+            <svg class="icon"><use href="/icons.svg#edit"></use></svg>
+            <span>草稿箱</span>
+        </a>
+        <a class="nav-link" th:href="@{/applications/ledger}" th:classappend="${active == 'ledger'} ? 'active'">
+            <svg class="icon"><use href="/icons.svg#inbox"></use></svg>
+            <span>办理台账</span>
+        </a>
+        <th:block th:if="${loginUser.role.name() == 'FINANCE'}">
+            <div class="nav-section">财务管理</div>
+        <a class="nav-link" th:href="@{/payments}" th:classappend="${active == 'payments'} ? 'active'">
+            <svg class="icon"><use href="/icons.svg#wallet"></use></svg>
+            <span>付款台账</span>
+        </a>
+        </th:block>
 
         <th:block th:if="${loginUser.role.name() == 'ADMIN' or loginUser.role.name() == 'HR'}">
             <div class="nav-section">组织管理</div>

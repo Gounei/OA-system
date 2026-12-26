@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<th:block th:fragment="drafts">
+    <a class="recent-draft" th:each="draft,i : ${drafts.content}" th:if="${i.index < 3}"
+       th:href="@{/applications/drafts/{key}(key=${draft.draftKey})}">
+        <span th:text="${draft.type.label}"></span>
+        <strong th:text="${#strings.isEmpty(draft.title) ? '未命名申请' : draft.title}"></strong>
+        <time th:text="${@fmt.relative(draft.savedAt)}"></time>
+    </a>
+</th:block>
+</body>
+</html>

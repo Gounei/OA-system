@@ -40,6 +40,95 @@ async function approve(page, path) {
     await page.locator('.flash-success').waitFor();
 }
 
+async function checkWorkspace(owner, manager, finance) {
+    const unique = Date.now();
+    const subject = '杭州客户回访差旅报销';
+    const invoice = 'HZ' + unique;
+    const proof = { name: '差旅清单.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') };
+    await owner.goto('/applications/new/expense');
+    await owner.fill('#title', subject);
+    await owner.click('#addLine');
+    await owner.fill('[data-key=item]', '往返高铁');
+    await owner.fill('[data-key=price]', '268.50');
+    await owner.fill('[data-key=invoice]', invoice);
+    await owner.click('#addLine');
+    await owner.locator('[data-key=item]').last().fill('市内交通');
+    await owner.locator('[data-key=price]').last().fill('46.08');
+    assert.equal(await owner.inputValue('#amount'), '314.58');
+    await owner.setInputFiles('#uploads', proof);
+    await owner.click('#saveDraft');
+    await owner.waitForURL('**/applications/drafts');
+    await owner.locator('.draft-link').filter({ hasText: subject }).first().click();
+    assert.equal(await owner.inputValue('#amount'), '314.58');
+    assert.match(await owner.locator('.file-picker').innerText(), /差旅清单.pdf/);
+    await owner.fill('#reason', '杭州客户现场回访，申请报销往返交通费。');
+    await owner.click('[data-application] button[type=submit]');
+    await owner.waitForURL(/\/applications\/\d+$/);
+    const original = new URL(owner.url()).pathname;
+    await owner.click('form[action$="/remind"] button');
+    await owner.locator('.flash-success').waitFor();
+    assert.ok(await owner.locator('form[action$="/remind"] button').isDisabled());
+    await manager.goto('/approvals?keyword=' + encodeURIComponent(subject));
+    await manager.locator('.task-link').filter({hasText: subject}).first().waitFor();
+    await manager.goto(original);
+    assert.match(await manager.locator('.detail-items').innerText(), /往返高铁/);
+    assert.equal(await manager.locator('.attachments a').count(), 0);
+    await approve(manager, original);
+    await finance.goto(original);
+    const [attachment] = await Promise.all([finance.waitForEvent('download'), finance.click('.attachments a')]);
+    assert.equal(attachment.suggestedFilename(), proof.name);
+    await finance.fill('#comment', '请补充出差日期');
+    await finance.click('#decision button[value=return]');
+    await finance.locator('.flash-success').waitFor();
+    await owner.goto('/dashboard');
+    await owner.locator('.corrections a').filter({ hasText: subject }).click();
+    await owner.click('a[href$="/revise"]');
+    assert.match(await owner.locator('.form-main').innerText(), /请补充出差日期/);
+    assert.equal(await owner.inputValue('#amount'), '314.58');
+    await owner.fill('#reason', '12 月 22 日杭州客户现场回访，申请报销往返交通费。');
+    await owner.setInputFiles('#uploads', proof);
+    await owner.click('[data-application] button[type=submit]');
+    await owner.waitForURL(/\/applications\/\d+$/);
+    const revised = new URL(owner.url()).pathname;
+    assert.notEqual(revised, original);
+    assert.match(await owner.locator('.business-summary').innerText(), /查看上一版/);
+    await approve(manager, revised);
+    await approve(finance, revised);
+    await finance.goto('/payments');
+    const row = finance.locator('.payment-row').filter({ hasText: subject }).first();
+    await row.locator('[name=receipt]').fill('PAY-' + unique);
+    await row.locator('button').click();
+    await finance.click('#confirmDialog button[value=confirm]');
+    await finance.waitForURL('**/payments?paid=true');
+    assert.match(await finance.locator('.desk-list').innerText(), new RegExp('PAY-' + unique));
+    await owner.goto(revised);
+    assert.match(await owner.locator('.business-summary').innerText(), /已付款/);
+    await owner.goto(original);
+    assert.match(await owner.locator('.business-summary').innerText(), /新版申请/);
+    await owner.goto('/applications/drafts');
+    assert.equal(await owner.locator('.draft-link').filter({ hasText: subject }).count(), 0);
+
+    await owner.goto('/calendar?date=2027-01-06');
+    await owner.click('.day-agenda a[href*="/leave"]');
+    assert.equal(await owner.inputValue('#startDate'), '2027-01-06');
+    await owner.fill('#title', '调休安排');
+    await owner.fill('#reason', '项目上线后调休一天');
+    await owner.click('[data-application] button[type=submit]');
+    await owner.waitForURL(/\/applications\/\d+$/);
+    await owner.goto('/calendar?date=2027-01-06');
+    assert.match(await owner.locator('.day-agenda').innerText(), /调休安排/);
+    await owner.click('.day-agenda a[href*="/trip"]');
+    await owner.locator('.conflict-hint').waitFor();
+    for (const width of [375, 768, 1280]) {
+        await owner.setViewportSize({ width, height: 844 });
+        for (const url of ['/dashboard', '/calendar', revised, '/applications/new/procurement']) {
+            await owner.goto(url);
+            assert.ok(await owner.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + ' ' + url);
+        }
+    }
+    console.log('PASS 草稿、明细、附件、催办、补正重提、付款登记、行程重叠与窄屏布局');
+}
+
 async function check(browser) {
     const [owner, manager, finance, admin] = await Promise.all([
         login(browser, 'zhangwei', '123456'), login(browser, 'manager', 'manager123'),
@@ -111,6 +200,7 @@ async function check(browser) {
     await manager.locator('.pending-row').filter({hasText: newTitle}).waitFor();
     assert.equal(await manager.locator('.pending-row').filter({hasText: oldTitle}).count(), 0);
     assert.equal(await count('pending'), sameCount);
+    await checkWorkspace(owner, manager, finance);
     assert.deepEqual(errors, []);
     console.log('PASS 角色汇总、日期边界、角标与列表轮询、经理及财务审批、撤回提醒');
 }

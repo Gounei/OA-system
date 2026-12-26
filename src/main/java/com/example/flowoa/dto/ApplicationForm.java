@@ -1,13 +1,16 @@
 package com.example.flowoa.dto;
 
 import java.math.BigDecimal;
-import java.util.UUID;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
 
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.example.flowoa.domain.ApplicationType;
 import com.example.flowoa.domain.Priority;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -106,4 +109,32 @@ public class ApplicationForm {
     public void setPriority(Priority priority) {
         this.priority = priority;
     }
+
+    private BusinessDetail details = new BusinessDetail();
+    private Long previousId;
+    private Long tripId;
+    private long draftVersion;
+
+    public BusinessDetail getDetails() { return details; }
+    public void setDetails(BusinessDetail details) { this.details = details; }
+
+    public Long getPreviousId() { return previousId; }
+    public void setPreviousId(Long previousId) { this.previousId = previousId; }
+
+    public Long getTripId() { return tripId; }
+    public void setTripId(Long tripId) { this.tripId = tripId; }
+
+    public long getDraftVersion() { return draftVersion; }
+    public void setDraftVersion(long draftVersion) { this.draftVersion = draftVersion; }
+
+    @JsonIgnore
+    private List<MultipartFile> files = List.of();
+    @JsonIgnore
+    private List<Long> removed = List.of();
+
+    public List<MultipartFile> getFiles() { return files; }
+    public void setFiles(List<MultipartFile> files) { this.files = files; }
+
+    public List<Long> getRemoved() { return removed; }
+    public void setRemoved(List<Long> removed) { this.removed = removed; }
 }

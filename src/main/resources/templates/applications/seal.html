@@ -3,6 +3,33 @@
       th:replace="~{applications/fragments/form :: page(~{::fields})}">
 <th:block th:fragment="fields">
     <div th:replace="~{applications/fragments/fields :: subject('用印文件名称', '年度技术服务合同')}"></div>
-    <div th:replace="~{applications/fragments/fields :: reason('用印说明', '请说明印章类型、文件份数、用印用途和接收单位')}"></div>
+    <div class="form-grid">
+        <div class="form-field">
+            <label for="details.category">印章类型</label>
+            <select th:field="*{details.category}">
+                <option value="">请选择印章类型</option>
+                <option value="公章">公章</option>
+                <option value="合同专用章">合同专用章</option>
+                <option value="财务专用章">财务专用章</option>
+                <option value="法人章">法人章</option>
+                <option value="其他">其他</option>
+            </select>
+        </div>
+        <div class="form-field">
+            <label for="details.copies">用印份数</label>
+            <input type="text" th:field="*{details.copies}" placeholder="填写份数" maxlength="5" inputmode="numeric" pattern="[1-9][0-9]{0,4}">
+        </div>
+    </div>
+    <div class="form-grid">
+        <div class="form-field">
+            <label for="details.document">文件版本</label>
+            <input type="text" th:field="*{details.document}" placeholder="例如 合同 V2.1" maxlength="120">
+        </div>
+        <div class="form-field">
+            <label for="details.recipient">接收单位</label>
+            <input type="text" th:field="*{details.recipient}" placeholder="单位全称" maxlength="120">
+        </div>
+    </div>
+    <div th:replace="~{applications/fragments/fields :: reason('用印说明', '请说明用印用途及文件背景')}"></div>
 </th:block>
 </html>

@@ -3,7 +3,15 @@
       th:replace="~{applications/fragments/form :: page(~{::fields})}">
 <th:block th:fragment="fields">
     <div th:replace="~{applications/fragments/fields :: subject('报销标题', '上海客户现场差旅报销')}"></div>
+    <div class="form-field" th:if="${!trips.empty}">
+        <label for="tripId">关联出差单</label>
+        <select th:field="*{tripId}">
+            <option value="">不关联出差</option>
+            <option th:each="trip : ${trips}" th:value="${trip.id}" th:text="|${trip.title} · ${trip.applicationNo}|"></option>
+        </select>
+    </div>
+    <div th:replace="~{applications/fragments/lines :: items(true)}"></div>
     <div th:replace="~{applications/fragments/fields :: amount('报销金额', '按票据填写含税总额，最多保留两位小数。')}"></div>
-    <div th:replace="~{applications/fragments/fields :: reason('费用明细与事由', '请列出费用发生时间、各项支出金额和用途')}"></div>
+    <div th:replace="~{applications/fragments/fields :: reason('报销事由', '说明费用发生的时间和用途')}"></div>
 </th:block>
 </html>

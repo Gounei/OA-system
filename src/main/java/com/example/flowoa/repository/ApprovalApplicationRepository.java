@@ -6,6 +6,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -73,4 +75,56 @@ public interface ApprovalApplicationRepository
                                  @Param("from") LocalDateTime from,
                                  @Param("to") LocalDateTime to,
                                  @Param("types") Collection<ApplicationType> types);
+
+    Optional<ApprovalApplication> findByPreviousId(Long previousId);
+
+    List<ApprovalApplication> findByApplicantIdAndTypeAndStatusOrderByCompletedAtDesc(
+            Long owner, ApplicationType type, ApplicationStatus status);
+
+    List<ApprovalApplication> findByTripIdOrderByCreatedAtDesc(Long tripId);
+
+    boolean existsByReceiptNo(String receiptNo);
+
+    @Query("""
+            select a from ApprovalApplication a
+            where a.type = com.example.flowoa.domain.ApplicationType.EXPENSE
+              and a.status = com.example.flowoa.domain.ApplicationStatus.APPROVED
+              and ((:paid = false and a.paidAt is null) or (:paid = true and a.paidAt is not null))
+              and (lower(a.title) like :q or lower(a.applicationNo) like :q
+                  or lower(a.applicantName) like :q or lower(a.receiptNo) like :q)
+            """)
+    Page<ApprovalApplication> paymentQueue(boolean paid, String q,
+            Pageable pageable);
+
+    @Query("""
+            select a from ApprovalApplication a
+            where a.applicant.id = :owner and a.startDate <= :last and a.endDate >= :first
+              and a.status in (com.example.flowoa.domain.ApplicationStatus.PENDING,
+                               com.example.flowoa.domain.ApplicationStatus.APPROVED)
+            order by a.startDate, a.id
+            """)
+    List<ApprovalApplication> agenda(Long owner, java.time.LocalDate first, java.time.LocalDate last);
+
+    @Query("""
+            select a from ApprovalApplication a where a.status = :status and a.type = :type
+            and (:owner is null or a.applicant.id = :owner)
+            """)
+    Page<ApprovalApplication> ledger(Long owner, ApplicationType type,
+            ApplicationStatus status, Pageable pageable);
+
+    @Query("""
+            select a from ApprovalApplication a where a.applicant.id = :owner
+            and a.status = com.example.flowoa.domain.ApplicationStatus.RETURNED
+            and not exists (select child.id from ApprovalApplication child where child.previousId = a.id)
+            order by a.completedAt desc
+            """)
+    List<ApprovalApplication> corrections(Long owner, Pageable pageable);
+
+    @Query("""
+            select count(a) from ApprovalApplication a
+            where a.applicant.id = :owner and a.startDate <= :last and a.endDate >= :first
+              and a.status in (com.example.flowoa.domain.ApplicationStatus.PENDING,
+                               com.example.flowoa.domain.ApplicationStatus.APPROVED)
+            """)
+    long conflicts(Long owner, java.time.LocalDate first, java.time.LocalDate last);
 }

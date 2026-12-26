@@ -15,21 +15,44 @@
                 </a>
             </div>
 
-            <form class="form-layout" method="post" data-application th:object="${form}"
+            <form class="form-layout" method="post" enctype="multipart/form-data" data-application th:object="${form}"
                   th:action="@{/applications/new/{slug}(slug=${form.type.slug})}"
                   th:with="available=${!#lists.isEmpty(activeSteps)}">
                 <input type="hidden" th:field="*{submissionId}">
                 <input type="hidden" th:field="*{type}">
+                <input type="hidden" th:field="*{draftVersion}">
+                <input type="hidden" th:field="*{previousId}">
                 <section class="panel form-main" aria-label="申请信息">
                     <div class="section-note danger" th:if="${formError != null or !available}" role="alert"
                          th:text="${formError ?: '该审批流程暂不可用，请联系管理员或返回申请中心。'}"></div>
+                    <div class="section-note" th:if="*{previousId != null}">
+                        <span><strong th:if="${feedback != null}" th:text="|${feedback.stepName} · ${feedback.comment}|"></strong>
+                            <br th:if="${feedback != null}">正在修订<a class="text-primary" th:href="@{/applications/{id}(id=*{previousId})}">原申请</a>。原附件保留在原单，请上传本次审批所需的完整材料。</span>
+                    </div>
                     <div class="request-owner">
                         <span>申请人 <strong th:text="${loginUser.fullName}">张伟</strong></span>
                         <span>所属部门 <strong th:text="${loginUser.departmentName}">技术部</strong></span>
                     </div>
                     <th:block th:replace="${fields}"></th:block>
+                    <div class="file-picker">
+                        <div class="file-tools">
+                            <label class="btn btn-secondary btn-sm">
+                                <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#clip"></use></svg>
+                                添加附件
+                                <input id="uploads" type="file" name="files" multiple accept=".pdf,.png,.jpg,.jpeg">
+                            </label>
+                            <span>PDF、PNG、JPG，最多 5 个，单个不超过 5 MB</span>
+                        </div>
+                        <div class="file-row" th:each="file : ${savedFiles}">
+                            <a th:href="@{/applications/drafts/{key}/files/{id}(key=*{submissionId},id=${file.id})}" th:text="${file.filename}"></a>
+                            <label><input type="checkbox" name="removed" th:value="${file.id}"> 移除</label>
+                        </div>
+                        <div id="chosenFiles" aria-live="polite"></div>
+                        <p id="uploadError" class="field-error" role="alert" hidden></p>
+                    </div>
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary btn-lg" th:disabled="${!available}">提交申请</button>
+                        <button class="btn btn-secondary btn-lg" id="saveDraft" th:formaction="@{/applications/drafts}" formnovalidate>存草稿</button>
                         <a class="btn btn-ghost" th:href="@{/applications}">取消</a>
                     </div>
                 </section>
@@ -46,7 +69,7 @@
                         </li>
                     </ol>
                     <p th:unless="${available}">流程未启用或尚未配置审批步骤。</p>
-                    <p th:if="${available}">提交后将通知第一级审批人。审批期间可在「我的申请」中撤回。</p>
+                    <p th:if="${available}">审批中可撤回。<a class="text-primary" th:href="@{/applications/drafts}">查看草稿箱</a></p>
                 </aside>
             </form>
         </main>
@@ -58,6 +81,7 @@
     <script th:src="@{/webjars/air-datepicker/3.6.0/air-datepicker.js}"></script>
     <script th:src="@{/js/date-range.js}"></script>
 </th:block>
+<script th:src="@{/js/request.js}"></script>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
 </body>
 </html>

@@ -1,7 +1,7 @@
 /* 工作台。首屏上方只保留问候与可操作的概览。 */
 .dashboard .page-content { --space: 18px; --inset: clamp(18px,1.6vw,26px); padding-top: 0; }
 .dashboard .flash { margin-top: 18px; }
-.welcome { position: relative; isolation: isolate; display: flex; align-items: center; min-height: 111px; }
+.welcome { position: relative; isolation: isolate; display: flex; align-items: center; min-height: 101px; }
 .panorama {
     position: absolute; z-index: -1; inset: 0 0 0 auto; width: min(60%,585px);
     background: url("../img/skyline.webp") right bottom / contain no-repeat;
@@ -49,7 +49,7 @@ a.figure:hover :is(.figure-label,strong) { color: var(--primary); }
 }
 .recent-head { font-size: 12px; color: var(--muted); padding-block: 10px; background: var(--surface-soft); }
 .recent-head span:last-child, .recent-row .badge { justify-self: center; }
-.recent-row { min-height: 77px; transition: background .16s; }
+.recent-row { min-height: 69px; transition: background .16s; }
 .recent-row + .recent-row { border-top: 1px solid var(--line); }
 .recent-row:hover { background: #f7f9fe; }
 .recent-row:hover strong { color: var(--primary); }
@@ -66,13 +66,13 @@ a.figure:hover :is(.figure-label,strong) { color: var(--primary); }
 .chart-legend li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
 .shortcuts .section-head { padding-bottom: 7px; }
-.quick-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px 4px; padding: 0 12px 14px; }
+.quick-grid { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 6px 4px; padding: 0 12px 14px; }
 .quick-action { display: flex; flex-direction: column; align-items: center; gap: 7px; color: var(--ink-2); font-size: 13px; padding: 9px 0; border-radius: 8px; transition: background .18s; }
 .quick-action svg { height: 34px; width: 34px; transition: transform .18s ease; }
 .quick-action:hover { background: var(--surface-soft); color: var(--primary); }
 .quick-action:hover svg { transform: translateY(-2px); }
 .scope { color: var(--muted); font-size: 12px; }
-.distribution { --pending: #497aeb; --approved: #43b59a; --rejected: #ed9667; --withdrawn: #ccd5e5; }
+.distribution { --pending: #497aeb; --approved: #43b59a; --rejected: #ed9667; --withdrawn: #ccd5e5; --returned: #e3b041; }
 .chart-body { display: flex; align-items: center; gap: 8%; padding: 4px var(--inset) 23px; }
 .ring {
     --unit: calc(1turn / max(1, var(--total)));
@@ -80,7 +80,7 @@ a.figure:hover :is(.figure-label,strong) { color: var(--primary); }
     --split-2: calc(var(--split-1) + var(--unit) * var(--a));
     --split-3: calc(var(--split-2) + var(--unit) * var(--r));
     width: 40%; max-width: 144px; aspect-ratio: 1; border-radius: 50%; position: relative;
-    background: conic-gradient(var(--pending) var(--split-1), var(--approved) 0 var(--split-2), var(--rejected) 0 var(--split-3), var(--withdrawn) 0);
+    background: conic-gradient(var(--pending) var(--split-1), var(--approved) 0 var(--split-2), var(--rejected) 0 var(--split-3), var(--returned) 0 calc(var(--split-3) + var(--unit) * var(--b)), var(--withdrawn) 0);
     display: grid; align-content: center; justify-items: center; isolation: isolate;
 }
 .ring::before { content: ""; inset: 12%; background: white; position: absolute; z-index: -1; border-radius: inherit; }
@@ -92,6 +92,7 @@ a.figure:hover :is(.figure-label,strong) { color: var(--primary); }
 .chart-legend .pending { --key: var(--pending); }
 .chart-legend .approved { --key: var(--approved); }
 .chart-legend .rejected { --key: var(--rejected); }
+.chart-legend .returned { --key: var(--returned); }
 .chart-legend .withdrawn { --key: var(--withdrawn); }
 .chart-legend li span:last-child { text-align: right; color: var(--muted); }
 .chart-foot { color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; padding: 14px var(--inset); border-top: 1px solid var(--line); }
@@ -133,7 +134,8 @@ a.figure:hover :is(.figure-label,strong) { color: var(--primary); }
     .figures { order: 3; padding-block: 15px; }
     .recent-wrap { order: 4; }
     .distribution { order: 5; }
-    .history-link { order: 6; }
+    .agenda { order: 5; }
+    .recent-drafts { order: 6; }
     .quick-grid { grid-template-columns: repeat(6,minmax(0,1fr)); }
     .figure { padding-inline: 12px; gap: 4px; }
     .figure-value { display: grid; }

@@ -93,4 +93,7 @@
   <symbol id="quick-dashboard" viewBox="0 0 36 36">
     <g fill="#a2b3c9"><rect x="5" y="5" width="11.5" height="11.5" rx="3"/><rect x="19.5" y="5" width="11.5" height="11.5" rx="3" fill="#6c82a0"/><rect x="5" y="19.5" width="11.5" height="11.5" rx="3" fill="#6c82a0"/><rect x="19.5" y="19.5" width="11.5" height="11.5" rx="3"/></g>
   </symbol>
+  <symbol id="clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m20 11-8.7 8.7a6 6 0 0 1-8.5-8.5L12 2a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 1 1-2.8-2.8L14 5.8"/>
+  </symbol>
 </svg>

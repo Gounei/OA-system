@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('草稿箱')}"></head>
+<body class="records">
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('drafts')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('草稿箱')}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <h1 class="page-title">草稿箱 <small class="text-muted" th:text="${items.totalElements}"></small></h1>
+                <a class="btn btn-primary" th:href="@{/applications/new}">发起申请</a>
+            </div>
+            <section class="panel desk-list">
+                <div th:each="item : ${items}" class="draft-row">
+                    <svg aria-hidden="true"><use th:href="@{'/icons.svg#quick-' + ${item.type.icon}}"></use></svg>
+                    <a class="draft-link" th:href="@{/applications/drafts/{key}(key=${item.draftKey})}">
+                        <strong th:text="${#strings.isEmpty(item.title) ? '未命名申请' : item.title}"></strong>
+                        <span th:text="|${item.type.label} · ${@fmt.dateTime(item.savedAt)} 保存|"></span>
+                    </a>
+                    <a class="panel-link" th:href="@{/applications/drafts/{key}(key=${item.draftKey})}">继续编辑</a>
+                    <form method="post" th:action="@{/applications/drafts/{key}/delete(key=${item.draftKey})}"
+                          data-action="删除草稿" data-confirm="确认删除这份草稿和附件吗？删除后无法恢复。">
+                        <input type="hidden" name="version" th:value="${item.version}">
+                        <button type="submit" class="btn-icon danger" aria-label="删除草稿"><svg class="icon-sm"><use href="/icons.svg#trash"></use></svg></button>
+                    </form>
+                </div>
+                <div class="empty-state" th:if="${items.empty}">
+                    <h3>还没有草稿</h3><p>填写申请时选择「存草稿」，就可以在这里继续编辑。</p>
+                </div>
+                <div class="pagination" th:if="${items.totalPages > 1 or items.number > 0}">
+                    <a class="page-link" th:if="${items.hasPrevious()}" th:href="@{/applications/drafts(page=${items.number - 1})}">上一页</a>
+                    <a class="page-link" th:if="${items.hasNext()}" th:href="@{/applications/drafts(page=${items.number + 1})}">下一页</a>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

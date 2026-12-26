@@ -10,3 +10,6 @@ spring:
   data:
     redis:
       database: ${REDIS_DATABASE:1}
+
+oa:
+  seal-custodian: ${OA_SEAL_CUSTODIAN:}

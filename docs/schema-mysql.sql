@@ -100,6 +100,13 @@ CREATE TABLE IF NOT EXISTS `applications` (
     `applicant_position` VARCHAR(60),
     `applicant_department` VARCHAR(80),
     `applicant_department_id` BIGINT,
+    `business_data` LONGTEXT NULL,
+    `previous_id` BIGINT NULL,
+    `trip_id` BIGINT NULL,
+    `file_fingerprint` VARCHAR(64) NULL,
+    `receipt_no` VARCHAR(64) NULL,
+    `paid_at` DATETIME(6) NULL,
+    `paid_by` VARCHAR(60) NULL,
     `submission_id` VARCHAR(36) NULL,
     `application_no` VARCHAR(30) NULL COMMENT '申请编号，格式 OAyyyyMMdd00001',
     `type` VARCHAR(30) NOT NULL COMMENT '申请类型',
@@ -109,7 +116,7 @@ CREATE TABLE IF NOT EXISTS `applications` (
     `start_date` DATE NULL COMMENT '开始日期（请假、出差）',
     `end_date` DATE NULL COMMENT '结束日期（请假、出差）',
     `priority` VARCHAR(20) NOT NULL COMMENT '紧急程度：NORMAL/URGENT',
-    `status` VARCHAR(20) NOT NULL COMMENT '状态：PENDING/APPROVED/REJECTED/WITHDRAWN',
+    `status` VARCHAR(20) NOT NULL COMMENT '状态：PENDING/APPROVED/RETURNED/REJECTED/WITHDRAWN',
     `current_step` INT NOT NULL COMMENT '当前审批节点序号',
     `total_steps` INT NOT NULL COMMENT '审批节点总数',
     `applicant_id` BIGINT NOT NULL COMMENT '申请人',
@@ -118,6 +125,13 @@ CREATE TABLE IF NOT EXISTS `applications` (
     `completed_at` DATETIME(6) NULL COMMENT '办结时间',
     `updated_at` DATETIME(6) NULL COMMENT '更新时间',
     PRIMARY KEY (`id`),
+    UNIQUE KEY uk_application_previous (previous_id),
+    UNIQUE KEY uk_application_receipt (receipt_no),
+    KEY idx_agenda (applicant_id, start_date, end_date),
+    KEY idx_trip (trip_id),
+    KEY idx_payments (type, status, paid_at),
+    CONSTRAINT fk_application_previous FOREIGN KEY (previous_id) REFERENCES applications(id),
+    CONSTRAINT fk_application_trip FOREIGN KEY (trip_id) REFERENCES applications(id),
     UNIQUE KEY `uk_application_submission` (`applicant_id`, `submission_id`),
     UNIQUE KEY `uk_application_no` (`application_no`),
     KEY `idx_application_applicant` (`applicant_id`, `status`),
@@ -136,9 +150,11 @@ CREATE TABLE IF NOT EXISTS `approval_tasks` (
     `step_name` VARCHAR(60) NOT NULL COMMENT '节点名称快照',
     `approver_role` VARCHAR(20) NOT NULL COMMENT '审批角色',
     `approver_id` BIGINT NULL COMMENT '实际审批人；角色池待审批时为 NULL',
-    `status` VARCHAR(20) NOT NULL COMMENT '状态：WAITING/PENDING/APPROVED/REJECTED/CANCELLED',
+    `status` VARCHAR(20) NOT NULL COMMENT '状态：WAITING/PENDING/APPROVED/RETURNED/REJECTED/CANCELLED',
     `comment` VARCHAR(500) NULL COMMENT '审批意见',
     `created_at` DATETIME(6) NOT NULL COMMENT '创建时间',
+    activated_at DATETIME(6) NULL COMMENT '实际进入待办的时间，历史值未知时为空',
+    reminded_at DATETIME(6) NULL,
     `handled_at` DATETIME(6) NULL COMMENT '处理时间',
     PRIMARY KEY (`id`),
     KEY `idx_task_application` (`application_id`, `step_order`),
@@ -183,3 +199,59 @@ CREATE TABLE IF NOT EXISTS `audit_logs` (
     KEY `idx_audit_actor` (`actor_id`),
     CONSTRAINT `fk_audit_actor` FOREIGN KEY (`actor_id`) REFERENCES `employees` (`id`) ON DELETE SET NULL
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '审计日志';
+
+
+CREATE TABLE IF NOT EXISTS application_drafts (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    owner_id BIGINT NOT NULL,
+    draft_key VARCHAR(36) NOT NULL,
+    title VARCHAR(120) NULL,
+    payload LONGTEXT NOT NULL,
+    type VARCHAR(30) NOT NULL,
+    saved_at DATETIME(6) NOT NULL,
+    version BIGINT NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_draft_owner (owner_id, draft_key),
+    CONSTRAINT fk_draft_owner FOREIGN KEY (owner_id) REFERENCES employees(id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '私人申请草稿';
+
+CREATE TABLE IF NOT EXISTS application_files (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    owner_id BIGINT NOT NULL,
+    application_id BIGINT NULL,
+    draft_key VARCHAR(36) NULL,
+    filename VARCHAR(140) NOT NULL,
+    byte_size INT NOT NULL,
+    digest VARCHAR(64) NOT NULL,
+    content LONGBLOB NOT NULL,
+    PRIMARY KEY (id),
+    KEY idx_file_application (application_id),
+    KEY idx_file_draft (owner_id, draft_key),
+    CONSTRAINT fk_file_owner FOREIGN KEY (owner_id) REFERENCES employees(id),
+    CONSTRAINT fk_file_app FOREIGN KEY (application_id) REFERENCES applications(id),
+    CONSTRAINT chk_file_scope CHECK ((application_id IS NULL) <> (draft_key IS NULL))
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '草稿与正式申请材料';
+
+CREATE TABLE IF NOT EXISTS invoice_claims (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    application_id BIGINT NOT NULL,
+    invoice_no VARCHAR(48) NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_invoice (invoice_no),
+    CONSTRAINT fk_claim_app FOREIGN KEY (application_id) REFERENCES applications(id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '在审和已批报销占用的票号';
+
+CREATE TABLE IF NOT EXISTS execution_entries (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    application_id BIGINT NOT NULL,
+    line_index INT NOT NULL,
+    reference_no VARCHAR(64) NOT NULL,
+    quantity INT NOT NULL,
+    actor_id BIGINT NOT NULL,
+    actor_name VARCHAR(60) NOT NULL,
+    recorded_at DATETIME(6) NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_execution_batch (application_id, line_index, reference_no),
+    CONSTRAINT fk_execution_app FOREIGN KEY (application_id) REFERENCES applications(id),
+    CONSTRAINT fk_execution_actor FOREIGN KEY (actor_id) REFERENCES employees(id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '逐行收货和用印批次';

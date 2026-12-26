@@ -139,4 +139,13 @@ public class ApprovalTask {
     public void setHandledAt(LocalDateTime handledAt) {
         this.handledAt = handledAt;
     }
+
+    private LocalDateTime activatedAt;
+    private LocalDateTime remindedAt;
+
+    public LocalDateTime getActivatedAt() { return activatedAt; }
+    public void setActivatedAt(LocalDateTime activatedAt) { this.activatedAt = activatedAt; }
+
+    public LocalDateTime getRemindedAt() { return remindedAt; }
+    public void setRemindedAt(LocalDateTime remindedAt) { this.remindedAt = remindedAt; }
 }

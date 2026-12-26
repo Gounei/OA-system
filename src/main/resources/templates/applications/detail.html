@@ -14,12 +14,13 @@
                     <svg class="icon"><use href="/icons.svg#arrow-left"></use></svg>
                     返回申请列表
                 </a>
+                <button type="button" class="print-action" id="printRequest">打印单据</button>
                 <a th:if="${view.actionableTaskId != null}" class="panel-link decision-link" href="#decision">去审批 <svg class="icon-sm"><use href="/icons.svg#arrow-right"></use></svg></a>
             </div>
 
             <div class="section-note danger" th:if="${view.rejectedTask != null}" style="margin-bottom: 16px;">
                 <svg class="icon"><use href="/icons.svg#alert-triangle"></use></svg>
-                <span th:text="'该申请在「' + ${view.rejectedTask.stepName} + '」节点被驳回：' + ${view.rejectedTask.comment}">申请被驳回</span>
+                <span th:text="|${view.rejectedTask.stepName} · ${app.status.label}　${view.rejectedTask.comment}|">申请被驳回</span>
             </div>
 
             <div class="detail-layout">
@@ -51,12 +52,38 @@
                         </div>
                     </section>
 
+                    <section class="panel" id="execution" th:if="${progress != null}">
+                        <div class="detail-section">
+                            <div class="detail-section-head">
+                                <h2 th:text="${progress.seal ? '用印登记' : '采购收货'}"></h2>
+                                <strong th:text="${progress.state}"></strong>
+                            </div>
+                            <p th:if="${progress.seal}" th:text="|批准版本　${progress.version}|"></p>
+                            <div class="batch" th:each="item : ${progress.items}">
+                                <span th:text="${item.label}"></span>
+                                <strong th:text="|已登记 ${item.used} / ${item.approved}　剩余 ${item.remaining()}|"></strong>
+                                <form th:if="${progress.authorized and item.remaining() > 0}" method="post"
+                                      th:action="@{/applications/{id}/record(id=${app.id})}"
+                                      data-action="确认登记" data-confirm="请核对本次数量和凭据编号。登记后原记录将永久保留。">
+                                    <input type="hidden" name="line" th:value="${item.index}">
+                                    <input type="hidden" name="version" th:if="${progress.seal}" th:value="${progress.version}">
+                                    <div class="form-field"><input name="reference" type="text" required maxlength="64"
+                                         pattern="[0-9A-Za-z_\-]+" aria-label="批次编号" th:placeholder="${progress.seal ? '登记编号' : '收货批次编号'}"></div>
+                                    <div class="form-field"><input name="quantity" type="number" min="1" th:max="${item.remaining()}" required aria-label="数量" placeholder="数量"></div>
+                                    <button class="btn btn-primary" th:text="${progress.seal ? '登记用印' : '确认收货'}"></button>
+                                </form>
+                            </div>
+                            <p class="batch-note" th:each="entry : ${progress.records}"
+                               th:text="|${@fmt.dateTime(entry.recordedAt)} · ${entry.actorName} · ${progress.items.get(entry.lineIndex).label} × ${entry.quantity} · ${entry.referenceNo}|"></p>
+                        </div>
+                    </section>
                     <section class="panel">
                         <div class="detail-section">
                             <div class="detail-section-head">
                                 <h2>申请事由</h2>
                             </div>
                             <div class="reason-box" th:text="${app.reason}">申请事由正文</div>
+                            <th:block th:replace="~{applications/fragments/summary :: business}"></th:block>
                         </div>
                         <div class="detail-section">
                             <div class="detail-section-head">
@@ -134,6 +161,8 @@
                                                 <span th:text="${@fmt.dateTime(task.handledAt)}">2026-12-24 09:30</span>
                                             </span>
                                         </div>
+                                        <div class="timeline-waiting" th:if="${task.activatedAt != null and task.status.name() == 'PENDING'}"
+                                             th:text="|${@fmt.dateTime(task.activatedAt)} 开始等待审批|"></div>
                                         <div class="timeline-waiting" th:if="${task.status.name() == 'WAITING'}">上一节点审批通过后自动激活</div>
                                         <div class="timeline-waiting" th:if="${task.status.name() == 'PENDING' and task.approver == null}">
                                             该节点由角色池审批，符合角色的审批人均可处理
@@ -166,13 +195,14 @@
                                     <svg class="icon"><use href="/icons.svg#check"></use></svg>
                                     通过
                                 </button>
+                                <button type="submit" name="decision" value="return" class="btn btn-secondary">退回补正</button>
                                 <button type="submit" name="decision" value="reject" class="btn btn-danger">
                                     <svg class="icon"><use href="/icons.svg#x"></use></svg>
                                     驳回
                                 </button>
                             </div>
                         </form>
-                        <p class="action-card-foot">驳回时请填写原因。系统会记录审批意见并通知申请人。</p>
+                        <p class="action-card-foot">退回补正或驳回时需填写意见。</p>
                     </div>
 
                     <div class="section-note" th:if="${view.actionableTaskId == null and app.status.name() == 'PENDING' and app.applicant.id == loginUser.id}">
@@ -202,6 +232,17 @@
                                 <span>员工编号</span><strong th:text="${app.applicantNo}">EMP0006</strong>
                             </li>
                         </ul>
+                        <div class="request-followup" th:if="${owner}">
+                            <a class="btn btn-primary" th:if="${app.type.name() == 'TRIP' and app.status.name() == 'APPROVED'}"
+                               th:href="@{/applications/new/expense(tripId=${app.id})}">发起差旅报销</a>
+                            <form th:if="${currentTask != null}" method="post" th:action="@{/applications/{id}/remind(id=${app.id})}">
+                                <input type="hidden" name="taskId" th:value="${currentTask.id}">
+                                <button class="btn btn-secondary" th:disabled="${!canRemind}" th:text="${canRemind ? '催办' : '已提醒审批人'}"></button>
+                                <small th:if="${!canRemind}" th:text="|${#temporals.format(currentTask.remindedAt.plusMinutes(30), 'HH:mm')} 后可再次催办|"></small>
+                            </form>
+                            <a th:if="${revision == null and !view.canWithdraw and app.status.name() != 'APPROVED'}" class="btn btn-primary"
+                               th:href="@{/applications/{id}/revise(id=${app.id})}" th:text="${app.status.name() == 'RETURNED' ? '补正申请' : '修改后重新提交'}"></a>
+                        </div>
                         <div class="withdraw-box" th:if="${view.canWithdraw}">
                             <p>申请仍在审批中。撤回后未完成节点将全部取消，且无法恢复。</p>
                             <form th:action="@{/applications/{id}/withdraw(id=${app.id})}" method="post"
@@ -214,13 +255,6 @@
                         </div>
                     </div>
 
-                    <div class="side-card">
-                        <h3 class="side-card-title">审批说明</h3>
-                        <p class="side-note" style="margin-top: 0; padding-top: 0; border-top: 0;">
-                            审批任务按流程节点配置的角色自动匹配。部门经理节点优先由申请人所在部门负责人审批，需要回避时由指定代理经理接手。同一人不能重复审批或审批本人申请。<br><br>
-                            系统禁止审批本人提交的申请，同一任务仅能被成功处理一次，审批结果不可撤销。
-                        </p>
-                    </div>
                 </aside>
             </div>
         </main>

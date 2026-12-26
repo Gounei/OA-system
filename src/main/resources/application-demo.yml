@@ -1,3 +1,6 @@
 # 无显式 profile 时保留本地演示体验。
 server:
   address: ${SERVER_ADDRESS:127.0.0.1}
+
+oa:
+  seal-custodian: admin

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('我的日历')}"></head>
+<body class="schedule">
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('calendar')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('我的日历')}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <h1 class="page-title" th:text="${#temporals.format(selected,'yyyy 年 M 月')}"></h1>
+                <div class="page-actions">
+                    <a class="btn-icon" th:href="@{/calendar(date=${selected.minusMonths(1)})}" aria-label="上个月"><svg class="icon"><use href="/icons.svg#chevron-left"></use></svg></a>
+                    <a class="btn btn-secondary btn-sm" th:href="@{/calendar}">今天</a>
+                    <a class="btn-icon" th:href="@{/calendar(date=${selected.plusMonths(1)})}" aria-label="下个月"><svg class="icon"><use href="/icons.svg#chevron-right"></use></svg></a>
+                </div>
+            </div>
+            <div class="month-layout">
+                <section class="panel month" aria-label="个人月历">
+                    <span class="weekday" th:each="d : ${days.subList(0,7)}" th:text="|周${d.weekday()}|"></span>
+                    <a class="day" th:each="d : ${days}" th:href="@{/calendar(date=${d.date})}"
+                       th:aria-label="|${d.date} · ${d.events.size()} 项安排|"
+                       th:classappend="|${d.date.month != selected.month ? 'other' : ''} ${d.date == today ? 'today' : ''} ${d.date == selected ? 'selected' : ''}|">
+                        <strong th:text="${d.date.dayOfMonth}"></strong>
+                        <th:block th:each="event,i : ${d.events}">
+                            <span th:if="${i.index < 2}" th:classappend="${event.type.slug}" th:text="${event.title}"></span>
+                        </th:block>
+                        <small th:if="${d.events.size() > 2}" th:text="|+${d.events.size() - 2}|"></small>
+                    </a>
+                </section>
+                <aside class="panel day-agenda">
+                    <h2 th:text="|${#temporals.format(selected, 'M 月 d 日')}　周${chosen.weekday()}|"></h2>
+                    <p th:if="${chosen.events.empty}">当天暂无请假或出差安排</p>
+                    <a class="day-event" th:each="event : ${chosen.events}" th:href="@{/applications/{id}(id=${event.id})}">
+                        <span th:text="|${event.type.label} · ${event.status.label}|"></span>
+                        <strong th:text="${event.title}"></strong>
+                        <small th:text="|${event.startDate} 至 ${event.endDate}|"></small>
+                    </a>
+                    <div class="page-actions">
+                        <a class="btn btn-secondary" th:href="@{/applications/new/leave(date=${selected})}">请假</a>
+                        <a class="btn btn-secondary" th:href="@{/applications/new/trip(date=${selected})}">出差</a>
+                    </div>
+                </aside>
+            </div>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

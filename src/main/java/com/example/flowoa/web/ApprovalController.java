@@ -28,8 +28,10 @@ public class ApprovalController {
 
     @GetMapping
     public String pending(@AuthenticationPrincipal OaUserDetails user,
-                          @RequestParam(defaultValue = "0") int page, Model model) {
-        Page<ApprovalTask> tasks = approvalService.pending(user.getId(), page);
+                          @RequestParam(defaultValue = "0") int page,
+                          @RequestParam(defaultValue = "") String keyword, Model model) {
+        Page<ApprovalTask> tasks = approvalService.pending(user.getId(), page, keyword);
+        model.addAttribute("keyword", keyword.strip());
         model.addAttribute("tasks", tasks);
         model.addAttribute("pageNumbers", PageSupport.numbers(tasks));
         return "approvals/list";
@@ -50,7 +52,9 @@ public class ApprovalController {
                          RedirectAttributes redirectAttributes) {
         ApprovalDecisionResult result = approvalService.decide(taskId, user.getId(), decision, comment);
         String message;
-        if (!result.isApproved()) {
+        if ("return".equalsIgnoreCase(decision)) {
+            message = "已通知申请人补正，原单据和审批意见已保留";
+        } else if (!result.isApproved()) {
             message = "申请已驳回，并已通知申请人";
         } else if (result.isFinished()) {
             message = "申请已通过，全部审批流程已完成";

@@ -170,4 +170,30 @@ class ApplicationPageTests {
     private String page(String url) throws Exception {
         return mvc.perform(get(url)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     }
+
+    @Test
+    void employeeCannotReadOrRegisterFinanceLedger() throws Exception {
+        mvc.perform(get("/payments")).andExpect(status().isForbidden());
+        mvc.perform(post("/payments/1").with(csrf()).param("receipt", "TEST123")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithUserDetails("manager")
+    void reviewingExpenseDoesNotGrantReceiptDownload(
+            @Autowired com.example.flowoa.service.ApplicationService service,
+            @Autowired com.example.flowoa.repository.ApplicationFileRepository files,
+            @Autowired com.example.flowoa.repository.EmployeeRepository employees) throws Exception {
+        var form = new com.example.flowoa.dto.ApplicationForm();
+        form.setSubmissionId(java.util.UUID.randomUUID());
+        form.setType(ApplicationType.EXPENSE);
+        form.setTitle("费用凭证权限");
+        form.setAmount(java.math.BigDecimal.TEN);
+        form.setReason("核对费用原始凭据");
+        form.setFiles(java.util.List.of(new org.springframework.mock.web.MockMultipartFile(
+                "files", "ticket.pdf", "application/pdf", "%PDF-1.4".getBytes())));
+        var id = service.submit(employees.findByUsername("zhangwei").orElseThrow().getId(), form);
+        var file = files.findAllByApplicationIdOrderById(id).getFirst();
+        assertThat(page("/applications/" + id)).contains("费用凭证权限").doesNotContain("ticket.pdf");
+        mvc.perform(get("/applications/" + id + "/files/" + file.getId())).andExpect(status().isForbidden());
+    }
 }

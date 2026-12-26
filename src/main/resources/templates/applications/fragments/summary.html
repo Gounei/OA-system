@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<th:block th:fragment="business" th:with="expense=${app.type.name() == 'EXPENSE'}">
+    <dl class="business-summary">
+        <th:block th:if="${data.category != null}">
+            <dt th:text="${app.type.name() == 'SEAL' ? '印章类型' : '假期类型'}"></dt><dd th:text="${data.category}"></dd>
+        </th:block>
+        <th:block th:if="${data.contact != null}">
+            <dt th:text="${app.type.name() == 'LEAVE' ? '交接人' : '建议供应商'}"></dt><dd th:text="${data.contact}"></dd>
+        </th:block>
+        <th:block th:if="${data.destination != null}"><dt>目的地</dt><dd th:text="${data.destination}"></dd></th:block>
+        <th:block th:if="${data.transport != null}"><dt>交通方式</dt><dd th:text="${data.transport}"></dd></th:block>
+        <th:block th:if="${data.copies != null}"><dt>用印份数</dt><dd th:text="|${data.copies} 份|"></dd></th:block>
+        <th:block th:if="${data.document != null}"><dt>文件版本</dt><dd th:text="${data.document}"></dd></th:block>
+        <th:block th:if="${data.recipient != null}"><dt>接收单位</dt><dd th:text="${data.recipient}"></dd></th:block>
+        <th:block th:if="${data.estimate != null}"><dt>预估费用</dt><dd th:text="|¥${data.estimate}|"></dd></th:block>
+        <th:block th:if="${tripSummary != null}">
+            <dt>出差报销</dt><dd th:text="|审批中 ¥${@fmt.money(tripSummary.pending)}　已批 ¥${@fmt.money(tripSummary.approved)}　已付 ¥${@fmt.money(tripSummary.paid)}|"></dd>
+            <th:block th:if="${tripSummary.over.signum() > 0}"><dt>费用提醒</dt><dd class="text-danger" th:text="|在审与已批合计超出预估 ¥${@fmt.money(tripSummary.over)}|"></dd></th:block>
+        </th:block>
+        <th:block th:if="${app.tripId != null}">
+            <dt>关联出差</dt><dd>
+                <a class="text-primary" th:if="${owner}" th:href="@{/applications/{id}(id=${app.tripId})}" th:text="|出差单 #${app.tripId}|"></a>
+                <span th:unless="${owner}" th:text="|已核验通过 · #${app.tripId}|"></span>
+            </dd>
+        </th:block>
+        <th:block th:if="${owner and app.previousId != null}">
+            <dt>原申请</dt><dd><a class="text-primary" th:href="@{/applications/{id}(id=${app.previousId})}">查看上一版</a></dd>
+        </th:block>
+        <th:block th:if="${revision != null}">
+            <dt>新版申请</dt><dd><a class="text-primary" th:href="@{/applications/{id}(id=${revision.id})}" th:text="|${revision.applicationNo} · ${revision.status.label}|"></a></dd>
+        </th:block>
+        <th:block th:each="bill : ${related}">
+            <dt>关联报销</dt><dd><a class="text-primary" th:href="@{/applications/{id}(id=${bill.id})}" th:text="|${bill.title} · ${bill.status.label}|"></a></dd>
+        </th:block>
+        <th:block th:if="${expense and app.status.name() == 'APPROVED'}">
+            <dt>付款进度</dt>
+            <dd th:if="${app.paidAt == null}"><span th:text="${app.businessData == null ? '历史付款待核实' : '待登记回执'}"></span>
+                <a th:if="${loginUser.role.name() == 'FINANCE'}" class="text-primary" th:href="@{/payments(keyword=${app.applicationNo})}">进入付款台账</a>
+            </dd>
+            <dd th:if="${app.paidAt != null}">已付款
+                <span th:if="${owner or loginUser.role.name() == 'FINANCE'}" th:text="|· ${app.receiptNo} · ${@fmt.dateTime(app.paidAt)} 登记|"></span>
+            </dd>
+        </th:block>
+    </dl>
+    <div class="detail-items" th:if="${!data.lines.empty}">
+        <table>
+            <thead><tr>
+                <th th:text="${expense ? '费用项目' : '品名与规格'}"></th>
+                <th th:text="${expense ? '票号' : '数量'}"></th>
+                <th th:text="${expense ? '金额（元）' : '单价（元）'}"></th>
+            </tr></thead>
+            <tbody><tr th:each="line : ${data.lines}">
+                <td th:text="${line.item}"></td>
+                <td th:text="${expense ? (view.canReadFiles ? (line.invoice ?: '—') : '已隐藏') : line.quantity}"></td>
+                <td th:text="${line.price}"></td>
+            </tr></tbody>
+        </table>
+    </div>
+    <div th:if="${!files.empty}" class="attachments">
+        <h3 th:text="|附件（${files.size()}）|"></h3>
+        <div class="file-row" th:each="file : ${files}">
+            <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#clip"></use></svg>
+            <a th:href="@{/applications/{id}/files/{fileId}(id=${app.id},fileId=${file.id})}" th:text="${file.filename}"></a>
+            <small th:text="|${(file.byteSize + 1023) / 1024} KB|"></small>
+        </div>
+    </div>
+</th:block>
+</body>
+</html>

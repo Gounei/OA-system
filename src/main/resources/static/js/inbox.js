@@ -99,7 +99,7 @@
             // 保留后端渲染的操作地址和 CSRF 字段。意见草稿只存在当前页面内。
             const comment = form.elements.comment;
             comment.value = drafts.get(link.dataset.id) || '';
-            comment.placeholder = '填写审批意见，驳回时必填';
+            comment.placeholder = '填写审批意见，退回或驳回时必填';
             comment.addEventListener('input', () => drafts.set(link.dataset.id, comment.value));
             form.addEventListener('submit', decide);
             tools.append(form);
@@ -123,6 +123,7 @@
             const result = await getPage(form.action, { method: 'POST', body: data });
             const success = result.querySelector('.flash-success');
             if (!success) {
+                form.querySelectorAll('textarea,button').forEach(el => el.disabled = false);
                 say(result.querySelector('.flash-error')?.textContent.trim() || '请刷新待办核对单据状态。');
                 sending = false;
                 return;
@@ -133,6 +134,8 @@
             const prevPage = links.length === 1 && inbox.dataset.hasNext === 'false';
             const page = Math.max(0, Number(inbox.dataset.page) - Number(prevPage));
             const url = new URL('/approvals', location.origin);
+            const keyword = new URL(location.href).searchParams.get('keyword');
+            if (keyword) url.searchParams.set('keyword', keyword);
             if (page) url.searchParams.set('page', page);
             if (next) url.searchParams.set('selected', next.dataset.id);
             say(message);

@@ -50,6 +50,12 @@
                     <span class="directory-unavailable" th:unless="${available}">暂不可用</span>
                 </a>
             </section>
+            <section class="panel recent-drafts" th:unless="${drafts.empty}">
+                <div class="edit-head">
+                    <h2>继续填写</h2><a class="panel-link" th:href="@{/applications/drafts}">全部草稿</a>
+                </div>
+                <th:block th:replace="~{applications/fragments/recent :: drafts}"></th:block>
+            </section>
         </main>
     </div>
 </div>

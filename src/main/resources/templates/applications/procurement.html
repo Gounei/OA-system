@@ -3,7 +3,12 @@
       th:replace="~{applications/fragments/form :: page(~{::fields})}">
 <th:block th:fragment="fields">
     <div th:replace="~{applications/fragments/fields :: subject('采购事项', '会议室投影设备采购')}"></div>
+    <div class="form-field">
+        <label for="details.contact">建议供应商</label>
+        <input type="text" th:field="*{details.contact}" placeholder="供应商全称" maxlength="80">
+    </div>
+    <div th:replace="~{applications/fragments/lines :: items(false)}"></div>
     <div th:replace="~{applications/fragments/fields :: amount('采购总金额', '填写本次采购的含税总额，最多保留两位小数。')}"></div>
-    <div th:replace="~{applications/fragments/fields :: reason('采购清单与用途', '请列出物品或服务名称、规格、数量、单价，并说明采购用途')}"></div>
+    <div th:replace="~{applications/fragments/fields :: reason('采购用途', '说明采购原因、使用部门和预计交付时间')}"></div>
 </th:block>
 </html>

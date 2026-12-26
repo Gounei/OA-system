@@ -142,4 +142,13 @@ public class DashboardStats {
     public void setWithdrawnPercent(int withdrawnPercent) {
         this.withdrawnPercent = withdrawnPercent;
     }
+
+    private long returnedApplications;
+    private int returnedPercent;
+
+    public long getReturnedApplications() { return returnedApplications; }
+    public void setReturnedApplications(long returnedApplications) { this.returnedApplications = returnedApplications; }
+
+    public int getReturnedPercent() { return returnedPercent; }
+    public void setReturnedPercent(int returnedPercent) { this.returnedPercent = returnedPercent; }
 }

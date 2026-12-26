@@ -261,4 +261,44 @@ public class ApprovalApplication {
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
     }
+
+    @Column(columnDefinition = "LONGTEXT")
+    private String businessData;
+
+    @Column(unique = true)
+    private Long previousId;
+
+    private Long tripId;
+
+    @Column(length = 64)
+    private String fileFingerprint;
+
+    public String getBusinessData() { return businessData; }
+    public void setBusinessData(String businessData) { this.businessData = businessData; }
+
+    public Long getPreviousId() { return previousId; }
+    public void setPreviousId(Long previousId) { this.previousId = previousId; }
+
+    public Long getTripId() { return tripId; }
+    public void setTripId(Long tripId) { this.tripId = tripId; }
+
+    public String getFileFingerprint() { return fileFingerprint; }
+    public void setFileFingerprint(String fileFingerprint) { this.fileFingerprint = fileFingerprint; }
+
+    @Column(length = 64, unique = true)
+    private String receiptNo;
+
+    private LocalDateTime paidAt;
+
+    @Column(length = 60)
+    private String paidBy;
+
+    public String getReceiptNo() { return receiptNo; }
+    public void setReceiptNo(String receiptNo) { this.receiptNo = receiptNo; }
+
+    public LocalDateTime getPaidAt() { return paidAt; }
+    public void setPaidAt(LocalDateTime paidAt) { this.paidAt = paidAt; }
+
+    public String getPaidBy() { return paidBy; }
+    public void setPaidBy(String paidBy) { this.paidBy = paidBy; }
 }

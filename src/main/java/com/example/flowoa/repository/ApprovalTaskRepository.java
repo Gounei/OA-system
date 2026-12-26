@@ -57,6 +57,15 @@ public interface ApprovalTaskRepository extends JpaRepository<ApprovalTask, Long
             countQuery = "select count(t) " + ELIGIBLE)
     Page<ApprovalTask> findPendingForUser(TaskStatus status, Long employeeId, Role role, Pageable pageable);
 
+    String MATCH = """
+             and (lower(t.application.title) like :term or lower(t.application.applicationNo) like :term
+                  or lower(t.application.applicantName) like :term or lower(t.stepName) like :term)
+            """;
+
+    @Query(value = "select t " + ELIGIBLE + MATCH + QUEUE_ORDER,
+            countQuery = "select count(t) " + ELIGIBLE + MATCH)
+    Page<ApprovalTask> searchPending(TaskStatus status, Long employeeId, Role role, String term, Pageable pageable);
+
     @Query("select count(t) " + ELIGIBLE)
     long countPendingForUser(TaskStatus status, Long employeeId, Role role);
 

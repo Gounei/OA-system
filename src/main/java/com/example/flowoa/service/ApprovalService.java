@@ -32,6 +32,7 @@ public class ApprovalService {
     private final ApprovalTaskRepository taskRepository;
     private final EmployeeRepository employeeRepository;
     private final NotificationService notificationService;
+    private final RequestRules rules;
     private final ApprovalRouting routing;
     private final AuditService auditService;
 
@@ -39,7 +40,8 @@ public class ApprovalService {
                            ApprovalTaskRepository taskRepository,
                            EmployeeRepository employeeRepository,
                            NotificationService notificationService,
-                           AuditService auditService, ApprovalRouting routing) {
+                           AuditService auditService, ApprovalRouting routing, RequestRules rules) {
+        this.rules = rules;
         this.routing = routing;
         this.applicationRepository = applicationRepository;
         this.taskRepository = taskRepository;
@@ -71,14 +73,14 @@ public class ApprovalService {
     @Transactional(readOnly = true)
     public Page<ApprovalTask> history(Long userId, int page) {
         return taskRepository.findByApproverIdAndStatusIn(userId,
-                List.of(TaskStatus.APPROVED, TaskStatus.REJECTED),
+                List.of(TaskStatus.APPROVED, TaskStatus.REJECTED, TaskStatus.RETURNED),
                 PageRequest.of(Math.max(page, 0), 8, Sort.by(Sort.Direction.DESC, "handledAt")));
     }
 
     /**
      * 处理审批任务。整个状态流转在单个事务中完成，并对申请和任务加悲观锁，避免重复审批。
      *
-     * @param decision approve 或 reject
+     * @param decision approve、return 或 reject
      */
     @Transactional
     @Caching(evict = {
@@ -119,11 +121,12 @@ public class ApprovalService {
             return new ApprovalDecisionResult(application.getId(), true,
                     application.getStatus() != ApplicationStatus.PENDING);
         }
-        if ("reject".equalsIgnoreCase(decision)) {
+        boolean correction = "return".equalsIgnoreCase(decision);
+        if (correction || "reject".equalsIgnoreCase(decision)) {
             if (normalizedComment.isEmpty()) {
-                throw new BusinessException("驳回申请时请填写审批意见");
+                throw new BusinessException(correction ? "请说明需要补正的内容" : "驳回申请时请填写审批意见");
             }
-            reject(application, task, actor, normalizedComment);
+            reject(application, task, actor, normalizedComment, correction);
             return new ApprovalDecisionResult(application.getId(), false, true);
         }
         throw new BusinessException("不支持的审批操作");
@@ -146,6 +149,7 @@ public class ApprovalService {
 
         if (nextTask != null) {
             List<Employee> recipients = routing.assign(nextTask);
+            nextTask.setActivatedAt(now);
             nextTask.setStatus(TaskStatus.PENDING);
             taskRepository.save(nextTask);
             application.setCurrentStep(nextTask.getStepOrder());
@@ -181,10 +185,13 @@ public class ApprovalService {
         }
     }
 
-    private void reject(ApprovalApplication application, ApprovalTask task, Employee actor, String comment) {
+    private void reject(ApprovalApplication application, ApprovalTask task, Employee actor, String comment,
+                        boolean correction) {
         LocalDateTime now = LocalDateTime.now();
-        notificationService.closeTodos(application, null, "已驳回");
-        task.setStatus(TaskStatus.REJECTED);
+        String result = correction ? "退回补正" : "已驳回";
+        rules.releaseInvoices(application.getId());
+        notificationService.closeTodos(application, null, result);
+        task.setStatus(correction ? TaskStatus.RETURNED : TaskStatus.REJECTED);
         task.setApprover(actor);
         task.setComment(comment);
         task.setHandledAt(now);
@@ -197,21 +204,29 @@ public class ApprovalService {
                 taskRepository.save(other);
             }
         }
-        application.setStatus(ApplicationStatus.REJECTED);
+        application.setStatus(correction ? ApplicationStatus.RETURNED : ApplicationStatus.REJECTED);
         application.setCompletedAt(now);
         applicationRepository.save(application);
 
         notificationService.notifyEmployee(application.getApplicant(),
-                "申请被驳回：" + application.getTitle(),
+                (correction ? "申请待补正：" : "申请被驳回：") + application.getTitle(),
                 "您提交的「" + application.getTitle() + "」在「" + task.getStepName()
-                        + "」节点被驳回，审批意见：" + comment,
+                        + "」节点" + result + "，审批意见：" + comment,
                 NotificationType.APPROVAL, "/applications/" + application.getId());
-        auditService.record(actor, "审批驳回", "申请", application.getId(),
-                "驳回「" + application.getTitle() + "」的「" + task.getStepName() + "」节点，审批意见：" + comment);
+        auditService.record(actor, correction ? result : "审批驳回", "申请", application.getId(),
+                result + "「" + application.getTitle() + "」的「" + task.getStepName() + "」节点，审批意见：" + comment);
     }
 
     private Employee getEmployee(Long id) {
         return employeeRepository.findById(id)
                 .orElseThrow(() -> new BusinessException("员工账号不存在"));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ApprovalTask> pending(Long userId, int page, String keyword) {
+        if (keyword.isBlank()) return pending(userId, page);
+        var actor = getEmployee(userId);
+        return taskRepository.searchPending(TaskStatus.PENDING, userId, actor.getRole(),
+                "%" + keyword.strip().toLowerCase(java.util.Locale.ROOT) + "%", PageRequest.of(Math.max(page, 0), 6));
     }
 }

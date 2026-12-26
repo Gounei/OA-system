@@ -65,6 +65,21 @@
 
             <div class="work-area">
                 <div class="activity-feed">
+                    <section class="shortcuts panel">
+                        <div class="section-head"><h2>快速发起</h2>
+                            <a class="panel-link" th:href="@{/applications/drafts}">草稿箱 <span th:text="${drafts.totalElements}"></span></a>
+                        </div>
+                        <div class="quick-grid">
+                            <a class="quick-action" th:each="type : ${applicationTypes}"
+                               th:href="@{/applications/new/{slug}(slug=${type.slug})}">
+                                <svg aria-hidden="true"><use th:href="@{'/icons.svg#quick-' + ${type.icon}}"></use></svg>
+                                <span th:text="${type.label}">请假申请</span>
+                            </a>
+                            <a class="quick-action" th:href="@{/applications/new}">
+                                <svg aria-hidden="true"><use href="/icons.svg#quick-dashboard"></use></svg>全部类型
+                            </a>
+                        </div>
+                    </section>
                     <section class="awaiting panel" th:unless="${#lists.isEmpty(pendingTasks)}">
                         <div class="section-head">
                             <h2>待我审批 <span class="todo-count" data-pending-count th:text="${pendingApprovalCount}">1</span></h2>
@@ -78,13 +93,24 @@
                                 <small>
                                     <span th:text="${app.applicantName}">王芳</span> ·
                                     <span th:text="${task.stepName}">部门经理审批</span> ·
-                                    <span th:text="${@fmt.relative(task.createdAt)}">刚刚</span>
+                                    <span th:text="${@fmt.relative(task.activatedAt ?: task.createdAt)}">刚刚</span>
                                 </small>
                             </span>
                             <span class="badge badge-amber" th:if="${app.priority.name() == 'URGENT'}">加急</span>
                             <strong class="pending-value" th:if="${app.amount != null}" th:text="'¥' + ${@fmt.money(app.amount)}"></strong>
                             <strong class="pending-value" th:if="${app.startDate != null}" th:text="${@fmt.days(app.startDate,app.endDate)} + ' 天'"></strong>
                             <span class="review-link">去审批 <svg class="icon-sm"><use href="/icons.svg#arrow-right"></use></svg></span>
+                        </a>
+                    </section>
+
+                    <section class="panel corrections" th:unless="${corrections.empty}">
+                        <div class="section-head">
+                            <h2>待我补正</h2>
+                            <a class="panel-link" th:href="@{/applications(status='RETURNED')}">退回记录</a>
+                        </div>
+                        <a class="recent-draft" th:each="item : ${corrections}" th:href="@{/applications/{id}(id=${item.id})}">
+                            <span th:text="${item.type.label}"></span>
+                            <strong th:text="${item.title}"></strong><span class="text-primary">查看意见</span>
                         </a>
                     </section>
 
@@ -132,17 +158,23 @@
                     </section>
                 </div>
                 <aside class="tools">
-                    <section class="shortcuts panel">
-                        <div class="section-head"><h2>快速发起</h2></div>
-                        <div class="quick-grid">
-                            <a class="quick-action" th:each="type : ${applicationTypes}"
-                               th:href="@{/applications/new/{slug}(slug=${type.slug})}">
-                                <svg aria-hidden="true"><use th:href="@{'/icons.svg#quick-' + ${type.icon}}"></use></svg>
-                                <span th:text="${type.label}">请假申请</span>
+                    <section class="panel agenda">
+                        <div class="section-head">
+                            <h2>我的日程</h2>
+                            <a class="panel-link" th:href="@{/calendar}">查看日历 <svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg></a>
+                        </div>
+                        <div class="week-strip">
+                            <a th:each="d : ${days}" th:href="@{/calendar(date=${d.date})}"
+                               th:classappend="|${d.date == today ? 'today' : ''} ${d.events.empty ? '' : 'marked'}|">
+                                <span th:text="${d.weekday()}"></span><strong th:text="${d.date.dayOfMonth}"></strong>
                             </a>
-                            <a class="quick-action" th:href="@{/applications/new}">
-                                <svg aria-hidden="true"><use href="/icons.svg#quick-dashboard"></use></svg>全部类型
+                        </div>
+                        <div class="agenda-events">
+                            <a th:each="event : ${upcoming}" th:href="@{/applications/{id}(id=${event.id})}">
+                                <time th:text="${!event.startDate.isAfter(today) ? '今天' : #temporals.format(event.startDate, 'MM/dd')}"></time>
+                                <strong th:text="${event.title}"></strong><span th:text="${event.status.label}"></span>
                             </a>
+                            <p th:if="${upcoming.empty}">未来七天暂无请假或出差安排</p>
                         </div>
                     </section>
                     <section class="distribution panel">
@@ -152,7 +184,7 @@
                         </div>
                         <div class="chart-body">
                             <div class="ring" aria-label="申请总数"
-                                 th:style="|--total: ${stats.totalApplications}; --p: ${stats.pendingApplications}; --a: ${stats.approvedApplications}; --r: ${stats.rejectedApplications}|">
+                                 th:style="|--total: ${stats.totalApplications}; --p: ${stats.pendingApplications}; --a: ${stats.approvedApplications}; --r: ${stats.rejectedApplications}; --b: ${stats.returnedApplications}|">
                                 <strong th:text="${stats.totalApplications}">0</strong>
                                 <small>申请总数</small>
                             </div>
@@ -172,6 +204,11 @@
                                     <strong th:text="${stats.rejectedApplications}">0</strong>
                                     <span th:text="${stats.rejectedPercent} + '%'">0%</span>
                                 </li>
+                                <li class="returned" th:if="${stats.returnedApplications > 0}">
+                                    <span>已退回</span>
+                                    <strong th:text="${stats.returnedApplications}"></strong>
+                                    <span th:text="${stats.returnedPercent} + '%'"></span>
+                                </li>
                                 <li class="withdrawn">
                                     <span>已撤回</span>
                                     <strong th:text="${stats.withdrawnApplications}">0</strong>
@@ -185,11 +222,12 @@
                             <span>通过金额 <strong th:text="'¥' + ${@fmt.money(stats.monthlyApprovedAmount)}">¥0.00</strong></span>
                         </div>
                     </section>
-                    <a class="history-link panel" th:href="@{/approvals/history}">
-                        <svg class="icon-sm"><use href="/icons.svg#clock"></use></svg>
-                        审批记录
-                        <svg class="icon-sm"><use href="/icons.svg#arrow-up-right"></use></svg>
-                    </a>
+                    <section class="panel recent-drafts" th:unless="${drafts.empty}">
+                        <div class="section-head">
+                            <h2>最近草稿</h2><a class="panel-link" th:href="@{/applications/drafts}">查看全部</a>
+                        </div>
+                        <th:block th:replace="~{applications/fragments/recent :: drafts}"></th:block>
+                    </section>
                 </aside>
             </div>
         </main>

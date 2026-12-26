@@ -75,7 +75,7 @@
     // 空白、重复密码等跨字段规则在原生约束通过后再检查。
     document.addEventListener('submit', event => {
         const form = event.target;
-        if (form.noValidate || form.method === 'dialog') return;
+        if (event.submitter?.formNoValidate || form.noValidate || form.method === 'dialog') return;
         for (const field of form.querySelectorAll('input, select, textarea')) {
             if (!field.willValidate || !message(field)) continue;
             event.preventDefault();

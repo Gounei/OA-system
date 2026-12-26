@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('付款台账')}"></head>
+<body class="records">
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('payments')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('付款台账')}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <div>
+                    <h1 class="page-title">付款台账</h1>
+                    <p class="page-subtitle">仅登记报销全额付款回执，不发起转账。</p>
+                </div>
+            </div>
+            <section class="panel desk-list">
+                <div class="toolbar">
+                    <div class="segmented">
+                        <a th:href="@{/payments(keyword=${keyword})}" th:classappend="${!paid} ? 'active'">待登记</a>
+                        <a th:href="@{/payments(paid=true,keyword=${keyword})}" th:classappend="${paid} ? 'active'">已付款</a>
+                    </div>
+                    <form class="ledger-filter" th:action="@{/payments}" method="get">
+                        <input type="hidden" name="paid" th:value="${paid}">
+                        <input type="search" name="keyword" placeholder="标题、编号、姓名或回执号" aria-label="查询报销" th:value="${keyword}">
+                        <button class="btn btn-secondary">查询</button>
+                    </form>
+                </div>
+                <div class="payment-row" th:each="item : ${items}">
+                    <div class="draft-link">
+                        <span th:if="${item.businessData == null}">历史单据 · 付款情况待核实</span>
+                        <strong th:text="${item.title}"></strong>
+                        <span th:text="|${item.applicantName} · ${item.applicationNo} · ${@fmt.dateTime(item.completedAt)} 通过|"></span>
+                    </div>
+                    <strong th:text="|¥${@fmt.money(item.amount)}|"></strong>
+                    <div class="draft-link receipt" th:if="${paid}">
+                        <strong th:text="${item.receiptNo}"></strong>
+                        <span th:text="|${item.paidBy} · ${@fmt.dateTime(item.paidAt)} 登记|"></span>
+                    </div>
+                    <span class="text-muted" th:if="${!paid and item.applicant.id == loginUser.id}">请由其他财务人员登记</span>
+                    <form th:if="${!paid and item.applicant.id != loginUser.id}" method="post"
+                          th:action="@{/payments/{id}(id=${item.id})}" data-action="登记付款"
+                          th:attr="data-confirm=|已向 ${item.applicantName} 全额支付 ¥${@fmt.money(item.amount)}？确认后将记录回执并通知申请人。|">
+                        <div class="form-field">
+                            <input aria-label="付款回执号" type="text" name="receipt" required maxlength="64"
+                                   pattern="[0-9A-Za-z_\-]{4,64}" placeholder="输入付款回执号">
+                        </div>
+                        <button class="btn btn-primary">登记回执</button>
+                    </form>
+                </div>
+                <div class="empty-state" th:if="${items.empty}"><h3 th:text="${keyword != '' ? '没有匹配的报销' : (paid ? '暂无付款记录' : '暂无待登记的报销')}"></h3></div>
+                <div class="pagination" th:if="${items.totalPages > 1 or items.number > 0}">
+                    <a class="page-link" th:if="${items.hasPrevious()}" th:href="@{/payments(paid=${paid},keyword=${keyword},page=${items.number - 1})}">上一页</a>
+                    <a class="page-link" th:if="${items.hasNext()}" th:href="@{/payments(paid=${paid},keyword=${keyword},page=${items.number + 1})}">下一页</a>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

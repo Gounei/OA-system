@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('办理台账')}"></head>
+<body class="records">
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('ledger')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('办理台账')}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <div>
+                    <h1 class="page-title">办理台账</h1>
+                    <p class="page-subtitle" th:text="${seal and custodian ? '保管人视图 · 已批准的用印单' : '我发起的已通过申请'}"></p>
+                </div>
+                <div class="segmented">
+                    <a th:href="@{/applications/ledger}" th:classappend="${!seal} ? 'active'">采购收货</a>
+                    <a th:href="@{/applications/ledger(seal=true)}" th:classappend="${seal} ? 'active'">用印登记</a>
+                </div>
+            </div>
+            <section class="panel desk-list">
+                <div class="draft-row" th:each="item : ${items}" th:with="record=${progress.get(item.id)}">
+                    <a class="draft-link" th:href="@{/applications/{id}(id=${item.id})} + '#execution'">
+                        <strong th:text="${item.title}"></strong>
+                        <span th:text="|${item.applicantName} · ${item.applicationNo} · ${@fmt.dateTime(item.completedAt)} 通过|"></span>
+                    </a>
+                    <span class="text-muted" th:text="${record?.state ?: '缺少办理明细'}"></span>
+                    <a class="panel-link" th:href="@{/applications/{id}(id=${item.id})} + '#execution'">查看详情</a>
+                </div>
+                <div class="empty-state" th:if="${items.empty}">
+                    <h3 th:text="${seal ? '暂无已批准的用印申请' : '暂无已批准的采购申请'}"></h3>
+                </div>
+                <div class="pagination" th:if="${items.totalPages > 1 or items.number > 0}">
+                    <a class="page-link" th:if="${items.hasPrevious()}" th:href="@{/applications/ledger(seal=${seal},page=${items.number - 1})}">上一页</a>
+                    <a class="page-link" th:if="${items.hasNext()}" th:href="@{/applications/ledger(seal=${seal},page=${items.number + 1})}">下一页</a>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

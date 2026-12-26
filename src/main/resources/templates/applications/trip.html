@@ -3,7 +3,29 @@
       th:replace="~{applications/fragments/form :: page(~{::fields})}">
 <th:block th:fragment="fields">
     <div th:replace="~{applications/fragments/fields :: subject('出差主题', '杭州客户现场调研')}"></div>
+    <div class="form-grid">
+        <div class="form-field">
+            <label for="details.destination">出差目的地</label>
+            <input type="text" th:field="*{details.destination}" placeholder="城市或地区" maxlength="100">
+        </div>
+        <div class="form-field">
+            <label for="details.transport">主要交通方式</label>
+            <select th:field="*{details.transport}">
+                <option value="">请选择主要交通方式</option>
+                <option value="高铁">高铁</option>
+                <option value="飞机">飞机</option>
+                <option value="汽车">汽车</option>
+                <option value="轮船">轮船</option>
+                <option value="其他">其他</option>
+            </select>
+        </div>
+    </div>
+    <div class="form-field">
+        <label for="details.estimate">预估费用（元）</label>
+        <input type="text" inputmode="decimal" th:field="*{details.estimate}" maxlength="13"
+               placeholder="用于核对后续报销金额" pattern="[0-9]{1,10}(\.[0-9]{1,2})?">
+    </div>
     <div th:replace="~{applications/fragments/fields :: period('出发日期', '返回日期')}"></div>
-    <div th:replace="~{applications/fragments/fields :: reason('出差事由与行程', '请说明目的地、出差目的和主要行程安排')}"></div>
+    <div th:replace="~{applications/fragments/fields :: reason('出差事由与行程', '说明出差目的和主要行程安排')}"></div>
 </th:block>
 </html>

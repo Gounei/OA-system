@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="items(expense)" class="line-editor" th:attr="data-expense=${expense}">
+    <div class="edit-head">
+        <strong th:text="${expense ? '费用明细' : '采购明细'}"></strong>
+        <button type="button" id="addLine" class="panel-link">
+            <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#plus"></use></svg>添加明细
+        </button>
+    </div>
+    <div class="entry-head" aria-hidden="true">
+        <span th:text="${expense ? '费用项目' : '品名与规格'}"></span>
+        <span th:text="${expense ? '票号（选填）' : '数量'}"></span>
+        <span th:text="${expense ? '金额（元）' : '单价（元）'}"></span>
+    </div>
+    <div id="lines">
+        <th:block th:each="entry, iter : *{details.lines}">
+            <div th:replace="~{applications/fragments/lines :: row(${entry}, ${iter.index}, ${expense})}"></div>
+        </th:block>
+    </div>
+    <template id="lineTemplate"><div th:replace="~{applications/fragments/lines :: row(null,0,${expense})}"></div></template>
+</div>
+
+<div th:fragment="row(entry, index, expense)" class="entry-row">
+    <div class="form-field">
+        <input type="text" aria-label="项目名称" th:placeholder="${expense ? '费用项目' : '品名与规格'}" required
+               data-key="item" th:name="|details.lines[${index}].item|" th:value="${entry?.item}" maxlength="100">
+    </div>
+    <div class="form-field" th:if="${expense}">
+        <input type="text" aria-label="票号" placeholder="票号（选填）" maxlength="48" pattern="[A-Za-z0-9\-]{4,48}"
+               data-key="invoice" th:name="|details.lines[${index}].invoice|" th:value="${entry?.invoice}">
+    </div>
+    <div class="form-field" th:unless="${expense}">
+        <input type="text" aria-label="数量" placeholder="数量" inputmode="numeric" required maxlength="5"
+               pattern="[1-9][0-9]{0,4}" data-key="quantity" th:name="|details.lines[${index}].quantity|" th:value="${entry?.quantity}">
+    </div>
+    <div class="form-field">
+        <input type="text" inputmode="decimal" th:aria-label="${expense ? '金额' : '单价'}"
+               th:placeholder="${expense ? '金额（元）' : '单价（元）'}" required maxlength="13" pattern="[0-9]{1,10}(\.[0-9]{1,2})?"
+               data-key="price" th:name="|details.lines[${index}].price|" th:value="${entry?.price}">
+    </div>
+    <button type="button" class="remove-line" aria-label="删除明细">
+        <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#x"></use></svg>
+    </button>
+</div>
+</body>
+</html>

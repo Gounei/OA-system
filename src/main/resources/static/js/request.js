@@ -1,0 +1,128 @@
+(() => {
+    'use strict';
+    const form = document.querySelector('[data-application]');
+    const lines = document.getElementById('lines');
+    if (lines) {
+        const template = document.getElementById('lineTemplate');
+        const add = document.getElementById('addLine');
+        const hint = document.getElementById('amountHint');
+        const initialHint = hint.textContent;
+        const amount = form.elements.amount;
+        let manualValue = lines.childElementCount ? '' : amount.value;
+
+        function calculate() {
+            let cents = 0n;
+            let complete = true;
+            Array.from(lines.children).forEach((row, index) => {
+                const fields = {};
+                for (const input of row.querySelectorAll('[data-key]')) {
+                    const key = input.dataset.key;
+                    input.name = 'details.lines[' + index + '].' + key;
+                    fields[key] = input.value;
+                }
+                const qty = fields.quantity ?? '1';
+                if (!/^[1-9]\d{0,4}$/.test(qty) || !/^\d{1,10}(\.\d{1,2})?$/.test(fields.price)) {
+                    complete = false;
+                    return;
+                }
+                const [yuan, fraction = ''] = fields.price.split('.');
+                cents += BigInt(yuan + fraction.padEnd(2, '0')) * BigInt(qty);
+            });
+            const count = lines.childElementCount;
+            add.disabled = count >= 30;
+            amount.readOnly = count > 0;
+            amount.value = count ? (complete ? (cents / 100n) + '.' + String(cents % 100n).padStart(2, '0') : '') : manualValue;
+            hint.textContent = count ? (complete ? '共 ' + count + ' 项，金额由明细自动合计' : '请补全明细后核对金额') : initialHint;
+            if (cents > 999999999999n) hint.textContent = '金额超出上限，请核对明细';
+            amount.dispatchEvent(new Event('change', {bubbles: true}));
+        }
+        add.addEventListener('click', () => {
+            if (lines.childElementCount >= 30) return;
+            if (!lines.childElementCount) manualValue = amount.value;
+            lines.append(template.content.cloneNode(true));
+            calculate();
+            lines.lastElementChild.querySelector('input').focus();
+        });
+        lines.addEventListener('click', event => {
+            const button = event.target.closest('.remove-line');
+            if (!button) return;
+            button.closest('.entry-row').remove();
+            calculate();
+        });
+        lines.addEventListener('input', calculate);
+        if (lines.childElementCount) calculate();
+    }
+
+    const period = form.querySelector('.request-period');
+    if (period) {
+        const warning = document.createElement('p');
+        warning.className = 'conflict-hint span-3';
+        warning.hidden = true;
+        warning.setAttribute('role', 'status');
+        warning.textContent = '这段时间已有请假或出差安排，请核对日期。';
+        period.append(warning);
+        let timer;
+        let request;
+        function check() {
+            clearTimeout(timer);
+            request?.abort();
+            warning.hidden = true;
+            const start = form.elements.startDate.value;
+            const end = form.elements.endDate.value;
+            if (start.length !== 10 || end.length !== 10 || end < start) return;
+            timer = setTimeout(async () => {
+                request = new AbortController();
+                try {
+                    const query = new URLSearchParams({ start, end });
+                    const result = await fetch('/api/calendar/check?' + query, { signal: request.signal });
+                    if (result.ok && !result.redirected) warning.hidden = !(await result.json());
+                } catch { /* 提示为辅助校验，网络故障不阻断录入。 */ }
+            }, 240);
+        }
+        period.addEventListener('input', check);
+        period.addEventListener('change', check);
+        check();
+    }
+
+    const uploads = document.getElementById('uploads');
+    const chosen = document.getElementById('chosenFiles');
+    const error = document.getElementById('uploadError');
+    let selected = [];
+    function sync() {
+        const transfer = new DataTransfer();
+        chosen.replaceChildren();
+        selected.forEach((file, index) => {
+            transfer.items.add(file);
+            const row = document.createElement('div');
+            const name = document.createElement('span');
+            const button = document.createElement('button');
+            row.className = 'file-row';
+            name.textContent = file.name + ' · ' + Math.ceil(file.size / 1024) + ' KB';
+            button.textContent = '移除';
+            button.type = 'button';
+            button.addEventListener('click', () => { selected.splice(index, 1); sync(); });
+            row.append(name, button);
+            chosen.append(row);
+        });
+        uploads.files = transfer.files;
+        const existing = form.querySelectorAll('input[name=removed]:not(:checked)').length;
+        let message = '';
+        if (existing + selected.length > 5) message = '最多上传 5 个附件，请移除多余文件';
+        else if (selected.some(f => !f.size || f.size > 5242880 || !/\.(png|jpe?g|pdf)$/i.test(f.name))) {
+            message = '请检查附件格式和大小，单个文件不能超过 5 MB，不能上传空文件';
+        }
+        error.textContent = message;
+        error.hidden = !message;
+    }
+    uploads.addEventListener('change', () => {
+        selected.push(...uploads.files);
+        sync();
+    });
+    form.querySelectorAll('input[name=removed]').forEach(item => item.addEventListener('change', sync));
+    form.addEventListener('submit', e => {
+        if (!error.hidden) {
+            e.preventDefault();
+            uploads.focus();
+        }
+    });
+})();

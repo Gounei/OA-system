@@ -96,6 +96,8 @@
         });
     }
 
+    document.getElementById('printRequest')?.addEventListener('click', () => window.print());
+
     function initApplicationForm() {
         const form = document.querySelector('.request-page form[data-application]');
         if (!form) return;
@@ -103,7 +105,7 @@
         const submit = form.querySelector('button[type="submit"]');
         if (!submit.disabled) {
             form.addEventListener('submit', event => {
-                if (event.defaultPrevented) return;
+                if (event.defaultPrevented || event.submitter?.formNoValidate) return;
                 if (submit.disabled) event.preventDefault();
                 else submit.disabled = true;
             });
@@ -145,8 +147,8 @@
             const button = event.target.closest('form[data-decision-form] button[name="decision"]');
             if (!button) return;
             const comment = button.form.elements.comment;
-            comment.required = button.value === 'reject';
-            comment.placeholder = comment.required ? '驳回申请必须填写审批意见' : '填写审批意见（选填）';
+            comment.required = button.value !== 'approve';
+            comment.placeholder = comment.required ? '请填写需要补正的内容或驳回原因' : '填写审批意见（选填）';
             comment.dispatchEvent(new Event('change', { bubbles: true }));
         });
     }

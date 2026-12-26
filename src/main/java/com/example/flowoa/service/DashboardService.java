@@ -1,14 +1,13 @@
 package com.example.flowoa.service;
 
 import java.math.BigDecimal;
-import java.time.YearMonth;
 import java.time.LocalDateTime;
-import java.util.List;
+import java.time.YearMonth;
 import java.util.EnumMap;
-
-import com.example.flowoa.security.OaUserDetails;
+import java.util.List;
 
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +21,7 @@ import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.ApprovalApplicationRepository;
 import com.example.flowoa.repository.DepartmentRepository;
 import com.example.flowoa.repository.EmployeeRepository;
+import com.example.flowoa.security.OaUserDetails;
 
 @Service
 public class DashboardService {
@@ -59,7 +59,10 @@ public class DashboardService {
         long approved = counts.getOrDefault(ApplicationStatus.APPROVED, 0L);
         long rejected = counts.getOrDefault(ApplicationStatus.REJECTED, 0L);
         long withdrawn = counts.getOrDefault(ApplicationStatus.WITHDRAWN, 0L);
-        long total = pending + approved + rejected + withdrawn;
+        long returned = counts.getOrDefault(ApplicationStatus.RETURNED, 0L);
+        long total = pending + approved + rejected + withdrawn + returned;
+        stats.setReturnedApplications(returned);
+        stats.setReturnedPercent(percent(returned, total));
         stats.setPendingApplications(pending);
         stats.setApprovedApplications(approved);
         stats.setRejectedApplications(rejected);
@@ -94,5 +97,9 @@ public class DashboardService {
             return 0;
         }
         return (int) Math.round(value * 100.0 / total);
+    }
+
+    public List<ApprovalApplication> corrections(Long owner) {
+        return applicationRepository.corrections(owner, PageRequest.of(0, 3));
     }
 }

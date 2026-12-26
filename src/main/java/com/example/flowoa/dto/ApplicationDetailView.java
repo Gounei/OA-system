@@ -53,4 +53,9 @@ public class ApplicationDetailView {
     public void setRejectedTask(ApprovalTask rejectedTask) {
         this.rejectedTask = rejectedTask;
     }
+
+    private boolean canReadFiles;
+
+    public boolean isCanReadFiles() { return canReadFiles; }
+    public void setCanReadFiles(boolean canReadFiles) { this.canReadFiles = canReadFiles; }
 }

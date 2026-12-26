@@ -29,6 +29,14 @@ public class GlobalExceptionHandler {
     /**
      * 业务异常统一以站内提示返回：POST 失败回到来源页，GET 失败回到来源页或工作台。
      */
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public String tooLarge(HttpServletResponse response, Model model) {
+        response.setStatus(413);
+        model.addAttribute("errorTitle", "附件超过大小限制");
+        model.addAttribute("errorMessage", "每个文件最多 5 MB，每份申请最多 5 个文件。请返回表单重新选择。");
+        return "error/error";
+    }
+
     @ExceptionHandler(BusinessException.class)
     public String handleBusinessException(BusinessException exception, HttpServletRequest request,
                                           RedirectAttributes redirectAttributes) {
@@ -61,7 +69,8 @@ public class GlobalExceptionHandler {
         return "error/403";
     }
 
-    @ExceptionHandler({ MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class })
+    @ExceptionHandler({ MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class,
+            org.springframework.beans.InvalidPropertyException.class })
     public String handleBadRequest(Exception exception, HttpServletResponse response, Model model) {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         model.addAttribute("errorTitle", "请求参数有误");

@@ -4,12 +4,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Locale;
+import java.util.Objects;
 
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
@@ -49,6 +49,9 @@ public class ApplicationService {
     private final EmployeeRepository employeeRepository;
     private final WorkflowService workflowService;
     private final NotificationService notificationService;
+    private final RequestDocuments documents;
+    private final RequestRules rules;
+    private final ExecutionService execution;
     private final ApprovalRouting routing;
     private final AuditService auditService;
 
@@ -57,7 +60,11 @@ public class ApplicationService {
                               EmployeeRepository employeeRepository,
                               WorkflowService workflowService,
                               NotificationService notificationService,
-                              AuditService auditService, ApprovalRouting routing) {
+                              AuditService auditService, ApprovalRouting routing,
+                              RequestDocuments documents, RequestRules rules, ExecutionService execution) {
+        this.execution = execution;
+        this.documents = documents;
+        this.rules = rules;
         this.routing = routing;
         this.applicationRepository = applicationRepository;
         this.taskRepository = taskRepository;
@@ -89,27 +96,35 @@ public class ApplicationService {
         if (form.getPriority() == null) {
             form.setPriority(Priority.NORMAL);
         }
+        String data = rules.normalize(form);
+        var uploads = documents.uploads(form);
+        String fingerprint = documents.fingerprint(form, uploads);
         normalizeAndValidate(form);
         String submissionId = form.getSubmissionId() == null ? null : form.getSubmissionId().toString();
         if (submissionId != null) {
             var existing = applicationRepository.findByApplicantIdAndSubmissionId(applicantId, submissionId);
             if (existing.isPresent()) {
-                if (sameRequest(existing.get(), form)) return existing.get().getId();
+                if (sameRequest(existing.get(), form, data, fingerprint)) return existing.get().getId();
                 throw new BusinessException("此表单已提交，请从申请中心重新发起");
             }
         } else {
             // 兼容没有提交标识的旧表单。新表单每次打开都携带独立 UUID。
             var retry = applicationRepository.findByApplicantIdAndSubmissionIdIsNullAndCreatedAtAfter(
                     applicantId, LocalDateTime.now().minusSeconds(30)).stream()
-                    .filter(app -> sameRequest(app, form)).findFirst();
+                    .filter(app -> sameRequest(app, form, data, fingerprint)).findFirst();
             if (retry.isPresent()) return retry.get().getId();
         }
 
+        rules.checkLinks(form, applicantId);
         List<ApprovalFlowStep> steps = workflowService.getEnabledSteps(form.getType());
         routing.validate(steps, applicant);
 
         ApprovalApplication application = new ApprovalApplication();
         application.setSubmissionId(submissionId);
+        application.setBusinessData(data);
+        application.setFileFingerprint(fingerprint);
+        application.setPreviousId(form.getPreviousId());
+        application.setTripId(form.getTripId());
         application.setType(form.getType());
         application.setTitle(form.getTitle().trim());
         application.setReason(form.getReason().trim());
@@ -128,6 +143,9 @@ public class ApplicationService {
                 + String.format("%05d", application.getId()));
         applicationRepository.save(application);
 
+        rules.reserveInvoices(application.getId(), form);
+        documents.publish(applicantId, application.getId(), form, uploads);
+
         List<ApprovalTask> tasks = new ArrayList<>();
         for (int i = 0; i < steps.size(); i++) {
             ApprovalFlowStep step = steps.get(i);
@@ -140,6 +158,7 @@ public class ApplicationService {
             tasks.add(task);
         }
         ApprovalTask firstTask = tasks.get(0);
+        firstTask.setActivatedAt(now);
         List<Employee> recipients = routing.assign(firstTask);
         taskRepository.saveAll(tasks);
         String title = "待办审批：" + applicant.getFullName() + "的" + application.getType().getLabel();
@@ -197,25 +216,30 @@ public class ApplicationService {
         boolean involved = tasks.stream()
                 .filter(task -> task.getStatus() != TaskStatus.WAITING && task.getStatus() != TaskStatus.CANCELLED)
                 .anyMatch(task -> isCandidate(task, actor, false));
-        if (!applicant && !privileged && !involved) {
+        boolean custodian = execution.canStamp(application, actor);
+        if (!applicant && !privileged && !involved && !custodian) {
             throw new BusinessException("您没有查看该申请的权限");
         }
 
         ApplicationDetailView view = new ApplicationDetailView();
         view.setApplication(application);
         view.setTasks(tasks);
+        // 角色汇总、管理查阅、历史经办不自动获得材料下载权。
+        Long actionable = tasks.stream().filter(task -> task.getStatus() == TaskStatus.PENDING)
+                .filter(task -> routing.mayAct(task, actor)).map(ApprovalTask::getId).findFirst().orElse(null);
+        boolean permitted = switch (application.getType()) {
+            case EXPENSE -> actor.getRole() == Role.FINANCE;
+            case LEAVE -> actor.getRole() == Role.HR;
+            case TRIP, PROCUREMENT, SEAL -> true;
+        };
+        view.setCanReadFiles(applicant || custodian || (actionable != null && permitted));
         view.setCanWithdraw(applicant && application.getStatus() == ApplicationStatus.PENDING);
         view.setRejectedTask(tasks.stream()
-                .filter(task -> task.getStatus() == TaskStatus.REJECTED)
+                .filter(task -> task.getStatus() == TaskStatus.REJECTED || task.getStatus() == TaskStatus.RETURNED)
                 .findFirst().orElse(null));
 
         if (application.getStatus() == ApplicationStatus.PENDING) {
-            Long actionableTaskId = tasks.stream()
-                    .filter(task -> task.getStatus() == TaskStatus.PENDING)
-                    .filter(task -> isCandidate(task, actor, true))
-                    .map(ApprovalTask::getId)
-                    .findFirst().orElse(null);
-            view.setActionableTaskId(actionableTaskId);
+            view.setActionableTaskId(actionable);
         }
         return view;
     }
@@ -245,6 +269,7 @@ public class ApplicationService {
             }
         }
         notificationService.closeTodos(application, null, "已撤回");
+        rules.releaseInvoices(applicationId);
         application.setStatus(ApplicationStatus.WITHDRAWN);
         application.setCompletedAt(LocalDateTime.now());
         applicationRepository.save(application);
@@ -262,9 +287,13 @@ public class ApplicationService {
         return applicationRepository.findTop5ByApplicantIdOrderByCreatedAtDesc(actorId);
     }
 
-    private boolean sameRequest(ApprovalApplication app, ApplicationForm form) {
+    private boolean sameRequest(ApprovalApplication app, ApplicationForm form, String data, String fingerprint) {
         return app.getType() == form.getType() && app.getPriority() == form.getPriority()
                 && app.getTitle().equals(form.getTitle().trim()) && app.getReason().equals(form.getReason().trim())
+                && Objects.equals(app.getPreviousId(), form.getPreviousId())
+                && Objects.equals(app.getTripId(), form.getTripId())
+                && Objects.equals(app.getBusinessData() == null ? documents.encode(documents.decode(null)) : app.getBusinessData(), data)
+                && Objects.equals(app.getFileFingerprint(), fingerprint)
                 && Objects.equals(app.getAmount(), form.getAmount())
                 && Objects.equals(app.getStartDate(), form.getStartDate())
                 && Objects.equals(app.getEndDate(), form.getEndDate());
@@ -283,6 +312,9 @@ public class ApplicationService {
         if (type.requiresAmount()) {
             if (form.getAmount() == null || form.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
                 throw new BusinessException("请填写大于 0 的申请金额");
+            }
+            if (form.getAmount().compareTo(new BigDecimal("9999999999.99")) > 0) {
+                throw new BusinessException("申请金额超出上限");
             }
             if (form.getAmount().stripTrailingZeros().scale() > 2) {
                 throw new BusinessException("申请金额最多保留两位小数");
@@ -318,14 +350,36 @@ public class ApplicationService {
      */
     public boolean isCandidate(ApprovalTask task, Employee actor, boolean actionable) {
         if (actionable) return routing.mayAct(task, actor);
+        if (task.getStatus() == TaskStatus.PENDING) return routing.mayAct(task, actor);
         if (task.getApprover() != null) {
             return task.getApprover().getId().equals(actor.getId());
         }
-        return task.getApproverRole() != Role.MANAGER && task.getApproverRole() == actor.getRole();
+        return false;
     }
 
     private Employee getEmployee(Long id) {
         return employeeRepository.findById(id)
                 .orElseThrow(() -> new BusinessException("员工账号不存在"));
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
+    public void remind(Long id, Long owner, Long taskId) {
+        var app = applicationRepository.findByIdForUpdate(id)
+                .filter(a -> a.getApplicant().getId().equals(owner) && a.getStatus() == ApplicationStatus.PENDING)
+                .orElseThrow(() -> new BusinessException("只能催办本人审批中的申请"));
+        var task = taskRepository.findByIdForUpdate(taskId)
+                .filter(t -> t.getApplication().getId().equals(id) && t.getStatus() == TaskStatus.PENDING)
+                .orElseThrow(() -> new BusinessException("当前节点已变更，请刷新页面"));
+        LocalDateTime now = LocalDateTime.now();
+        if (task.getRemindedAt() != null && task.getRemindedAt().plusMinutes(30).isAfter(now)) {
+            throw new BusinessException("已发送提醒，30 分钟内无需重复催办");
+        }
+        var recipients = routing.assign(task);
+        notificationService.notifyTaskCandidates(recipients, "催办提醒：" + app.getTitle(),
+                app.getApplicantName() + " 提醒您处理「" + task.getStepName() + "」。",
+                NotificationType.TODO, "/applications/" + id);
+        task.setRemindedAt(now);
+        auditService.record(app.getApplicant(), "催办", "申请", id, "提醒处理「" + task.getStepName() + "」");
     }
 }
