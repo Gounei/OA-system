@@ -50,7 +50,7 @@ sh ./mvnw spring-boot:run
 .\mvnw.cmd spring-boot:run
 ```
 
-打开 [本地登录页](http://127.0.0.1:8090/login)，用 `zhangwei` / `123456` 登录即可发起申请。首次启动会在 `data/flowoa.mv.db` 初始化 6 个部门、11 名员工、5 套流程和示例申请。再次启动会保留已有数据。
+打开 [本地登录页](http://127.0.0.1:8090/login)，可直接用 `zhangwei` / `123456` 登录，或等待「统一身份认证」按钮可用后进入单点登录。首次启动会在 `data/flowoa.mv.db` 初始化 6 个部门、11 名员工、5 套流程和示例申请。再次启动会保留已有数据。
 
 <details>
 <summary>查看登录页</summary>
@@ -85,15 +85,13 @@ java -jar target/flowoa-1.0.0.jar
 
 ## 单点登录演示
 
-macOS 可双击 [start-sso.command](start-sso.command)。macOS 和 Linux 也可在仓库根目录执行以下命令，一次启动 FlowOA、Keycloak 和独立的员工服务门户。
+**直接启动 OA 即可。** 在 IDE 运行 `FlowOaApplication`、使用上面的 Maven 命令或运行打包后的 JAR，默认本机演示环境都会在后台准备 Keycloak 和独立的员工服务门户。首次使用需联网下载并校验 Keycloak，后续复用本机缓存。无需 Docker。准备期间，账号密码登录可以正常使用。
 
-```bash
-./start-sso.sh
-```
+1. 打开 [8090 登录页](http://127.0.0.1:8090/login)，点击「统一身份认证」，使用 `zhangwei` / `123456` 登录。
+2. 从工作台打开「员工服务门户」，无需再次输入密码。
+3. 从任一应用退出并刷新另一端，确认已退出。
 
-准备 JDK 21，首次启动需要联网，无需 Docker。打开 [演示登录页](http://127.0.0.1:18090/login)，点击「统一身份认证」，用 `zhangwei` / `123456` 登录。从工作台打开「员工服务门户」无需再输入密码。从任一应用退出后，刷新另一端会要求重新登录。
-
-演示保留账号密码登录，使用独立内存库。按 Ctrl+C 或运行 `./start-sso.sh stop` 停止，重启后演示数据重置。更多账号、截图、流程图和验证方法见 [单点登录演示指南](docs/SSO.md)。
+两种登录方式使用同一个 OA 数据库。正常停止 OA 时，其启动的两个服务也会退出。只想运行 OA 时，可在启动前设置 `OA_SSO_ENABLED=false`。账号、配置范围、端口冲突和隔离测试详见 [单点登录指南](docs/SSO.md)。
 
 ## 演示账号
 

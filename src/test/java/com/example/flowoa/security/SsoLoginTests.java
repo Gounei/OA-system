@@ -13,6 +13,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
@@ -24,19 +25,24 @@ import com.example.flowoa.domain.Department;
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.Role;
 import com.example.flowoa.repository.EmployeeRepository;
+import com.example.flowoa.sso.LocalSsoServices;
 
 class SsoLoginTests {
     private static final String ISSUER = "https://login.example.org";
     private final EmployeeRepository employees = mock(EmployeeRepository.class);
 
+    private final LocalSsoServices services = mock(LocalSsoServices.class);
+    private final BCryptPasswordEncoder passwords = new BCryptPasswordEncoder(4);
+
     private SsoLogin login(String database) {
+        when(services.ready()).thenReturn(true);
         var client = ClientRegistration.withRegistrationId("keycloak")
                 .clientId("flow-oa").authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                 .issuerUri(ISSUER).redirectUri("https://oa.example.org/callback")
                 .authorizationUri(ISSUER + "/auth").tokenUri(ISSUER + "/token").build();
         return new SsoLogin(new InMemoryClientRegistrationRepository(client), employees,
-                new SsoAccounts("https://portal.example.org", Map.of("employee-id", "zhangwei")),
-                18090, new MockHttpServletRequest(), database);
+                new SsoAccounts(Map.of("employee-id", "zhangwei")),
+                services, new MockHttpServletRequest(), passwords, database);
     }
 
     private DefaultOidcUser identity(String issuer, String subject) {
@@ -80,8 +86,22 @@ class SsoLoginTests {
     }
 
     @Test
-    void demoCannotUsePersistentDatabase() {
-        assertThatThrownBy(() -> login("jdbc:h2:file:./data/flowoa"))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("H2 内存数据库");
+    void persistedDemoAccountCannotUsePublicCredentialsAfterPasswordChange() {
+        var sso = login("jdbc:h2:file:./data/flowoa");
+        var employee = new Employee();
+        employee.setUsername("zhangwei");
+        employee.setPasswordHash(passwords.encode("123456"));
+        when(employees.findByUsername("zhangwei")).thenReturn(Optional.of(employee));
+        assertThat(sso.activeEmployee(ISSUER, "employee-id")).contains(employee);
+        employee.setPasswordHash(passwords.encode("changedInTest42"));
+        assertThat(sso.activeEmployee(ISSUER, "employee-id")).isEmpty();
+    }
+
+    @Test
+    void cannotUseUnmanagedIssuerWhenProcessIsUnavailable() {
+        var sso = login("jdbc:h2:mem:test");
+        when(services.ready()).thenReturn(false);
+        assertThat(sso.activeEmployee(ISSUER, "employee-id")).isEmpty();
+        verifyNoInteractions(employees);
     }
 }

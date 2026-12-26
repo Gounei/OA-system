@@ -2,20 +2,20 @@ package com.example.flowoa.web;
 
 import java.util.Optional;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
-
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.bind.annotation.RequestAttribute;
 
 import com.example.flowoa.repository.DirectMessageRepository;
 import com.example.flowoa.security.OaOidcUser;
 import com.example.flowoa.security.OaUserDetails;
-import com.example.flowoa.security.SsoAccounts;
 import com.example.flowoa.service.ApprovalService;
 import com.example.flowoa.service.NotificationService;
+import com.example.flowoa.sso.LocalSsoServices;
 
 /**
  * 为所有登录后的页面注入当前用户、待办数量和未读消息数量。
@@ -27,10 +27,10 @@ public class GlobalModelAdvice {
     private final ApprovalService approvalService;
 
     private final DirectMessageRepository messages;
-    private final Optional<SsoAccounts> sso;
+    private final Optional<LocalSsoServices> sso;
 
     public GlobalModelAdvice(NotificationService notificationService, ApprovalService approvalService,
-                             DirectMessageRepository messages, Optional<SsoAccounts> sso) {
+                             DirectMessageRepository messages, Optional<LocalSsoServices> sso) {
         this.sso = sso;
         this.messages = messages;
         this.notificationService = notificationService;
@@ -40,9 +40,17 @@ public class GlobalModelAdvice {
     @ModelAttribute
     public void addCommonAttributes(Model model, HttpServletRequest request, @AuthenticationPrincipal OaUserDetails user,
                                     @RequestAttribute(required = false) OaUserDetails currentProfile) {
-        model.addAttribute("ssoEnabled", sso.isPresent());
-        model.addAttribute("ssoAuthenticated", user instanceof OaOidcUser);
-        sso.ifPresent(config -> model.addAttribute("ssoPortalUrl", config.portalUrl()));
+        String state = sso.map(LocalSsoServices::state).orElse("off");
+        model.addAttribute("ssoEnabled", "ready".equals(state));
+        model.addAttribute("ssoStarting", "starting".equals(state));
+        model.addAttribute("ssoAuthenticated", "ready".equals(state) && user instanceof OaOidcUser);
+        sso.ifPresent(services -> {
+            if ("/login".equals(request.getServletPath())) {
+                String switchAccount = request.getParameter("ssoError") != null ? "?switch=true" : "";
+                model.addAttribute("ssoLoginUrl", services.oaUrl() + "/oauth2/authorization/keycloak" + switchAccount);
+            }
+            model.addAttribute("ssoPortalUrl", services.portalUrl());
+        });
         if (user == null || request.getServletPath().startsWith("/api/chat")) {
             return;
         }

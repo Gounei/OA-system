@@ -4,3 +4,12 @@ server:
 
 oa:
   seal-custodian: admin
+  sso:
+    enabled: ${OA_SSO_ENABLED:true}
+    idp-port: ${SSO_IDP_PORT:18080}
+    portal-port: ${SSO_PORTAL_PORT:18092}
+    # 只绑定本机 Keycloak 的固定主体 ID，不按用户名或邮箱认领身份。
+    accounts:
+      10000000-0000-4000-8000-000000000001: admin
+      10000000-0000-4000-8000-000000000002: zhangwei
+      10000000-0000-4000-8000-000000000003: manager

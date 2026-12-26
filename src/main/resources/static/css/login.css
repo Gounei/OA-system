@@ -67,6 +67,7 @@
 .password-toggle .icon { width: 18px; height: 18px; }
 .login-submit { margin-top: 6px; min-height: 48px; }
 .sso-login { margin-top: 12px; min-height: 48px; }
+.sso-login[aria-disabled="true"] { color: var(--muted); background: var(--surface-soft); border-color: var(--line); box-shadow: none; pointer-events: none; }
 .login-footnote { grid-row: -2; align-self: end; margin: 0; text-align: center; color: var(--muted-2); font-size: 12px; }
 @media (max-height: 820px) {
     .login-card-head { margin-bottom: 21px; }

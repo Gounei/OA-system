@@ -1,4 +1,4 @@
-// 启动本地 SSO 演示后运行 node src/test/browser/sso.cjs。默认只使用预置账号验证登录。
+// 启动本地 OA 后运行 node src/test/browser/sso.cjs。默认使用 8090 的预置账号验证登录。
 // 仅全新内存演示库可选 SSO_TEST_DISABLE=1，临时停用张伟并在 finally 中恢复。
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
@@ -9,10 +9,10 @@ function localOrigin(name, fallback, host = '127.0.0.1') {
     return 'http://' + host + ':' + port;
 }
 
-const oa = localOrigin('SSO_OA_PORT', 18090);
+const oa = localOrigin('SSO_OA_PORT', 8090);
 const idp = localOrigin('SSO_IDP_PORT', 18080);
 const portal = localOrigin('SSO_PORTAL_PORT', 18092, 'localhost');
-const login = 'a[href="/oauth2/authorization/keycloak"]';
+const login = 'a.sso-login[href$="/oauth2/authorization/keycloak"]';
 const logout = 'form[action="/logout"] button[type="submit"]';
 
 async function expectIdentityLogin(page) {
@@ -80,7 +80,20 @@ async function checkEmployee(context) {
         }
     });
     const page = await context.newPage();
-    await signIn(page, 'zhangwei', '123456');
+    // 从 localhost 打开登录页，授权请求与回调都应在 OA 的 127.0.0.1 域下建立会话。
+    await page.goto(localOrigin('SSO_OA_PORT', 8090, 'localhost') + '/login');
+    assert.ok(await page.isVisible('.sso-login'), '当前实例未启用 SSO');
+    assert.ok(await page.isEnabled('.login-submit'), '本地密码登录不应受统一认证启动影响');
+    await page.fill('#username', 'zhangwei');
+    await page.fill('#password', '123456');
+    await page.waitForFunction(() => !document.querySelector('.sso-login[aria-disabled="true"]'),
+        null, { timeout: 240000 });
+    assert.ok(await page.isVisible(login), '统一认证启动失败，检查本机服务日志');
+    assert.equal(await page.inputValue('#username'), 'zhangwei');
+    assert.equal(await page.inputValue('#password'), '123456');
+    assert.equal(await page.locator(login).evaluate(link => link.href), oa + '/oauth2/authorization/keycloak');
+    await page.click(login);
+    await enterCredentials(page, 'zhangwei', '123456');
     await page.waitForURL(oa + '/dashboard');
     assert.equal(await page.innerText('.account-label strong'), '张伟');
     const forbidden = await page.goto(oa + '/manage');
@@ -157,7 +170,7 @@ async function checkUnbound(context) {
     assert.equal(denied.status(), 403, '未绑定员工也不能进入独立门户');
     assert.match(await other.innerText('body'), /无法访问员工服务门户/);
     assert.ok(await other.isHidden('a[href="/card.vcf"]'));
-    await page.click('a[href="/oauth2/authorization/keycloak?switch=true"]');
+    await page.click('a.sso-login[href$="/oauth2/authorization/keycloak?switch=true"]');
     // Keycloak 会先显示上次使用的账号，点击更换账号后可以输入其他用户名。
     if (await page.locator('#reset-login').isVisible()) await page.click('#reset-login');
     await enterCredentials(page, 'zhangwei', '123456');
@@ -219,7 +232,7 @@ async function checkDisable(context) {
     const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined,
         channel: process.env.CHROME_PATH ? undefined : 'chrome', headless: true });
     try {
-        const tests = [checkLocal, checkEmployee, checkAdmin, checkUnbound];
+        const tests = [checkEmployee, checkLocal, checkAdmin, checkUnbound];
         if (process.env.SSO_TEST_DISABLE === '1') tests.push(checkDisable);
         for (const test of tests) {
             const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });

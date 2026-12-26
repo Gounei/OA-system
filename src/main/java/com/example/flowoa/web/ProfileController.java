@@ -1,6 +1,14 @@
 package com.example.flowoa.web;
 
+import java.util.Optional;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -8,17 +16,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
-import org.springframework.security.core.Authentication;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import com.example.flowoa.dto.ChangePasswordForm;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.security.OaUserDetails;
+import com.example.flowoa.security.SsoLogin;
 import com.example.flowoa.service.EmployeeService;
-
-import jakarta.validation.Valid;
 
 @Controller
 @RequestMapping("/profile")
@@ -26,8 +29,16 @@ public class ProfileController {
 
     private final EmployeeService employeeService;
 
-    public ProfileController(EmployeeService employeeService) {
+    private final Optional<SsoLogin> sso;
+
+    public ProfileController(EmployeeService employeeService, Optional<SsoLogin> sso) {
         this.employeeService = employeeService;
+        this.sso = sso;
+    }
+
+    @ModelAttribute("usesDemoPassword")
+    boolean usesDemoPassword(@AuthenticationPrincipal OaUserDetails user) {
+        return sso.map(login -> login.usesDemoPassword(user.getUsername())).orElse(false);
     }
 
     @GetMapping

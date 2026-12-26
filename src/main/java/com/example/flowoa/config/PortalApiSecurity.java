@@ -1,8 +1,8 @@
 package com.example.flowoa.config;
 
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
@@ -10,9 +10,11 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
+import com.example.flowoa.sso.LocalSsoCondition;
+
 /** 名片接口只接受门户的访问令牌，不能用 OA 浏览器 Cookie 代替。 */
 @Configuration
-@Profile("sso & demo & !prod & !mysql")
+@Conditional(LocalSsoCondition.class)
 public class PortalApiSecurity {
     @Bean
     @Order(1)

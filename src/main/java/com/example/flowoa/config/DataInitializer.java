@@ -43,6 +43,10 @@ import com.example.flowoa.repository.NotificationRepository;
 @Component
 public class DataInitializer implements CommandLineRunner {
 
+    // 仅绑定仍在使用预置凭据的本机演示账号，避免用公开的认证中心密码进入已改密的文件库账号。
+    public static final Map<String, String> DEMO_SSO_PASSWORDS = Map.of(
+            "zhangwei", "123456", "admin", "admin123", "manager", "manager123");
+
     private static final DateTimeFormatter NUMBER_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     private final DepartmentRepository departmentRepository;
@@ -133,7 +137,7 @@ public class DataInitializer implements CommandLineRunner {
 
     private Map<String, Employee> seedEmployees(Map<String, Department> departments) {
         Map<String, Employee> employees = new HashMap<>();
-        employees.put("admin", employee("admin", "admin123", "陈明远", "admin@flowoa.local", "13800000001",
+        employees.put("admin", employee("admin", DEMO_SSO_PASSWORDS.get("admin"), "陈明远", "admin@flowoa.local", "13800000001",
                 "系统管理员", Role.ADMIN, departments.get("GM")));
         employees.put("admin2", employee("admin2", "admin123", "顾清和", "admin2@flowoa.local", "13800000009",
                 "系统管理员", Role.ADMIN, departments.get("GM")));
@@ -141,7 +145,7 @@ public class DataInitializer implements CommandLineRunner {
                 "人事专员", Role.HR, departments.get("HR")));
         employees.put("hr2", employee("hr2", "hr123", "苏婉清", "hr2@flowoa.local", "13800000010",
                 "人事专员", Role.HR, departments.get("HR")));
-        employees.put("manager", employee("manager", "manager123", "周启航", "manager@flowoa.local", "13800000003",
+        employees.put("manager", employee("manager", DEMO_SSO_PASSWORDS.get("manager"), "周启航", "manager@flowoa.local", "13800000003",
                 "技术部经理", Role.MANAGER, departments.get("TECH")));
         employees.put("manager2", employee("manager2", "manager123", "赵文博", "manager2@flowoa.local", "13800000004",
                 "市场部经理", Role.MANAGER, departments.get("MKT")));
@@ -149,7 +153,7 @@ public class DataInitializer implements CommandLineRunner {
                 "财务专员", Role.FINANCE, departments.get("FIN")));
         employees.put("finance2", employee("finance2", "finance123", "方致远", "finance2@flowoa.local", "13800000011",
                 "财务专员", Role.FINANCE, departments.get("FIN")));
-        employees.put("zhangwei", employee("zhangwei", "123456", "张伟", "zhangwei@flowoa.local", "13800000006",
+        employees.put("zhangwei", employee("zhangwei", DEMO_SSO_PASSWORDS.get("zhangwei"), "张伟", "zhangwei@flowoa.local", "13800000006",
                 "Java 开发工程师", Role.EMPLOYEE, departments.get("TECH")));
         employees.put("lina", employee("lina", "123456", "李娜", "lina@flowoa.local", "13800000007",
                 "市场策划专员", Role.EMPLOYEE, departments.get("MKT")));

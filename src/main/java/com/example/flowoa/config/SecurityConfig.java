@@ -35,7 +35,7 @@ public class SecurityConfig {
                 .userDetailsService(userDetailsService)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/css/**", "/js/**", "/img/**", "/icons.svg", "/favicon.svg").permitAll()
-                        .requestMatchers("/login", "/error", "/403").permitAll()
+                        .requestMatchers("/login", "/login/sso-status", "/error", "/403").permitAll()
                         .requestMatchers("/payments/**").hasRole("FINANCE")
                         .requestMatchers("/employees/**", "/departments/**", "/manage", "/delegations/**", "/roles").hasAnyRole("ADMIN", "HR")
                         .requestMatchers("/workflow/**", "/audit/**", "/admin/**").hasRole("ADMIN")

@@ -7,12 +7,17 @@ server:
         same-site: lax
 
 portal:
-  oa-url: http://127.0.0.1:${SSO_OA_PORT:18090}
+  oa-url: http://127.0.0.1:${SSO_OA_PORT:8090}
   issuer: http://127.0.0.1:${SSO_IDP_PORT:18080}/realms/flowoa
 
 spring:
   application:
     name: flow-portal
+  thymeleaf:
+    prefix: classpath:/portal/templates/
+  web:
+    resources:
+      static-locations: classpath:/portal/static/
   security:
     oauth2:
       client:

@@ -25,13 +25,16 @@
         </div>
     </section>
     <main class="login-panel">
-        <div class="login-card" th:with="ssoError=${ssoEnabled == true and param.ssoError != null},
+        <div class="login-card" th:with="pending=${ssoStarting == true and ssoEnabled != true},
+                                         ssoHint='使用员工账号或统一身份认证登录',
+                                         ssoError=${(ssoEnabled == true or pending) and param.ssoError != null},
                                          showStatus=${param.error == null and param.expired == null and !ssoError and (param.logout != null or param.changed != null)},
                                          loggedOut=${showStatus and param.changed == null}">
             <div class="login-card-head">
                 <h2>登录 FlowOA</h2>
                 <p th:if="${!showStatus or loggedOut}"
-                   th:text="${ssoEnabled == true ? '使用员工账号或统一身份认证登录' : '使用员工账号和密码进入工作台'}"></p>
+                   th:data-ready-hint="${pending ? ssoHint : null}"
+                   th:text="${ssoEnabled == true ? ssoHint : '使用员工账号和密码进入工作台'}"></p>
                 <p th:if="${showStatus}" id="loginStatus" role="status" th:classappend="${loggedOut} ? 'logout-toast'">
                     <svg th:if="${loggedOut}" class="icon" aria-hidden="true"><use href="/icons.svg#check"></use></svg>
                     <span th:text="${loggedOut ? '已安全退出登录' : '密码已更新，请使用新密码登录。'}"></span>
@@ -77,10 +80,12 @@
                     <svg class="icon"><use href="/icons.svg#arrow-up-right"></use></svg>
                 </button>
             </form>
-            <a th:if="${ssoEnabled == true}" class="btn btn-secondary btn-lg btn-block sso-login"
-               th:href="${ssoError} ? @{/oauth2/authorization/keycloak(switch=true)} : @{/oauth2/authorization/keycloak}">
+            <a th:if="${ssoEnabled == true or pending}" class="btn btn-secondary btn-lg btn-block sso-login"
+               th:data-login-url="${pending ? ssoLoginUrl : null}" role="link"
+               th:attr="href=${pending ? null : ssoLoginUrl},aria-disabled=${pending ? 'true' : null}">
                 <svg class="icon" aria-hidden="true"><use href="/icons.svg#building"></use></svg>
-                <span th:text="${ssoError ? '切换统一身份账号' : '统一身份认证'}"></span>
+                <span aria-live="polite" th:with="label=${ssoError ? '切换统一身份账号' : '统一身份认证'}"
+                      th:data-ready-label="${pending ? label : null}" th:text="${pending ? '统一身份认证启动中…' : label}"></span>
             </a>
         </div>
 
@@ -89,5 +94,6 @@
 </div>
 <script th:src="@{/js/validation.js}"></script>
 <script th:src="@{/js/app.js}"></script>
+<script th:if="${ssoStarting == true}" th:src="@{/js/login.js}"></script>
 </body>
 </html>

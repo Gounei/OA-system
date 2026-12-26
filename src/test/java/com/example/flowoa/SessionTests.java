@@ -52,6 +52,12 @@ class SessionTests {
     }
 
     @Test
+    void testProfileNeverBootsAnIdentityProvider() throws Exception {
+        assertThat(loginPage("/login/sso-status")).contains("\"state\":\"off\"");
+        assertThat(loginPage("/login")).doesNotContain("统一身份认证", "/js/login.js");
+    }
+
+    @Test
     void logoutShowsStatusAndKeepsTheLoginHint() throws Exception {
         var session = login("123456");
         mvc.perform(post("/logout").session(session).with(csrf())).andExpect(redirectedUrl("/login?logout"));

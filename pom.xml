@@ -132,6 +132,9 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <mainClass>com.example.flowoa.FlowOaApplication</mainClass>
+                </configuration>
             </plugin>
         </plugins>
     </build>

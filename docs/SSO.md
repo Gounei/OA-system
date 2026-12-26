@@ -1,26 +1,32 @@
 # FlowOA 单点登录演示
 
-在本机运行 FlowOA、Keycloak 和员工服务门户。首次从 OA 进入统一认证，输入一次密码即可访问两个应用。退出任一应用后，另一个应用在下一次请求时也会要求登录。
+在本机运行 FlowOA、Keycloak 和员工服务门户。从 OA 进入统一认证，输入一次密码即可访问两个应用。退出任一应用后，另一个应用在下一次请求时也会要求登录。
 
-## 一键启动
+## 启动与停止
 
-准备 JDK 21 和 Bash、curl、unzip、OpenSSL。macOS 可双击仓库根目录的 [start-sso.command](../start-sso.command)，启动后自动打开登录页。macOS 和 Linux 也可在仓库根目录运行下列命令。
+准备 JDK 21。在 IDE 直接运行 [FlowOaApplication](../src/main/java/com/example/flowoa/FlowOaApplication.java)，或从仓库根目录选择一种常规启动方式。
 
-```bash
-./start-sso.sh
-```
+| 环境 | 命令 |
+| --- | --- |
+| macOS / Linux | `sh ./mvnw spring-boot:run` |
+| Windows PowerShell | `.\mvnw.cmd spring-boot:run` |
+| 已有打包产物 | `java -jar target/flowoa-1.0.0.jar` |
 
-脚本优先使用本机 Maven，找不到时使用项目自带的 Maven Wrapper。首次启动需联网下载 Keycloak 26.8.4 和缺少的 Maven 依赖。脚本校验下载包的 SHA-256，之后复用缓存。无需 Docker、外部身份服务、MySQL 或 Redis。演示前建议在同一台电脑和同一份仓库先完整启动一次。
+打开 [FlowOA 登录页](http://127.0.0.1:8090/login)。普通登录可以立即使用。认证服务在后台准备，页面会自动启用「统一身份认证」，无需刷新。两种登录方式读写同一份 `data/flowoa.mv.db`。建议始终从同一个工作目录启动，避免相对路径指向其他数据库。
 
-看到终端打印登录地址后，打开 [FlowOA 登录页](http://127.0.0.1:18090/login)。保留终端窗口。按 Ctrl+C 或在另一个终端执行 `./start-sso.sh stop` 可停止三个服务。重启后演示库、会话和上传文件会重置，普通启动的 `data/flowoa.mv.db` 保持不变。
+[本地服务管理器](../src/main/java/com/example/flowoa/sso/LocalSsoServices.java) 在 OA 就绪后启动 Keycloak 和独立的门户 JVM。第一次需联网下载 Keycloak 26.8.4（约 166 MiB）并校验 SHA-256，后续使用 `~/.cache/flowoa-sso/local/` 中的缓存。门户和认证配置随 OA 一起打包。无需 Docker、单独构建门户或手动运行认证脚本。
+
+在 IDE 停止项目或在终端按 Ctrl+C，OA 会关闭本次启动的门户与认证中心。OA 业务数据保留，Keycloak 使用内存存储，重启后需要重新登录。
+
+macOS 也可以双击 [start-sso.command](../start-sso.command) 打开同一个 OA 入口。若已经运行，快捷方式只打开浏览器。使用快捷方式启动的项目也可通过 `./start-sso.sh stop` 停止。
 
 | 服务 | 本机入口 | 用途 |
 | --- | --- | --- |
-| FlowOA | [127.0.0.1:18090](http://127.0.0.1:18090/login) | 保留员工账号密码登录，增加「统一身份认证」 |
+| FlowOA | [127.0.0.1:8090](http://127.0.0.1:8090/login) | 保留员工账号密码登录，增加「统一身份认证」 |
 | Keycloak | [127.0.0.1:18080](http://127.0.0.1:18080/realms/flowoa/.well-known/openid-configuration) | 身份认证、授权码签发和会话管理，链接为协议发现文档 |
 | 员工服务门户 | [localhost:18092](http://localhost:18092/) | 查看本人档案、下载电子名片，独立进程和会话 |
 
-**浏览器设置**　OA 使用 `127.0.0.1`，门户使用 `localhost`。请保留脚本给出的主机名，两端用同一浏览器配置打开。若同时运行普通版 OA，建议给演示单独使用一个无痕窗口。不同端口下同名的会话 Cookie 可能相互覆盖。
+浏览器访问门户时请保留 `localhost`，OA 的统一认证回调使用 `127.0.0.1`。两个应用用不同主机名隔离会话 Cookie。从 `localhost:8090/login` 点击统一认证也会自动切换到正确的回调主机。
 
 ## 演示账号
 
@@ -31,7 +37,7 @@
 | `admin` | `admin123` | 陈明远，系统管理员。可访问管理后台和登录审计 |
 | `visitor` | `visitor123` | 仅在认证中心存在，两个应用均拒绝访问 |
 
-前三个账号的 OA 本地初始密码与上表一致，两套密码分别管理。个人中心修改本地密码不会修改 Keycloak 密码。其他 [OA 演示账号](../README.md#演示账号) 仍可使用本地密码登录。
+前三个账号的 OA 本地初始密码与上表一致。为保护已修改密码的账号，文件库中只有仍使用预置密码、已启用且无需强制改密的演示员工可使用对应的统一身份。修改本地密码后，原有公开演示凭据无法继续登录该员工账号。其他 [OA 演示账号](../README.md#演示账号) 仍可使用本地密码登录。
 
 ## 现场走一遍
 
@@ -51,8 +57,8 @@
 | 操作 | 检查结果 |
 | --- | --- |
 | 用 `visitor` 统一登录 | OA 拒绝访问。点「切换统一身份账号」，若认证中心显示上次账号，点「更换账号」输入其他账号 |
-| 分别用 `zhangwei` 和 `admin` 访问 [管理后台](http://127.0.0.1:18090/manage) | 普通员工返回 403，管理员可以进入 |
-| 在独立浏览器会话中用管理员停用张伟，再刷新张伟已登录的 OA 和门户 | OA 会话失效，门户页面和名片下载都返回 403。演示后恢复账号或重启 |
+| 分别用 `zhangwei` 和 `admin` 访问 [管理后台](http://127.0.0.1:8090/manage) | 普通员工返回 403，管理员可以进入 |
+| 仅在下方隔离的内存库中，用另一浏览器会话的管理员停用张伟，再刷新张伟已登录的 OA 和门户 | OA 会话失效，门户页面和名片下载都返回 403。演示后恢复账号或重启 |
 | 仅携带 OA 登录 Cookie 请求 `GET /api/sso/me` | 返回 401，要求门户的访问令牌 |
 | 查看管理后台的审计日志 | 统一认证登录记录标明「通过统一身份认证登录」 |
 
@@ -84,22 +90,27 @@ sequenceDiagram
     IdP->>Portal: 后台通知注销关联会话
 ```
 
-- **认证**　[Keycloak 配置](../sso/flowoa-realm.json) 在启动时[导入](https://www.keycloak.org/server/importExport)。两个独立的 OIDC 客户端 `flow-oa` 和 `flow-portal` 都使用授权码模式与 PKCE S256，拥有独立的回调地址和随机生成的客户端密钥。
-- **员工绑定**　[登录处理](../src/main/java/com/example/flowoa/security/SsoLogin.java) 根据[签发方和主体标识](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability)（`iss`、`sub`）匹配[演示绑定表](../src/main/resources/application-sso.yml)。权限来自 OA 员工档案。外部账号名、邮箱和外部角色不能授予本地权限。
-- **门户访问**　[员工服务门户](../sso/portal) 在服务端使用访问令牌调用 [OA 本人资料接口](../src/main/java/com/example/flowoa/web/PortalProfileController.java)。OA 使用 [Spring Security JWT 校验](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html)，校验签名、有效期、签发方及受众 `flow-oa`，再检查 `azp` 为 `flow-portal`。每次打开名片或下载文件都重新查询员工状态。
+- **认证**　[Keycloak 配置](../src/main/resources/sso/flowoa-realm.json) 在启动时[导入](https://www.keycloak.org/server/importExport)。两个独立的 OIDC 客户端 `flow-oa` 和 `flow-portal` 都使用授权码模式与 PKCE S256，拥有独立的回调地址和随机生成的客户端密钥。
+- **员工绑定**　[登录处理](../src/main/java/com/example/flowoa/security/SsoLogin.java) 根据[签发方和主体标识](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability)（`iss`、`sub`）匹配[演示绑定表](../src/main/resources/application-demo.yml)。权限来自 OA 员工档案。外部账号名、邮箱和外部角色不能授予本地权限。
+- **门户访问**　[员工服务门户](../src/main/java/com/example/flowportal) 在服务端使用访问令牌调用 [OA 本人资料接口](../src/main/java/com/example/flowoa/web/PortalProfileController.java)。OA 使用 [Spring Security JWT 校验](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html)，校验签名、有效期、签发方及受众 `flow-oa`，再检查 `azp` 为 `flow-portal`。每次打开名片或下载文件都重新查询员工状态。
 - **退出**　两个应用使用 [Spring Security OIDC 单点登出](https://docs.spring.io/spring-security/reference/servlet/oauth2/login/logout.html)。当前应用结束本地会话，Keycloak 通过后端通知使另一个应用的关联会话失效。已打开页面的内容在刷新或下一次请求时更新。纯本地登录只退出 OA。
 
-## 排错和自动化验证
+## 运行范围与排错
 
-若端口已被占用，先停止上一轮演示，再指定三个不同端口。认证回调和退出地址会同步调整。
+自动启动仅在默认本地 `demo` 环境、回环地址 `127.0.0.1`、默认 H2 文件库或演示内存库生效。测试、MySQL、生产环境和对外监听的实例均不启用本地认证中心。用 `OA_SSO_ENABLED=false` 可关闭自动启动和统一认证入口。
+
+- 本机同一用户一次运行一套受管认证服务。若旧版演示仍在运行，先在其终端按 Ctrl+C，再启动新版 OA。
+- [查看状态](http://127.0.0.1:8090/login/sso-status) 返回 `starting`、`ready` 或 `off`。首次下载较慢时可以先用本地密码登录。
+- 端口占用、下载失败或配套进程退出时，OA 继续提供密码登录。系统不会接管占用端口的其他进程。先检查 OA 控制台以及 `~/.cache/flowoa-sso/local/` 下的 `keycloak.log` 和 `portal.log`，排除故障后重启 OA。
+- 端口可用环境变量调整。下例同时更改 OA、认证中心及门户端口，回调和退出地址随之更新。
 
 ```bash
-SSO_IDP_PORT=18180 SSO_OA_PORT=18190 SSO_PORTAL_PORT=18192 ./start-sso.sh
+SERVER_PORT=8190 SSO_IDP_PORT=18180 SSO_PORTAL_PORT=18192 sh ./mvnw spring-boot:run
 ```
 
-启动失败时，检查 `logs/sso/` 中的 `build.log`、`keycloak.log`、`oa.log` 和 `portal.log`。脚本将 Keycloak 缓存放在 `~/.cache/flowoa-sso/`，按工作目录隔离。普通启动仅使用原有登录页，可按 [README 快速开始](../README.md#快速开始) 操作。
+## 自动化验证
 
-自动化验证需在启动演示后另开终端。准备 Node.js 和 Chrome，或用 `CHROME_PATH` 指定 Chromium 可执行文件。若使用自定义端口，测试也需传入同一组端口变量。
+在启动 OA 后另开终端，准备 Node.js 和 Chrome。可用 `CHROME_PATH` 指定 Chromium 可执行文件。默认测试会产生登录审计记录，不会停用员工。若自定义端口，测试时设置 `SSO_OA_PORT` 为实际 OA 端口，并传入相同的 `SSO_IDP_PORT` 和 `SSO_PORTAL_PORT`。
 
 ```bash
 npm install --prefix .tools/browser --no-save --package-lock=false playwright-core
@@ -107,8 +118,14 @@ export NODE_PATH="$PWD/.tools/browser/node_modules"
 node src/test/browser/sso.cjs
 ```
 
-在全新演示库中可执行 `SSO_TEST_DISABLE=1 node src/test/browser/sso.cjs`，额外验证停用员工后的访问拦截。测试会检查演示标记和待交接事项，结束时恢复张伟的账号。员工绑定与普通登录的单元和集成测试可单独运行 `sh ./mvnw -Dtest=SsoLoginTests,SessionTests test`。
+**停用员工测试只在临时内存库中运行。** 先停止默认实例，再用下面的命令启动隔离环境。此时 OA 使用 18090，退出后测试数据清空。
+
+```bash
+sh ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo,sso
+```
+
+在已设置 `NODE_PATH` 的终端执行 `SSO_OA_PORT=18090 SSO_TEST_DISABLE=1 node src/test/browser/sso.cjs`。测试会先核对内存库标记与待交接事项，验证 OA、门户和名片下载都拒绝停用账号，结束时恢复该账号。
 
 ## 部署边界
 
-此启动器只用于本机演示。服务监听回环地址，使用 HTTP、内存库与公开的演示账号。请勿对外暴露端口或导入真实员工资料。正式部署需另行配置 HTTPS、可信身份源、受管密钥、持久化账号绑定与生命周期管理，移除演示账号和开发模式，并验证实际域名下的回调与单点退出。
+本地 Keycloak 使用 HTTP、内存库与公开的演示账号。请勿对外暴露演示端口或导入真实员工资料。正式部署需配置 HTTPS、可信身份源、受管密钥、持久化账号绑定和生命周期管理，移除演示账号与开发模式，并验证实际域名下的回调与单点退出。

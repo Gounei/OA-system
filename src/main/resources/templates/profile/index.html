@@ -72,7 +72,7 @@
                     <div class="detail-section-head">
                         <svg class="icon"><use href="/icons.svg#lock"></use></svg>
                         <h2 th:text="${ssoEnabled == true ? '修改本地密码' : '修改登录密码'}"></h2>
-                        <small th:text="${ssoEnabled == true ? '需重新登录，不影响统一认证密码' : '密码修改后所有设备需重新登录'}"></small>
+                        <small th:text="${usesDemoPassword == true ? '改密后，演示账号仅可使用新密码登录 OA' : '密码修改后所有设备需重新登录'}"></small>
                     </div>
 
                     <div class="section-note danger" th:if="${passwordError != null}" style="margin-bottom: 18px;">

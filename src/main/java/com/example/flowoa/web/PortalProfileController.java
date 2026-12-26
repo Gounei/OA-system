@@ -1,6 +1,6 @@
 package com.example.flowoa.web;
 
-import org.springframework.context.annotation.Profile;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -8,9 +8,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.flowoa.security.SsoLogin;
+import com.example.flowoa.sso.LocalSsoCondition;
 
 @RestController
-@Profile("sso & demo & !prod & !mysql")
+@Conditional(LocalSsoCondition.class)
 public class PortalProfileController {
     private final SsoLogin sso;
 
