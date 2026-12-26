@@ -462,6 +462,26 @@ class FlowOaIntegrationTests {
         assertEquals(2, applicationRepository.findById(id).orElseThrow().getCurrentStep());
     }
 
+    @Test
+    @Transactional
+    void joiningRolePoolNotifiesNewCandidateOnceWithoutNotifyingOthersAgain() {
+        Long id = applicationService.submit(user("zhangwei").getId(), expense(UUID.randomUUID()));
+        Long first = taskRepository.findByApplicationIdOrderByStepOrderAsc(id).get(0).getId();
+        approvalService.decide(first, user("manager").getId(), "approve", "");
+        Long admin = user("admin").getId();
+        Employee joining = user("lina");
+        var form = employeeService.toForm(joining);
+        form.setRole(Role.FINANCE);
+        employeeService.update(joining.getId(), form, admin);
+        employeeService.update(joining.getId(), form, admin);
+        employeeService.toggleEnabled(user("finance").getId(), admin);
+        assertEquals(1, notificationService.page(joining.getId(), true, 0).stream()
+                .filter(n -> ("/applications/" + id).equals(n.getLink())).count());
+        assertEquals(1, notificationService.page(user("finance2").getId(), true, 0).stream()
+                .filter(n -> ("/applications/" + id).equals(n.getLink())).count());
+        assertNotNull(applicationService.detail(id, joining.getId()).getActionableTaskId());
+    }
+
     private Employee user(String username) {
         return employeeRepository.findByUsername(username).orElseThrow();
     }

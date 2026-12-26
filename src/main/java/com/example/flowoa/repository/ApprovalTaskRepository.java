@@ -54,6 +54,15 @@ public interface ApprovalTaskRepository extends JpaRepository<ApprovalTask, Long
     @Query("select count(t) " + ELIGIBLE)
     long countPendingForUser(TaskStatus status, Long employeeId, Role role);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t " + ELIGIBLE + """
+            and not exists (select n.id from Notification n
+                where n.recipient.id = :employeeId and n.type = com.example.flowoa.domain.NotificationType.TODO
+                and n.link = concat('/applications/', cast(t.application.id as string)))
+            order by t.id
+            """)
+    List<ApprovalTask> pendingWithoutNotice(Long employeeId, Role role, TaskStatus status);
+
     @Query("select t.approver.id from ApprovalTask t where t.application.id = :applicationId "
             + "and t.status = com.example.flowoa.domain.TaskStatus.APPROVED")
     List<Long> previousApprovers(Long applicationId);

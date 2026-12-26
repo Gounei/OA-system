@@ -90,9 +90,18 @@ public class ApprovalRouting {
         for (ApprovalTask task : tasks.findByStatusAndApproverRoleOrderById(TaskStatus.PENDING, previousRole)) {
             if (task.getApprover() != null && !employee.getId().equals(task.getApprover().getId())) continue;
             var app = task.getApplication();
-            notifications.closeTodos(app, employee.getId(), "已转交");
-            var recipients = assign(task);
-            if (previousRole == Role.MANAGER) notifyTransfer(task, recipients);
+            var notified = notifications.closeTodos(app, employee.getId(), "已转交");
+            var recipients = assign(task).stream().filter(e -> !notified.contains(e.getId())).toList();
+            if (!recipients.isEmpty()) notifyTransfer(task, recipients);
+        }
+    }
+
+    /** 新入职、重新启用或调入角色池时，补发本人已有处理权限的待办。 */
+    public void onAccessGranted(Employee employee) {
+        Role role = employee.getRole();
+        if (!employee.isEnabled() || role == Role.EMPLOYEE || role == Role.MANAGER) return;
+        for (ApprovalTask task : tasks.pendingWithoutNotice(employee.getId(), role, TaskStatus.PENDING)) {
+            notifyTransfer(task, List.of(employee));
         }
     }
 

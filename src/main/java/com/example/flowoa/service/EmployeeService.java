@@ -131,6 +131,7 @@ public class EmployeeService {
         employee.setEmployeeNo(String.format("EMP%04d", employee.getId()));
         employeeRepository.save(employee);
 
+        routing.onAccessGranted(employee);
         auditService.record(actor, "新建员工", "员工", employee.getId(),
                 "创建员工「" + employee.getFullName() + "」，角色：" + employee.getRole().getLabel());
         return employee.getId();
@@ -178,6 +179,9 @@ public class EmployeeService {
         if (wasEnabled && (!form.isEnabled() || previousRole != form.getRole())) {
             routing.onAccessRemoved(target, previousRole);
         }
+        if (form.isEnabled() && (!wasEnabled || previousRole != form.getRole())) {
+            routing.onAccessGranted(target);
+        }
         auditService.record(actor, "编辑员工", "员工", target.getId(),
                 "更新员工「" + target.getFullName() + "」档案，角色：" + target.getRole().getLabel()
                         + "，状态：" + (target.isEnabled() ? "启用" : "停用")
@@ -206,6 +210,8 @@ public class EmployeeService {
         employeeRepository.save(target);
         if (!target.isEnabled()) {
             routing.onAccessRemoved(target, target.getRole());
+        } else {
+            routing.onAccessGranted(target);
         }
         String action = target.isEnabled() ? "启用账号" : "停用账号";
         auditService.record(actor, action, "员工", target.getId(),

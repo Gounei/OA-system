@@ -1,6 +1,8 @@
 package com.example.flowoa.service;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -90,18 +92,26 @@ public class NotificationService {
         }
     }
 
-    /** 同一申请同时仅有一个激活节点。关闭本轮提醒后再通知下一节点，兼容旧消息。 */
+    /**
+     * 同一申请同时仅有一个激活节点，按链接关闭本轮提醒以兼容旧消息。
+     * recipientId 为空时关闭本轮全部待办，否则返回仍有提醒的其他候选人，供交接去重。
+     */
     @Transactional
-    public void closeTodos(ApprovalApplication application, Long recipientId, String result) {
+    public Set<Long> closeTodos(ApprovalApplication application, Long recipientId, String result) {
+        Set<Long> remaining = new HashSet<>();
         for (Notification notice : notificationRepository.findByLinkAndType(
                 "/applications/" + application.getId(), NotificationType.TODO)) {
-            if (recipientId != null && !recipientId.equals(notice.getRecipient().getId())) continue;
+            if (recipientId != null && !recipientId.equals(notice.getRecipient().getId())) {
+                remaining.add(notice.getRecipient().getId());
+                continue;
+            }
             notice.setRead(true);
             notice.setType(NotificationType.APPROVAL);
             notice.setTitle(truncate(result + " · " + notice.getTitle().replaceFirst("^待办审批：", ""), 160));
             notice.setContent("「" + application.getTitle() + "」" + result + "，无需再处理。");
             notice.setLink(null);
         }
+        return remaining;
     }
 
     public String safeLink(String link) {
