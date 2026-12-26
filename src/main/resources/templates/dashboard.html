@@ -70,7 +70,7 @@
                             <h2>待我审批 <span class="todo-count" data-pending-count th:text="${pendingApprovalCount}">1</span></h2>
                             <a class="panel-link" th:href="@{/approvals}">全部待办 <svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg></a>
                         </div>
-                        <a class="pending-row" th:each="task : ${pendingTasks}" th:with="app=${task.application}"
+                        <a class="pending-row" th:data-task="${task.id}" th:each="task : ${pendingTasks}" th:with="app=${task.application}"
                            th:href="@{/applications/{id}(id=${app.id})}" th:attr="data-queue=@{/approvals(selected=${app.id})}">
                             <span class="avatar" th:text="${@fmt.initials(app.applicantName)}">王</span>
                             <span class="pending-copy">

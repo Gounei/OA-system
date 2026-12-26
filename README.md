@@ -275,7 +275,7 @@ Windows 可使用 `./mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=mysql"
 
 ## Redis 缓存设计
 
-缓存键统一以 `oa:cache:` 开头，值使用 JSON 序列化。工作台按 `company` 和 `mine:{员工ID}` 分开缓存，未读数和待办数按员工隔离。
+缓存键统一以 `oa:cache:` 开头，值使用 JSON 序列化。工作台按年月及 `company`、`mine:{员工ID}` 分开缓存，未读数和待办数按员工隔离。
 
 | 缓存空间 | 内容 | 有效期 | 主动失效时机 |
 | --- | --- | --- | --- |

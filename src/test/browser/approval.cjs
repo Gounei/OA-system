@@ -53,7 +53,7 @@ async function check(browser) {
     const before = { unread: await count('unread'), pending: await count('pending') };
     const path = await submit(owner, title);
     await manager.bringToFront();
-    const poll = manager.waitForResponse(r => r.url().endsWith('/api/notifications/unread-count'), {timeout: 40000});
+    const poll = manager.waitForResponse(r => new URL(r.url()).pathname === '/api/notifications/unread-count', {timeout: 40000});
 
     await admin.goto('/departments');
     await admin.locator('.dept-actions a').first().click();
@@ -95,6 +95,22 @@ async function check(browser) {
     const closed = manager.locator('.notification-item').filter({hasText: withdrawn});
     assert.match(await closed.innerText(), /已撤回/);
     assert.equal(await closed.locator('a, .unread-dot').count(), 0);
+    // 在两次轮询间撤回 A 并新增 B，总数相同也要替换工作台列表。
+    const oldTitle = title + ' 旧任务';
+    const newTitle = title + ' 新任务';
+    await submit(owner, oldTitle);
+    await manager.goto('/dashboard');
+    await manager.locator('.pending-row').filter({hasText: oldTitle}).waitFor();
+    const sameCount = await count('pending');
+    await owner.click('.withdraw-box button');
+    await owner.click('#confirmDialog button[value=confirm]');
+    await owner.locator('.flash-success').filter({hasText: '申请已撤回'}).waitFor();
+    await submit(owner, newTitle);
+    await manager.bringToFront();
+    await manager.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await manager.locator('.pending-row').filter({hasText: newTitle}).waitFor();
+    assert.equal(await manager.locator('.pending-row').filter({hasText: oldTitle}).count(), 0);
+    assert.equal(await count('pending'), sameCount);
     assert.deepEqual(errors, []);
     console.log('PASS 角色汇总、日期边界、角标与列表轮询、经理及财务审批、撤回提醒');
 }

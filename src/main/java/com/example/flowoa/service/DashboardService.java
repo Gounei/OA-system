@@ -1,7 +1,7 @@
 package com.example.flowoa.service;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.EnumMap;
@@ -39,14 +39,13 @@ public class DashboardService {
     }
 
     // 汇总缓存和个人缓存分开，员工详情、待办及未读从各自的权限范围查询。
-    @Cacheable(cacheNames = CacheNames.DASHBOARD, key = "#user.role.companyStats ? 'company' : 'mine:' + #user.id")
+    @Cacheable(cacheNames = CacheNames.DASHBOARD, key = "(#user.role.companyStats ? 'company' : 'mine:' + #user.id) + ':' + #month")
     @Transactional(readOnly = true)
-    public DashboardStats stats(OaUserDetails user) {
+    public DashboardStats stats(OaUserDetails user, YearMonth month) {
         boolean company = user.getRole().isCompanyStats();
         Long owner = company ? null : user.getId();
-        LocalDate firstDay = LocalDate.now().withDayOfMonth(1);
-        LocalDateTime monthStart = firstDay.atStartOfDay();
-        LocalDateTime nextMonthStart = firstDay.plusMonths(1).atStartOfDay();
+        LocalDateTime monthStart = month.atDay(1).atStartOfDay();
+        LocalDateTime nextMonthStart = monthStart.plusMonths(1);
 
         DashboardStats stats = new DashboardStats();
         if (company) {

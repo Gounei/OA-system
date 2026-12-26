@@ -482,6 +482,39 @@ class FlowOaIntegrationTests {
         assertNotNull(applicationService.detail(id, joining.getId()).getActionableTaskId());
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(ApplicationType.class)
+    @Transactional
+    void defaultRouteReachesOnlyOneFinalDecision(ApplicationType type) {
+        ApplicationForm form = baseForm(type, "默认流程检查");
+        form.setSubmissionId(UUID.randomUUID());
+        if (type.requiresAmount()) form.setAmount(new BigDecimal("128.40"));
+        if (type.requiresPeriod()) {
+            form.setStartDate(LocalDate.now());
+            form.setEndDate(form.getStartDate());
+        }
+        var approvers = switch (type) {
+            case LEAVE, TRIP -> List.of("manager", "hr");
+            case PROCUREMENT -> List.of("manager", "finance", "admin");
+            case EXPENSE -> List.of("manager", "finance");
+            case SEAL -> List.of("manager", "admin");
+        };
+        Long id = applicationService.submit(user("zhangwei").getId(), form);
+        var chain = taskRepository.findByApplicationIdOrderByStepOrderAsc(id);
+        assertEquals(approvers.size(), chain.size());
+        for (int step = 0; step < chain.size(); step++) {
+            assertEquals(1, chain.stream().filter(t -> t.getStatus() == TaskStatus.PENDING).count());
+            var task = chain.get(step);
+            assertEquals(TaskStatus.PENDING, task.getStatus());
+            var actor = user(approvers.get(step));
+            assertEquals(actor.getRole(), task.getApproverRole());
+            var result = approvalService.decide(task.getId(), actor.getId(), "approve", "同意");
+            assertEquals(step + 1 == chain.size(), result.isFinished());
+        }
+        assertEquals(ApplicationStatus.APPROVED, applicationRepository.findById(id).orElseThrow().getStatus());
+        assertTrue(chain.stream().allMatch(t -> t.getStatus() == TaskStatus.APPROVED));
+    }
+
     private Employee user(String username) {
         return employeeRepository.findByUsername(username).orElseThrow();
     }

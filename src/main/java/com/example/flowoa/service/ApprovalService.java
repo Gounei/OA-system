@@ -17,6 +17,7 @@ import com.example.flowoa.domain.ApprovalApplication;
 import com.example.flowoa.domain.ApprovalTask;
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.NotificationType;
+import com.example.flowoa.domain.Role;
 import com.example.flowoa.domain.TaskStatus;
 import com.example.flowoa.dto.ApprovalDecisionResult;
 import com.example.flowoa.exception.BusinessException;
@@ -52,6 +53,12 @@ public class ApprovalService {
         Employee actor = getEmployee(userId);
         return taskRepository.findPendingForUser(TaskStatus.PENDING, actor.getId(), actor.getRole(),
                 PageRequest.of(Math.max(page, 0), 6));
+    }
+
+    @Transactional(readOnly = true)
+    public List<String> previewIds(Long userId, Role role) {
+        return taskRepository.previewIds(TaskStatus.PENDING, userId, role, PageRequest.of(0, 3))
+                .stream().map(String::valueOf).toList();
     }
 
     @Cacheable(cacheNames = CacheNames.PENDING_COUNTS, key = "#userId")

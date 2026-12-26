@@ -8,6 +8,9 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.YearMonth;
+import com.example.flowoa.security.OaUserDetails;
+import com.example.flowoa.service.DashboardService;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
@@ -64,6 +67,23 @@ class RedisRecoveryTests {
         if (redis == null || !redis.isAlive()) return;
         redis.destroy();
         if (!redis.waitFor(5, TimeUnit.SECONDS)) redis.destroyForcibly().waitFor();
+    }
+
+    @Test
+    void monthlyStatsExpireAtCalendarBoundary(@Autowired DashboardService dashboard,
+                                                @Autowired EmployeeRepository employees) throws Exception {
+        start();
+        YearMonth month = YearMonth.now();
+        for (String name : java.util.List.of("finance", "zhangwei")) {
+            var user = new OaUserDetails(employees.findByUsername(name).orElseThrow());
+            long original = dashboard.stats(user, month).getMonthlyNew();
+            assertThat(original).isPositive();
+            var next = dashboard.stats(user, month.plusMonths(1));
+            assertThat(next.getMonthlyNew()).isZero();
+            assertThat(next.getMonthlyApproved()).isZero();
+            assertThat(next.getMonthlyApprovedAmount()).isZero();
+            assertThat(dashboard.stats(user, month).getMonthlyNew()).isEqualTo(original);
+        }
     }
 
     @Test

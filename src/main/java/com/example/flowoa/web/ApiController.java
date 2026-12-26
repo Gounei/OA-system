@@ -1,6 +1,12 @@
 package com.example.flowoa.web;
 
 import java.util.Map;
+import java.util.HashMap;
+
+import com.example.flowoa.security.OaUserDetails;
+import com.example.flowoa.service.ApprovalService;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,10 +17,20 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api")
 public class ApiController {
 
+    private final ApprovalService approvals;
+
+    public ApiController(ApprovalService approvals) {
+        this.approvals = approvals;
+    }
+
     // 与页面使用 GlobalModelAdvice 中同一次读取的个人计数。
     @GetMapping("/notifications/unread-count")
-    public Map<String, Object> unreadCount(Model model) {
-        return Map.of("unread", model.getAttribute("unreadCount"),
-                "pending", model.getAttribute("pendingApprovalCount"));
+    public Map<String, Object> unreadCount(Model model, @AuthenticationPrincipal OaUserDetails user,
+                                            @RequestParam(defaultValue = "false") boolean preview) {
+        Map<String, Object> result = new HashMap<>();
+        result.put("unread", model.getAttribute("unreadCount"));
+        result.put("pending", model.getAttribute("pendingApprovalCount"));
+        if (preview) result.put("preview", approvals.previewIds(user.getId(), user.getRole()));
+        return result;
     }
 }

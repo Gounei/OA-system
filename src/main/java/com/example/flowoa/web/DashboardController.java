@@ -1,5 +1,6 @@
 package com.example.flowoa.web;
 
+import java.time.YearMonth;
 import java.util.List;
 
 import org.springframework.data.domain.Page;
@@ -29,7 +30,7 @@ public class DashboardController {
 
     @GetMapping("/dashboard")
     public String dashboard(@AuthenticationPrincipal OaUserDetails user, Model model) {
-        DashboardStats stats = dashboardService.stats(user);
+        DashboardStats stats = dashboardService.stats(user, YearMonth.now());
         model.addAttribute("stats", stats);
         model.addAttribute("applicationTypes", ApplicationType.values());
         model.addAttribute("recentApplications", dashboardService.recent(user.getId()));

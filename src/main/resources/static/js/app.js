@@ -176,6 +176,7 @@
         const notice = document.querySelector('[data-list-changed]');
         const count = kind => Number(document.querySelector('[data-' + kind + '-count]')?.textContent);
         let displayed = count('pending');
+        const previewIds = () => Array.from(feed.querySelectorAll('[data-task]'), a => a.dataset.task).join(',');
 
         function update(kind, value) {
             document.querySelectorAll('[data-' + kind + '-badge]').forEach(badge => {
@@ -192,11 +193,11 @@
             if (polling || document.hidden) return;
             polling = true;
             try {
-                const result = await fetch('/api/notifications/unread-count', {
+                const result = await fetch('/api/notifications/unread-count' + (feed ? '?preview=true' : ''), {
                     headers: { Accept: 'application/json' }, cache: 'no-store'
                 });
                 if (!result.ok || result.redirected) return;
-                const { unread, pending } = await result.json();
+                const { unread, pending, preview } = await result.json();
                 if (!Number.isInteger(unread) || !Number.isInteger(pending)) return;
                 if (notice && (document.body.matches('.inbox-page')
                         ? count('pending') !== pending : count('unread') !== unread)) {
@@ -207,7 +208,7 @@
                 update('pending', pending);
                 const readAll = document.querySelector('[data-read-all]');
                 if (readAll) readAll.disabled = unread === 0;
-                if (feed && displayed !== pending) {
+                if (feed && (displayed !== pending || (Array.isArray(preview) && preview.join(',') !== previewIds()))) {
                     const page = await fetch('/dashboard', { cache: 'no-store' });
                     if (!page.ok || page.redirected) return;
                     const doc = new DOMParser().parseFromString(await page.text(), 'text/html');

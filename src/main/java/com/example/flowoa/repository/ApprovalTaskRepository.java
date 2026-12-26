@@ -45,9 +45,15 @@ public interface ApprovalTaskRepository extends JpaRepository<ApprovalTask, Long
                     and prev.status = com.example.flowoa.domain.TaskStatus.APPROVED)
             """;
 
+    String QUEUE_ORDER = " order by t.application.priority desc, t.createdAt asc, t.id asc";
+
+    @Query("select t.id " + ELIGIBLE + QUEUE_ORDER)
+    List<Long> previewIds(@Param("status") TaskStatus status, @Param("employeeId") Long employeeId,
+                          @Param("role") Role role, Pageable pageable);
+
     @EntityGraph(attributePaths = { "application", "application.applicant",
             "application.applicant.department", "approver" })
-    @Query(value = "select t " + ELIGIBLE + " order by t.application.priority desc, t.createdAt asc",
+    @Query(value = "select t " + ELIGIBLE + QUEUE_ORDER,
             countQuery = "select count(t) " + ELIGIBLE)
     Page<ApprovalTask> findPendingForUser(TaskStatus status, Long employeeId, Role role, Pageable pageable);
 
