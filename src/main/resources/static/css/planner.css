@@ -3,8 +3,9 @@
 .week-strip small { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; }
 .month-nav, .day-number, .lunar-line, .event-owner-actions, .partner-actions, .staff-name,
 .directory-tools, .directory-search, .unit-leads { display: flex; align-items: center; gap: 10px; }
-.month-nav { gap: 6px; white-space: nowrap; }
-.month-nav h1, .calendar-head .panel-link { margin-right: 12px; }
+.month-nav { gap: 0; white-space: nowrap; }
+.month-nav .btn-ghost { background: transparent; font-weight: 500; }
+.calendar-head .panel-link { margin-right: 12px; }
 .month-nav .btn-icon { border-color: transparent; background: transparent; }
 .schedule .month { container-type: inline-size; }
 .schedule .day { position: relative; min-width: 0; }
@@ -115,11 +116,14 @@
     .schedule .day { min-height: 72px; }
     .schedule .day span { padding-inline: 2px; }
 }
-@media (max-width: 700px) {
-    .month-nav, .calendar-head .page-actions { width: 100%; gap: 6px; }
-    .month-nav h1, .calendar-head .panel-link { margin-right: auto; }
+@media (max-width: 720px) {
+    .month-nav { width: 100%; }
+    .month-nav .month-switch, .calendar-head .panel-link { margin-right: auto; }
+    .month-nav > a { min-width: 44px; }
     .calendar-head .btn { font-size: 13px; padding-inline: 10px; }
     .schedule .calendar-head .page-actions { width: 100%; gap: 8px; flex-wrap: nowrap; }
+}
+@media (max-width: 700px) {
     .entry-sheet .request-period { column-gap: 10px; }
     .entry-sheet .request-period.all-day { grid-template-columns: minmax(0,1fr); }
     .entry-sheet .date-control input[type="text"] { padding-inline: 8px 32px; }
@@ -169,7 +173,7 @@
 
 .month-switch { position: relative; margin-right: 10px; }
 .month-switch summary { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-.month-switch h1 { margin-right: 0; }
+.month-switch h1 { margin: 0; }
 .month-switch summary::-webkit-details-marker { display: none; }
 .month-options { display: grid; grid-template-columns: repeat(3,1fr); width: 246px; gap: 5px; position: absolute; top: calc(100% + 10px); z-index: 8; padding: 12px; box-shadow: 0 6px 22px #2439591a; }
 .month-options > div { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; }
