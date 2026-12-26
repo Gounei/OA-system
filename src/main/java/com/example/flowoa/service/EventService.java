@@ -248,11 +248,25 @@ public class EventService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
     public void respond(Long id, Long actor, long revision, String response) {
+        reply(id, actor, revision, response, false);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
+    public void replyFromInbox(Long id, Long actor, long revision, String response) {
+        reply(id, actor, revision, response, true);
+    }
+
+    private void reply(Long id, Long actor, long revision, String response, boolean pendingOnly) {
         var user = lockActive(actor);
         var e = lock(id, revision);
         if (!e.getEndsAt().isAfter(LocalDateTime.now())
                 || !Set.of("ACCEPTED", "DECLINED").contains(response)) throw new BusinessException("无法回复此邀请");
         var invite = invites.findByEventIdAndEmployeeId(id, actor).orElseThrow(this::denied);
+        // 邀请回复不会改变日程版本，另一终端已做出的选择不能被旧待办覆盖。
+        if (pendingOnly && !"PENDING".equals(invite.getResponse())) {
+            throw new BusinessException("这份邀请已回复，请在日程详情中修改");
+        }
         if (response.equals(invite.getResponse())) return;
         invite.setResponse(response);
         invite.setRespondedAt(LocalDateTime.now());

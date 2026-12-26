@@ -82,10 +82,10 @@
         $('noChats').textContent = term ? '没有匹配的会话' : '暂无会话，可从通讯录选择同事';
         if (!peer) $('welcomeTitle').textContent = chats.length ? '选择会话' : '开始一段对话';
         const total = chats.reduce((sum, c) => sum + c.unread, 0);
-        const badge = document.querySelector('[data-chat-badge]');
-        if (!badge) return;
-        badge.classList.toggle('is-hidden', !total);
-        badge.textContent = total > 99 ? '99+' : String(total);
+        document.querySelectorAll('[data-chat-badge]').forEach(badge => {
+            badge.classList.toggle('is-hidden', !total);
+            badge.textContent = total > 99 ? '99+' : String(total);
+        });
     }
     $('filterChat').oninput = list;
 

@@ -21,6 +21,8 @@
     <link rel="stylesheet" th:href="@{/css/organization.css}">
     <link rel="stylesheet" th:if="${title == '审批代理'}" th:href="@{/css/delegations.css}">
     <link rel="stylesheet" th:if="${title == '待办中心'}" th:href="@{/css/todos.css}">
+    <link rel="stylesheet" th:if="${title == '消息中心'}" th:href="@{/css/notifications.css}">
+    <link rel="stylesheet" th:if="${title == '申请管理'}" th:href="@{/css/application-list.css}">
     <link rel="stylesheet" th:if="${title == '搜索'}" th:href="@{/css/search.css}">
     <link rel="stylesheet" th:if="${title == '应用中心' or title == '管理后台' or title == '角色权限'}" th:href="@{/css/catalog.css}">
 </head>
@@ -44,7 +46,7 @@
 </th:block>
 
 <th:block th:fragment="sidebar(active)">
-<aside class="sidebar" id="sidebar" aria-label="主导航">
+<aside class="sidebar" id="sidebar" aria-label="主导航" th:data-actor="${loginUser.id}">
     <a class="brand" th:href="@{/dashboard}">
         <span class="brand-mark">
             <svg class="icon"><use href="/icons.svg#logo"></use></svg>
@@ -196,6 +198,25 @@
     </div>
 </aside>
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
+<nav class="mobile-dock" th:if="${mobileWorkspace}" aria-label="常用导航">
+    <a th:href="@{/dashboard}" th:attr="aria-current=${active == 'dashboard' ? 'page' : null}">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#dashboard"></use></svg>工作台
+    </a>
+    <a th:href="@{/todos}" th:attr="aria-current=${active == 'todos' ? 'page' : null}">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#inbox"></use></svg>待办
+    </a>
+    <a th:href="@{/calendar}" th:attr="aria-current=${active == 'calendar' ? 'page' : null}">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#calendar"></use></svg>日历
+    </a>
+    <a th:href="@{/chat}" th:attr="aria-current=${active == 'chat' ? 'page' : null}">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#message-circle"></use></svg>私聊
+        <span class="nav-badge alert" data-chat-badge th:classappend="${chatCount == 0} ? ' is-hidden'"
+              th:text="${chatCount > 99 ? '99+' : chatCount}">0</span>
+    </a>
+    <a th:href="@{/apps}" th:attr="aria-current=${active == 'apps' ? 'page' : (#lists.contains({'tasks','bulletins','applications','contacts'}, active) ? 'location' : null)}">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#panel"></use></svg>应用
+    </a>
+</nav>
 </th:block>
 
 <header th:fragment="topbar(title)" class="topbar">

@@ -45,8 +45,9 @@
         const notice = document.createElement('p');
         notice.className = 'flash flash-error';
         notice.role = 'alert';
-        notice.textContent = '所选申请已不在本页待办中，请核对当前单据后再操作。';
+        notice.textContent = '所选申请不在本页，请在左侧重新选择。';
         inbox.before(notice);
+        return;
     }
     const drafts = new Map();
     let selected = links.find(item => item.dataset.id === requested) || links[0];

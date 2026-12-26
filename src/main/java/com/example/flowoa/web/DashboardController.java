@@ -17,6 +17,7 @@ import com.example.flowoa.service.FulfillmentService;
 import com.example.flowoa.service.TodoService;
 import com.example.flowoa.service.WorkspaceService;
 import com.example.flowoa.service.DashboardService;
+import com.example.flowoa.service.ApplicationService;
 import com.example.flowoa.repository.BulletinRepository;
 import org.springframework.data.domain.PageRequest;
 import com.example.flowoa.service.RequestDocuments;
@@ -26,6 +27,7 @@ import com.example.flowoa.service.ScheduleService;
 public class DashboardController {
 
     private final DashboardService dashboardService;
+    private final ApplicationService applications;
     private final TodoService todos;
     private final FulfillmentService fulfillment;
     private final WorkspaceService workspace;
@@ -38,7 +40,8 @@ public class DashboardController {
     public DashboardController(DashboardService dashboardService, TodoService todos,
                                FulfillmentService fulfillment, WorkspaceService workspace,
                                ScheduleService schedule, RequestDocuments documents,
-                               BulletinRepository bulletins) {
+                               BulletinRepository bulletins, ApplicationService applications) {
+        this.applications = applications;
         this.bulletins = bulletins;
         this.schedule = schedule;
         this.documents = documents;
@@ -49,7 +52,8 @@ public class DashboardController {
     }
 
     @GetMapping("/dashboard")
-    public String dashboard(@AuthenticationPrincipal OaUserDetails user, Model model) {
+    public String dashboard(@AuthenticationPrincipal OaUserDetails user, Model model,
+                            @RequestParam(defaultValue = "all") String queueKind) {
         DashboardStats stats = dashboardService.stats(user, YearMonth.now());
         model.addAttribute("stats", stats);
         LocalDate today = LocalDate.now();
@@ -65,6 +69,7 @@ public class DashboardController {
         model.addAttribute("shortcuts", desktop.shortcuts(user.getRole()));
         var recent = dashboardService.recent(user.getId());
         model.addAttribute("recentApplications", recent);
+        model.addAttribute("stages", applications.currentSteps(recent));
         model.addAttribute("fulfillment", fulfillment.summarize(recent));
         boolean globalView = user.getRole().isCompanyStats();
         model.addAttribute("canViewAll", user.getRole().isCompanyApplications());
@@ -72,8 +77,15 @@ public class DashboardController {
 
         model.addAttribute("bulletins", bulletins.list(user.getId(), false, "all", "all", "%",
                 PageRequest.of(0, 3)).getContent());
-        model.addAttribute("deskQueue", todos.overview(user, PREVIEW_SIZE));
+        model.addAttribute("deskQueue", todos.overview(user, PREVIEW_SIZE, queueKind));
         return "dashboard";
+    }
+
+    @GetMapping("/dashboard/queue")
+    public String queue(@AuthenticationPrincipal OaUserDetails user, Model model,
+                        @RequestParam(defaultValue = "all") String queueKind) {
+        model.addAttribute("deskQueue", todos.overview(user, PREVIEW_SIZE, queueKind));
+        return "dashboard :: queue";
     }
 
     @GetMapping("/calendar")

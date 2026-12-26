@@ -55,15 +55,29 @@ public class WorkTaskService {
     }
 
     public Page<WorkTask> list(Long actor, boolean mine, String state, String keyword, int page) {
+        return list(actor, mine, state, "late".equals(state) ? "late" : "all", keyword, page);
+    }
+
+    public Page<WorkTask> list(Long actor, boolean mine, String state, String due, String keyword, int page) {
         var states = switch (state) {
             case "done" -> List.of("DONE");
             case "cancelled" -> List.of("CANCELLED");
+            case "open" -> List.of("OPEN");
             case "doing" -> List.of("DOING");
             default -> List.of("OPEN", "DOING");
         };
         var term = "%" + keyword.strip().toLowerCase(Locale.ROOT)
                 .replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-        return tasks.list(actor, mine, states, state.equals("late"), LocalDateTime.now(), term,
+        LocalDateTime now = LocalDateTime.now();
+        var today = now.toLocalDate().atStartOfDay();
+        boolean late = "late".equals(due) && !states.contains("DONE") && !states.contains("CANCELLED");
+        var start = "today".equals(due) || "week".equals(due) ? today : null;
+        var end = switch (due) {
+            case "today" -> today.plusDays(1);
+            case "week" -> today.plusDays(7);
+            default -> late ? now : null;
+        };
+        return tasks.list(actor, mine, states, start, end, term,
                 PageRequest.of(Math.clamp(page, 0, 1000000), 12));
     }
 
@@ -153,6 +167,23 @@ public class WorkTaskService {
                 if (!task.isActive()) throw denied();
                 if (details.isEmpty()) throw new BusinessException("请填写进展");
                 action = "更新进展";
+            }
+            case "edit" -> {
+                if (!creator || !task.isActive()) throw denied();
+                String title = text(form.getTitle(), 120);
+                String description = text(form.getDetails(), 2000);
+                if (title.isBlank()) throw new BusinessException("请填写任务名称");
+                boolean renamed = !title.equals(task.getTitle());
+                boolean changed = !description.equals(task.getDetails());
+                if (!renamed && !changed) throw new BusinessException("任务名称和说明没有变化");
+                action = "修改任务";
+                // 记录名称的前后值和说明变更，不复制可能含敏感信息的说明正文。
+                details = renamed ? "任务名称由「" + task.getTitle() + "」改为「" + title + "」" : "";
+                if (changed) {
+                    details += (renamed ? "\n" : "") + (description.isEmpty() ? "已清空任务说明" : "已更新任务说明");
+                }
+                task.setTitle(title);
+                task.setDetails(description);
             }
             case "assign" -> {
                 if (!creator || !task.isActive()) throw denied();

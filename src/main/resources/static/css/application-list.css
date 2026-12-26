@@ -1,0 +1,138 @@
+.application-list .page-content { container-type: inline-size; }
+.application-list .page-head { flex-direction: row; align-items: center; gap: 10px; }
+.application-list .page-title { margin: 0; }
+.application-list .page-actions { width: auto; gap: 18px; }
+.application-list .panel { --inset: 22px; }
+.application-tabs { display: flex; gap: 28px; padding-inline: var(--inset); border-bottom: 1px solid var(--line); }
+.application-tabs a { padding: 16px 0 13px; color: var(--ink-2); border-bottom: 2px solid transparent; }
+.application-tabs a[aria-current] { color: var(--primary); border-bottom-color: currentColor; font-weight: 650; }
+.application-tabs a:hover, .period-options button:hover { color: var(--primary); }
+.application-filters {
+    display: grid;
+    grid-template-columns: minmax(225px, 1fr) repeat(2, minmax(125px, 168px)) auto;
+    align-items: center;
+    gap: 13px;
+    padding: 18px var(--inset) 14px;
+}
+.application-filters :is(.filter-toggle, .keyword-submit) { display: none; }
+.application-filters .filter-field { min-width: 0; max-width: none; }
+.application-filters .filter-actions .btn { height: 38px; padding-inline: 16px; }
+.application-filters .request-period {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 10px 18px;
+    font-size: 13px;
+}
+.period-label { color: var(--muted); }
+.period-options { display: flex; gap: 17px; }
+.period-options button {
+    border: 0;
+    background: transparent;
+    padding: 6px 0;
+    color: var(--ink-2);
+    font: inherit;
+    cursor: pointer;
+}
+.period-options button[aria-pressed=true] { color: var(--primary); font-weight: 600; }
+.period-range { display: grid; grid-template-columns: repeat(2,minmax(0,138px)); column-gap: 20px; }
+.period-range .form-field { min-width: 0; margin: 0; }
+.period-range .form-field + .form-field { position: relative; }
+.period-range .form-field + .form-field::before {
+    content: "–";
+    position: absolute;
+    left: -14px;
+    top: 6px;
+    color: var(--muted);
+}
+.period-range .date-control > input { min-width: 0; height: 34px; font-size: 13px; padding: 5px 8px; font-variant-numeric: tabular-nums; }
+.period-range .date-control > input[type=text] { padding-right: 30px; }
+.period-range .date-picker { width: 29px; }
+.period-range .date-picker input { width: 100%; }
+.application-filters #dateError { width: 100%; margin: 0; }
+.application-list .record-table small { display: block; font-size: 12px; color: var(--muted); line-height: 1.6; margin-top: 3px; }
+.application-list .record-table small, .application-list .record-person { overflow-wrap: anywhere; }
+.application-list .record-urgent { color: var(--red); font-weight: 550; }
+.application-list .record-stage .level { margin-left: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.application-list .record-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.application-list .record-link { text-align: right; white-space: nowrap; }
+.application-list .record-link .panel-link { min-height: 34px; }
+.application-list .record-period { font-variant-numeric: tabular-nums; }
+@container (min-width: 911px) {
+    .application-list .record-table { table-layout: fixed; }
+    .application-list .record-table tr :is(th,td) { padding-inline: 12px; }
+    .application-list .record-table tr :is(th,td):first-child { padding-left: var(--inset); }
+    .application-list .record-table tr :is(th,td):last-child { width: 84px; padding-right: var(--inset); }
+    .application-list .record-subject, .application-list .record-table th:first-child { width: 27%; }
+    .application-list .record-table .cell-title { max-width: 100%; }
+    .application-list .record-table .cell-meta { flex-wrap: wrap; gap: 2px 8px; }
+    .application-list .record-period .amount-cell { white-space: normal; overflow-wrap: anywhere; }
+}
+@container (max-width: 910px) {
+    .application-list .record-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding-inline: var(--inset); }
+    .application-list .record-table tbody tr td { grid-column: 1 / -1; padding: 0; }
+    .application-list .record-table tbody tr .record-subject { grid-column: 1; }
+    .application-list .record-table tbody tr .record-link { grid-area: 1 / 2; align-self: start; }
+    .application-list .record-stage { grid-row: 2; }
+    .application-list .record-table small { display: inline; margin-left: 8px; }
+    .application-list .record-table .unavailable { display: none; }
+    .application-list .record-time { color: var(--muted); font-size: 12px; }
+    .application-list .record-time::before { content: '提交于 '; }
+    .application-list .record-person::before { content: '申请人 '; color: var(--muted); }
+    .application-list .record-stage .level { margin-left: 3px; }
+    .application-list .record-link .panel-link { min-height: 30px; }
+    .application-list .record-table .amount-cell { font-size: 13px; font-weight: 500; color: var(--ink-2); }
+    .application-list .record-fulfillment::before { content: '办理进度 '; color: var(--muted); }
+}
+@container (max-width: 740px) {
+    .application-list .panel { --inset: 16px; }
+    .application-filters { grid-template-columns: repeat(2,minmax(0, 1fr)) auto; gap: 10px; padding-block: 14px; }
+    .application-filters .filter-field:first-of-type { grid-column: 1/-1; }
+    .application-filters .request-period { gap: 6px 18px; }
+    .period-range { grid-template-columns: repeat(2,minmax(0,1fr)); width: 100%; }
+}
+@container (max-width: 510px) {
+    .application-keyword input[type=search] { height: 44px; }
+    .application-filters .filter-toggle:not([hidden]) {
+        display: inline-flex;
+        grid-area: 1 / 2;
+        justify-self: end;
+        padding-inline: 10px;
+    }
+    .application-filters:has(.filter-toggle:not([hidden])) .application-keyword { margin-right: 90px; position: relative; }
+    .application-keyword input { padding-right: 34px; }
+    .application-filters .keyword-submit {
+        position: absolute;
+        display: grid;
+        place-items: center;
+        inset: 1px 1px 1px auto;
+        color: var(--muted);
+        width: 34px;
+        border: none;
+        background: transparent;
+        cursor: pointer;
+    }
+    .application-filters.compact :is(#filterType, #filterStatus, #filterActions, #filterDates) { display: none; }
+    .application-filters .application-keyword { grid-row: 1; }
+    .application-list .table-wrap { border-top: 1px solid var(--line); }
+    .application-list .page-actions { gap: 12px; }
+    .application-list .page-actions .btn { padding-inline: 10px; }
+    .application-list .page-title { font-size: 21px; }
+    .application-filters { grid-template-columns: repeat(2,minmax(0, 1fr)); }
+    .application-filters .filter-actions { grid-column: 1 / -1; order: 1; }
+    .application-filters .filter-actions .btn { flex: 1; }
+    .application-filters .request-period { column-gap: 10px; }
+    .period-options { flex: 1; justify-content: space-between; gap: 5px; white-space: nowrap; }
+    .period-range { column-gap: 16px; }
+    .period-range .form-field + .form-field::before { left: -12px; }
+    .application-list .record-table tr td .cell-title { font-size: 14px; }
+    .application-list .record-table tr td .cell-meta { font-size: 12px; gap: 3px 6px; }
+}
+@container (max-width: 330px) {
+    .application-list .panel { --inset: 12px; }
+    .period-label { width: 100%; }
+    .period-range .date-control > input[type=text] { font-size: 12px; padding-left: 5px; padding-right: 25px; }
+    .period-range .date-picker { width: 25px; }
+    .application-list .page-actions .btn .icon-sm { display: none; }
+}

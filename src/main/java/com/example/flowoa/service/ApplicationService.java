@@ -7,7 +7,9 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -185,6 +187,12 @@ public class ApplicationService {
     @Transactional(readOnly = true)
     public Page<ApprovalApplication> search(Long actorId, String scope, ApplicationStatus status,
                                             ApplicationType type, String keyword, int page) {
+        return search(actorId, scope, status, type, keyword, null, null, page);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ApprovalApplication> search(Long actorId, String scope, ApplicationStatus status,
+                                            ApplicationType type, String keyword, LocalDate from, LocalDate to, int page) {
         Employee actor = getEmployee(actorId);
         boolean allScope = "all".equals(scope) && (actor.getRole().isCompanyApplications());
         Specification<ApprovalApplication> specification = (root, query, cb) -> {
@@ -198,18 +206,43 @@ public class ApplicationService {
             if (type != null) {
                 predicates.add(cb.equal(root.get("type"), type));
             }
+            if (from != null || to != null) {
+                // 部分历史申请没有单独记录提交时间，沿用创建时间。
+                var submitted = cb.coalesce(root.<LocalDateTime>get("submittedAt"), root.<LocalDateTime>get("createdAt"));
+                if (from != null) predicates.add(cb.greaterThanOrEqualTo(submitted, from.atStartOfDay()));
+                if (to != null && to.isBefore(LocalDate.of(9999, 12, 31))) {
+                    predicates.add(cb.lessThan(submitted, to.plusDays(1).atStartOfDay()));
+                }
+            }
             if (keyword != null && !keyword.isBlank()) {
-                String pattern = "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%";
+                String pattern = "%" + keyword.trim().toLowerCase(Locale.ROOT)
+                        .replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
                 predicates.add(cb.or(
-                        cb.like(cb.lower(root.get("title")), pattern),
-                        cb.like(cb.lower(cb.coalesce(root.get("applicationNo"), "")), pattern),
-                        cb.like(cb.lower(root.get("reason")), pattern),
-                        cb.like(cb.lower(root.get("applicantName")), pattern)));
+                        cb.like(cb.lower(root.get("title")), pattern, '!'),
+                        cb.like(cb.lower(cb.coalesce(root.get("applicationNo"), "")), pattern, '!'),
+                        cb.like(cb.lower(root.get("reason")), pattern, '!'),
+                        cb.like(cb.lower(root.get("applicantName")), pattern, '!')));
             }
             return cb.and(predicates.toArray(new Predicate[0]));
         };
-        return applicationRepository.findAll(specification,
-                PageRequest.of(Math.max(page, 0), 8, Sort.by(Sort.Direction.DESC, "createdAt")));
+        var request = PageRequest.of(Math.clamp(page, 0, Integer.MAX_VALUE / 8), 8,
+                Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        var results = applicationRepository.findAll(specification, request);
+        if (results.isEmpty() && results.getTotalPages() > 0) {
+            return applicationRepository.findAll(specification, request.withPage(results.getTotalPages() - 1));
+        }
+        return results;
+    }
+
+    /** 工作台、申请列表共用。调用方只传本页已获准查阅的申请。 */
+    @Transactional(readOnly = true)
+    public Map<Long, ApprovalApplicationRepository.CurrentStep> currentSteps(List<ApprovalApplication> applications) {
+        var ids = applications.stream().filter(a -> a.getStatus() == ApplicationStatus.PENDING)
+                .map(ApprovalApplication::getId).toList();
+        if (ids.isEmpty()) return Map.of();
+        Map<Long, ApprovalApplicationRepository.CurrentStep> stages = new HashMap<>();
+        applicationRepository.currentSteps(ids).forEach(step -> stages.put(step.getApplicationId(), step));
+        return stages;
     }
 
     @Transactional(readOnly = true)

@@ -2,6 +2,7 @@ package com.example.flowoa.service;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import org.springframework.cache.annotation.CacheEvict;
@@ -21,6 +22,7 @@ import com.example.flowoa.repository.NotificationRepository;
 @Service
 public class NotificationService {
 
+    private static final int PAGE_SIZE = 8;
     private final NotificationRepository notificationRepository;
 
     public NotificationService(NotificationRepository notificationRepository) {
@@ -29,11 +31,31 @@ public class NotificationService {
 
     @Transactional(readOnly = true)
     public Page<Notification> page(Long userId, boolean unreadOnly, int page) {
-        PageRequest request = PageRequest.of(Math.max(page, 0), 8);
-        if (unreadOnly) {
-            return notificationRepository.findByRecipientIdAndReadFalseOrderByCreatedAtDesc(userId, request);
+        return page(userId, unreadOnly ? Boolean.FALSE : null, null, "", page);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Notification> page(Long userId, Boolean read, NotificationType type, String keyword, int page) {
+        var request = PageRequest.of(Math.clamp(page, 0, Integer.MAX_VALUE / PAGE_SIZE), PAGE_SIZE);
+        var term = "%" + keyword.toLowerCase(Locale.ROOT)
+                .replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        var result = notificationRepository.inbox(userId, read, type, term, request);
+        // 标为已读或清理后，筛选结果可能少了一页。
+        if (result.isEmpty() && request.getPageNumber() > 0) {
+            var last = PageRequest.of(Math.max(0, result.getTotalPages() - 1), PAGE_SIZE);
+            return notificationRepository.inbox(userId, read, type, term, last);
         }
-        return notificationRepository.findByRecipientIdOrderByCreatedAtDesc(userId, request);
+        return result;
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, key = "#userId")
+    public int markRead(Long userId, List<Long> ids) {
+        if (ids == null || ids.isEmpty() || ids.size() > PAGE_SIZE
+                || ids.stream().anyMatch(id -> id == null || id <= 0)) {
+            throw new BusinessException("请在当前页选择要标为已读的消息");
+        }
+        return notificationRepository.markRead(userId, ids.stream().distinct().toList());
     }
 
     @Cacheable(cacheNames = CacheNames.UNREAD_COUNTS, key = "#userId")

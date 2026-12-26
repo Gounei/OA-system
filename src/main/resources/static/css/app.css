@@ -544,3 +544,25 @@ input[readonly] { color: var(--muted); background: var(--surface-soft); box-shad
 @media (max-width: 405px) {
     .topbar .mobile-new { display: none; }
 }
+
+.mobile-dock { display: none; }
+@media screen and (max-width: 720px) and (min-height: 460px) {
+    :root { --dock-height: calc(60px + env(safe-area-inset-bottom, 0px)); }
+    html:has(.mobile-dock) { scroll-padding-bottom: var(--dock-height); }
+    .mobile-dock {
+        position: fixed; inset: auto 0 0; z-index: 35;
+        display: grid; grid-template-columns: repeat(5, 1fr);
+        height: var(--dock-height); padding-bottom: env(safe-area-inset-bottom, 0px);
+        border-top: 1px solid var(--line); background: white;
+    }
+    .mobile-dock a {
+        position: relative; display: grid; place-items: center; align-content: center;
+        gap: 3px; font-size: 11px; line-height: 16px; color: #59667b;
+    }
+    .mobile-dock .icon { width: 21px; height: 21px; }
+    .mobile-dock a[aria-current] { font-weight: 650; color: var(--primary); }
+    .mobile-dock .nav-badge { position: absolute; left: calc(50% + 6px); top: 4px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; border-radius: 8px; }
+    .mobile-dock ~ .main-area { padding-bottom: var(--dock-height); }
+    .sidebar-open .mobile-dock { visibility: hidden; }
+    .chat-page .mobile-dock ~ .main-area #chat { height: calc(100dvh - 58px - var(--dock-height)); }
+}

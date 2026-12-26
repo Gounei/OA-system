@@ -10,7 +10,7 @@
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
             <div class="detail-tools">
-                <a class="back-link" th:href="@{/applications}">
+                <a class="back-link" th:href="@{${backToList}}">
                     <svg class="icon"><use href="/icons.svg#arrow-left"></use></svg>
                     返回申请列表
                 </a>

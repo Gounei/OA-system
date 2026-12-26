@@ -1,8 +1,12 @@
 package com.example.flowoa;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
@@ -24,9 +28,11 @@ import com.example.flowoa.domain.*;
 import com.example.flowoa.dto.ApplicationForm;
 import com.example.flowoa.dto.BusinessDetail;
 import com.example.flowoa.dto.EventForm;
+import com.example.flowoa.dto.WorkTaskForm;
 import com.example.flowoa.repository.ApprovalApplicationRepository;
 import com.example.flowoa.repository.ApprovalTaskRepository;
 import com.example.flowoa.repository.EmployeeRepository;
+import com.example.flowoa.repository.TodoRepository.Criteria;
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.*;
 
@@ -45,6 +51,7 @@ class TodoTests {
     @Autowired private EventService events;
     @Autowired private PaymentService payments;
     @Autowired private ExecutionService execution;
+    @Autowired private WorkTaskService work;
 
     private OaUserDetails user(String name) {
         return new OaUserDetails(employees.findByUsername(name).orElseThrow());
@@ -206,5 +213,116 @@ class TodoTests {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(html).contains("待登记付款", "href=\"/payments?keyword=BILL-0\"",
                 "/todos?kind=payment&amp;page=1").doesNotContain("BILL-10");
+    }
+
+    @Test
+    void scopedSearchUsesLiteralTextAndStablePageCounts() {
+        var finance = user("finance");
+        for (int i = 0; i < 12; i++) {
+            var a = approvedExpense("lina", "AA%_!-" + i, "{}");
+            a.setTitle("交通费报销");
+            a.setCompletedAt(a.getCompletedAt().plusDays(i));
+        }
+        approvedExpense("lina", "AA12Z!-omit", "{}");
+        approvedExpense("finance", "AA%_!-self", "{}");
+        var query = new Criteria("  aa%_!  ", "urgent", "desc");
+        var list = todos.inbox(finance, "payment", 12, query);
+        assertThat(list.selected().count()).isEqualTo(12);
+        assertThat(list.filters().getFirst().count()).isEqualTo(12);
+        assertThat(list.items().getNumber()).isEqualTo(1);
+        assertThat(list.items().getContent()).extracting(TodoService.Item::time)
+                .containsExactly(LocalDateTime.of(2020, 1, 2, 9, 0), LocalDateTime.of(2020, 1, 1, 9, 0));
+        assertThat(todos.inbox(user("manager"), "all", 0, query).items()).isEmpty();
+        assertThat(todos.inbox(finance, "payment", 0, new Criteria("AA%_!", "today", "asc")).items()).isEmpty();
+    }
+
+    private Long assignedTask(String name, Long assignee) {
+        var task = new WorkTaskForm();
+        task.setClientId(UUID.randomUUID().toString());
+        task.setAssigneeId(assignee);
+        task.setTitle(name);
+        task.setDetails("核对财务附件");
+        task.setDueDate(LocalDate.now().plusDays(2).toString());
+        task.setDueTime("14:30");
+        return work.create(user("zhangwei").getId(), task);
+    }
+
+    @Test
+    @WithUserDetails("manager")
+    void dashboardAndInboxShareScopeAndQuickActionsRequireOwnershipAndCurrentRevision(
+            @Autowired WebApplicationContext context) throws Exception {
+        var me = user("manager");
+        Long task = assignedTask("核对 A&B+C", me.getId());
+        Long foreign = assignedTask("私人财务附件", user("finance").getId());
+        var application = service.submit(user("zhangwei").getId(), form(ApplicationType.EXPENSE));
+        var number = applications.findById(application).orElseThrow().getApplicationNo();
+        assertThat(todos.inbox(me, "approval", 0, new Criteria(number, "today", "asc")).items().getContent())
+                .extracting(TodoService.Item::id).containsExactly(application);
+        var queue = todos.overview(me, 4, "task");
+        assertThat(queue.items()).extracting(TodoService.Item::id).contains(task).doesNotContain(foreign);
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        var partial = mvc.perform(get("/dashboard/queue").param("queueKind", "task"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(partial).contains("data-version=\"" + queue.hashCode() + "\"", "核对 A&amp;B+C")
+                .doesNotContain("私人财务附件", "待办核查", "class=\"app-shell\"");
+        var html = mvc.perform(get("/todos")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("核对财务附件", "/todos/task/" + task, "待办核查").doesNotContain("私人财务附件");
+        var quick = todos.inbox(me, "task", 0).actions().get("task-" + task);
+        String url = "/todos/task/" + task;
+        mvc.perform(post(url).param("revision", "0").param("operation", "complete")).andExpect(status().isForbidden());
+        mvc.perform(post("/todos/task/" + foreign).with(csrf()).param("revision", "0").param("operation", "complete"))
+                .andExpect(flash().attributeExists("error"));
+        mvc.perform(post(url).with(csrf()).param("revision", "-1").param("operation", "complete"))
+                .andExpect(flash().attributeExists("error"));
+        assertThat(todos.inbox(me, "task", 0).actions()).containsKey("task-" + task);
+        mvc.perform(post(url).with(csrf()).param("revision", String.valueOf(quick.revision())).param("operation", "complete")
+                        .param("kind", "task").param("q", "A&B+C").param("sort", "asc").param("page", "1"))
+                .andExpect(redirectedUrl("/todos?kind=task&page=1&q=A%26B%2BC&sort=asc"))
+                .andExpect(flash().attributeExists("success"));
+        assertThat(todos.inbox(me, "task", 0).actions()).doesNotContainKey("task-" + task);
+        assertThat(todos.inbox(user("finance"), "task", 0).actions()).containsKey("task-" + foreign);
+    }
+
+    @Test
+    @WithUserDetails("manager")
+    void answeredInvitationCannotBeOverwrittenByAStaleInbox(@Autowired WebApplicationContext context) throws Exception {
+        var me = user("manager");
+        var meeting = new EventForm();
+        meeting.setMeeting(true);
+        meeting.setTitle("供应商交付评审");
+        meeting.setLocation("二楼会议区");
+        meeting.setNotes("复核验收单");
+        meeting.setStartDate(LocalDate.now().plusDays(3));
+        meeting.setEndDate(meeting.getStartDate());
+        meeting.setStartTime("14:00");
+        meeting.setEndTime("15:00");
+        meeting.setGuestIds(List.of(me.getId()));
+        var id = events.save(user("zhangwei").getId(), null, meeting);
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        String url = "/todos/invitation/" + id;
+        var html = mvc.perform(get("/todos").param("kind", "invitation").param("q", "张伟"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("二楼会议区", "复核验收单", url);
+        var quick = todos.inbox(me, "invitation", 0).actions().get("invitation-" + id);
+        mvc.perform(post(url).with(csrf()).param("operation", "ACCEPTED").param("revision", String.valueOf(quick.revision())))
+                .andExpect(flash().attributeExists("success"));
+        mvc.perform(post(url).with(csrf()).param("operation", "DECLINED").param("revision", String.valueOf(quick.revision())))
+                .andExpect(flash().attributeExists("error"));
+        assertThat(events.detail(id, me.getId()).mine().getResponse()).isEqualTo("ACCEPTED");
+        assertThat(todos.inbox(me, "invitation", 0).actions()).doesNotContainKey("invitation-" + id);
+    }
+
+    @Test
+    @WithUserDetails("manager")
+    void filteredTodoOpensTheRequestedApplicationEvenOutsideFirstApprovalPage(
+            @Autowired WebApplicationContext context) throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        Long owner = user("zhangwei").getId();
+        for (int i = 0; i < 6; i++) service.submit(owner, form(ApplicationType.EXPENSE));
+        var last = service.submit(owner, form(ApplicationType.EXPENSE));
+        mvc.perform(get("/approvals").param("selected", last.toString()))
+                .andExpect(redirectedUrl("/applications/" + last + "#decision"));
+        mvc.perform(get("/approvals").param("page", "1").param("selected", last.toString()))
+                .andExpect(status().isOk());
     }
 }

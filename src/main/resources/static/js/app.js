@@ -180,6 +180,8 @@
         if (!document.querySelector('[data-unread-badge]')) return;
         let polling = false;
         const feed = document.querySelector('.activity-feed');
+        const actor = document.getElementById('sidebar')?.dataset.actor;
+        let refreshDesk = false;
         const notice = document.querySelector('[data-list-changed]');
         const count = kind => Number(document.querySelector('[data-' + kind + '-count]')?.textContent);
         function update(kind, value) {
@@ -197,11 +199,19 @@
             if (polling || document.hidden) return;
             polling = true;
             try {
-                const result = await fetch('/api/notifications/unread-count' + (feed ? '?dashboard=true' : ''), {
+                const queue = feed?.querySelector('.awaiting');
+                const kind = queue?.dataset.kind || 'all';
+                const params = feed ? '?dashboard=true&queueKind=' + encodeURIComponent(kind) : '';
+                const result = await fetch('/api/notifications/unread-count' + params, {
                     headers: { Accept: 'application/json' }, cache: 'no-store'
                 });
                 if (!result.ok || result.redirected) return;
-                const { unread, pending, queueVersion, chat } = await result.json();
+                const { unread, pending, queueVersion, chat, today, actor: current } = await result.json();
+                if (actor && current != null && String(current) !== actor) {
+                    // 其他标签页切换了账号。编辑中的表单不自动刷新，也不混入新账号的消息。
+                    if (feed) location.reload();
+                    return;
+                }
                 if (!Number.isInteger(unread) || !Number.isInteger(pending)) return;
                 if (notice && (document.body.matches('.inbox-page')
                         ? count('pending') !== pending : count('unread') !== unread)) {
@@ -209,24 +219,37 @@
                     notice.classList.remove('is-hidden');
                 }
                 if (Number.isInteger(chat) && !document.querySelector('#chat')) update('chat', chat);
-                const unreadChanged = document.querySelector('[data-unread-badge]')?.textContent.trim() !== (unread > 99 ? '99+' : String(unread));
+                if (feed && (count('unread') !== unread || document.querySelector('.week-strip [data-date]')?.dataset.date !== today)) {
+                    refreshDesk = true;
+                }
                 update('unread', unread);
                 update('pending', pending);
                 const readAll = document.querySelector('[data-read-all]');
                 if (readAll) readAll.disabled = unread === 0;
-                const queue = feed?.querySelector('.awaiting');
-                if (queue && Number.isInteger(queueVersion) && (unreadChanged || Number(queue.dataset.version) !== queueVersion)) {
-                    const page = await fetch('/dashboard', { cache: 'no-store' });
+                if (queue?.isConnected && !queue.hasAttribute('aria-busy') && Number.isInteger(queueVersion)
+                        && (refreshDesk || Number(queue.dataset.version) !== queueVersion)) {
+                    const page = await fetch('/dashboard?queueKind=' + encodeURIComponent(kind), { cache: 'no-store' });
                     if (!page.ok || page.redirected) return;
                     const doc = new DOMParser().parseFromString(await page.text(), 'text/html');
                     const next = doc.querySelector('.awaiting');
-                    if (!next) return;
+                    if (!next || !queue.isConnected || queue.hasAttribute('aria-busy')) return;
+                    if (next.dataset.actor !== queue.dataset.actor) return location.reload();
+                    const active = document.activeElement;
+                    const queuedLink = queue.contains(active) ? active.getAttribute('href') : null;
+                    const agenda = document.querySelector('.agenda');
+                    const selected = agenda?.dataset.selected;
+                    if (selected) doc.querySelector('.agenda').dataset.selected = selected;
                     queue.replaceWith(next);
-                    for (const selector of ['.recent-wrap', '.agenda', '.figures', '.distribution', '.desk-bulletins']) {
+                    for (const selector of ['.welcome-copy', '.recent-wrap', '.agenda', '.figures', '.distribution', '.desk-bulletins']) {
                         const updated = doc.querySelector(selector);
                         if (updated) document.querySelector(selector)?.replaceWith(updated);
                     }
+                    refreshDesk = false;
                     document.dispatchEvent(new Event('queueupdated'));
+                    if (queuedLink) {
+                        const anchor = [...next.querySelectorAll('a')].find(a => a.getAttribute('href') === queuedLink);
+                        (anchor || next.querySelector('.panel-link'))?.focus({preventScroll: true});
+                    }
                 }
             } catch {
                 // 保留当前页面，下一轮重试。
@@ -235,7 +258,13 @@
             }
         }
         window.setInterval(poll, 30000);
-        document.addEventListener('visibilitychange', poll);
-        window.addEventListener('pageshow', event => { if (event.persisted) poll(); });
+        // 其他标签页更改日程或提交申请不一定产生未读消息。
+        function resume() {
+            if (document.hidden) return;
+            if (feed) refreshDesk = true;
+            poll();
+        }
+        document.addEventListener('visibilitychange', resume);
+        window.addEventListener('pageshow', event => { if (event.persisted) resume(); });
     }
 })();

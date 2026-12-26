@@ -8,6 +8,7 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -23,6 +24,10 @@ import jakarta.persistence.LockModeType;
 
 public interface ApprovalApplicationRepository
         extends JpaRepository<ApprovalApplication, Long>, JpaSpecificationExecutor<ApprovalApplication> {
+
+    @Override
+    @EntityGraph(attributePaths = { "applicant", "applicant.department" })
+    Page<ApprovalApplication> findAll(Specification<ApprovalApplication> spec, Pageable page);
 
     @EntityGraph(attributePaths = { "applicant", "applicant.department" })
     @Query("select a from ApprovalApplication a where a.id = :id")
@@ -44,6 +49,26 @@ public interface ApprovalApplicationRepository
 
     @EntityGraph(attributePaths = { "applicant", "applicant.department" })
     List<ApprovalApplication> findTop100ByApplicantNameIsNullOrderByIdAsc();
+
+    interface CurrentStep {
+        Long getApplicationId();
+        String getName();
+        long getVotes();
+        long getTotal();
+    }
+
+    /** 只汇总当前页申请的生效节点，避免逐条加载全链路和会签人。 */
+    @Query("""
+            select t.application.id as applicationId, t.stepName as name,
+                   sum(case when t.status = com.example.flowoa.domain.TaskStatus.APPROVED then 1 else 0 end) as votes,
+                   count(t) as total
+            from ApprovalTask t
+            where t.application.id in :ids and t.application.status = com.example.flowoa.domain.ApplicationStatus.PENDING
+              and t.stepOrder = t.application.currentStep
+              and t.status in (com.example.flowoa.domain.TaskStatus.PENDING, com.example.flowoa.domain.TaskStatus.APPROVED)
+            group by t.application.id, t.stepName
+            """)
+    List<CurrentStep> currentSteps(Collection<Long> ids);
 
     interface StatusCount {
         ApplicationStatus getStatus();

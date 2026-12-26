@@ -10,59 +10,110 @@
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
             <div class="page-head">
                 <h1 class="page-title">待办中心</h1>
-                <span class="page-subtitle" th:if="${items.totalElements > 1}"
-                      th:text="${selected.kind == 'invitation' ? '按日程开始时间排序' : '加急与逾期优先，时间从早到晚'}"></span>
+                <span class="page-subtitle" th:text="|共 ${todoCount} 项|"></span>
             </div>
-            <section class="panel" aria-label="我的待办">
+            <section class="panel todo-panel" aria-label="我的待办">
                 <nav class="todo-tabs" aria-label="按待办类型筛选">
-                    <a th:each="tab : ${filters}" th:href="@{/todos(kind=${tab.kind})}"
+                    <a th:each="tab : ${filters}" th:href="${view.url(tab.kind,0,view.focus)}"
                        th:attr="aria-current=${tab.kind == selected.kind ? 'page' : null}">
                         <span th:text="${tab.label}"></span><span th:text="${tab.count}"></span>
                     </a>
                 </nav>
+                <div class="todo-bar">
+                    <nav class="todo-focus" aria-label="快速筛选">
+                        <a th:href="${view.url(selected.kind,0,'all')}" th:attr="aria-current=${view.focus == 'all' ? 'page' : null}">不限</a>
+                        <a th:href="${view.url(selected.kind,0,'today')}" th:attr="aria-current=${view.focus == 'today' ? 'page' : null}">今天</a>
+                        <a th:href="${view.url(selected.kind,0,'urgent')}" th:attr="aria-current=${view.focus == 'urgent' ? 'page' : null}">加急与逾期</a>
+                    </nav>
+                    <form role="search" method="get" th:action="@{/todos}" class="todo-find">
+                        <input type="hidden" name="kind" th:value="${selected.kind}">
+                        <input type="hidden" name="focus" th:value="${view.focus}">
+                        <div class="todo-sort">
+                            <select name="sort" id="todoSort" aria-label="待办排序">
+                                <option value="priority" th:selected="${view.sort == 'priority'}">优先级排序</option>
+                                <option value="asc" th:selected="${view.sort == 'asc'}">时间从早到晚</option>
+                                <option value="desc" th:selected="${view.sort == 'desc'}">时间从晚到早</option>
+                            </select>
+                        </div>
+                        <div class="todo-query">
+                            <input aria-label="搜索待办" type="search" name="q" th:value="${view.q}" maxlength="80" placeholder="标题、姓名或申请编号">
+                            <button type="submit" class="btn-icon" aria-label="查询待办"><svg class="icon-sm"><use href="/icons.svg#search"></use></svg></button>
+                        </div>
+                    </form>
+                </div>
+                <div class="todo-summary" th:if="${narrowed}">
+                    <span th:text="|找到 ${items.totalElements} 项|"></span>
+                    <span th:if="${view.focus == 'today'}">按列表中的事项日期筛选</span>
+                    <a th:href="@{/todos(kind=${selected.kind})}">清除筛选</a>
+                </div>
                 <ul class="todo-list" th:unless="${items.empty}">
-                    <li th:each="item : ${items}">
-                        <a class="todo-entry" th:href="@{${item.url}}">
+                    <li th:each="item : ${items}" th:with="quick=${actions[item.key()]}">
+                        <a class="todo-entry" th:href="${item.url}" th:classappend="${quick != null} ? 'can-handle'"
+                           th:attr="data-queue=${item.kind == 'approval'} ? @{/approvals(selected=${item.id})} : null">
                             <span class="todo-kind" th:text="${item.label}"></span>
                             <span class="todo-main">
                                 <span class="todo-heading">
                                     <strong th:text="${item.title}" th:title="${item.title}"></strong>
-                                    <span th:if="${item.urgent}" class="todo-urgent" th:text="${item.kind == 'task' ? '逾期' : '加急'}">加急</span>
+                                    <span th:if="${item.urgent}" class="todo-urgent" th:text="${item.kind == 'task' ? '逾期' : '加急'}"></span>
                                 </span>
                                 <span class="todo-caption" th:text="${item.description}"></span>
                             </span>
-                            <time th:datetime="${item.time}" th:title="${@fmt.dateTime(item.time)}">
-                                <span th:text="${@fmt.smartTime(item.time)}"></span>
-                                <span th:switch="${item.kind}">
-                                    <span th:case="'invitation'">开始</span>
-                                    <span th:case="'approval'">转入</span>
-                                    <span th:case="'correction'">退回</span>
-                                    <span th:case="'task'">截止</span>
-                                    <span th:case="'bulletin'">发布</span>
-                                    <span th:case="*">通过</span>
-                                </span>
-                            </time>
-                            <span class="todo-action" th:text="${item.action}"></span>
+                            <time th:datetime="${item.time}" th:title="${@fmt.dateTime(item.time)}"
+                                  th:text="|${@fmt.smartTime(item.time)} ${item.timeLabel()}|"></time>
+                            <span class="todo-action" th:if="${quick == null}" th:text="${item.action}"></span>
                         </a>
+                        <details class="todo-quick" th:if="${quick != null}" th:with="task=${item.kind == 'task'}">
+                            <summary th:attr="aria-label=|快捷处理 ${item.title}|">
+                                <span th:text="${task ? '快捷处理' : '回复邀请'}"></span>
+                                <svg class="icon-sm"><use href="/icons.svg#chevron-down"></use></svg>
+                            </summary>
+                            <div class="todo-quick-body">
+                                <div th:unless="${task}" class="todo-when">
+                                    <b th:text="${#temporals.format(item.time,'M 月 d 日')}"></b>
+                                    <span th:text="${quick.time}"></span>
+                                    <span th:text="${quick.venue}"></span>
+                                </div>
+                                <p th:if="${!#strings.isEmpty(quick.note)}" th:text="${quick.note}"></p>
+                                <div class="todo-buttons">
+                                    <a class="panel-link" th:href="${item.url}" th:text="${task ? '查看任务详情' : '查看日程详情'}"></a>
+                                    <form th:if="${task}" th:action="@{/todos/task/{id}(id=${item.id})}" method="post"
+                                          data-action="完成任务" data-safe="true" th:attr="data-confirm=|确认已完成「${item.title}」？|">
+                                        <th:block th:replace="~{:: context}"></th:block>
+                                        <button class="btn btn-primary btn-sm" type="submit" name="operation" value="complete">完成任务</button>
+                                    </form>
+                                    <th:block th:unless="${task}">
+                                        <form method="post" th:action="@{/todos/invitation/{id}(id=${item.id})}"
+                                              data-action="拒绝邀请" th:attr="data-confirm=|确认拒绝「${item.title}」的邀请？|">
+                                            <th:block th:replace="~{:: context}"></th:block>
+                                            <button class="btn btn-secondary btn-sm" type="submit" name="operation" value="DECLINED">拒绝</button>
+                                        </form>
+                                        <form method="post" th:action="@{/todos/invitation/{id}(id=${item.id})}">
+                                            <th:block th:replace="~{:: context}"></th:block>
+                                            <button class="btn btn-primary btn-sm" type="submit" name="operation" value="ACCEPTED">接受</button>
+                                        </form>
+                                    </th:block>
+                                </div>
+                            </div>
+                        </details>
                     </li>
                 </ul>
                 <div class="empty-state" th:if="${items.empty}">
-                    <h3 th:text="${selected.kind == 'all' ? '暂无待办事项' : '该分类暂无待办'}"></h3>
-                    <a class="panel-link" th:if="${todoCount > 0}" th:href="@{/todos}">查看全部待办</a>
+                    <h3 th:text="${narrowed ? '没有符合条件的待办' : (selected.kind == 'all' ? '暂无待办事项' : '该分类暂无待办')}"></h3>
+                    <a class="panel-link" th:if="${todoCount > 0 or narrowed}" th:href="@{/todos}">查看全部待办</a>
                 </div>
                 <nav class="pagination" aria-label="待办分页" th:if="${items.totalPages > 1}">
                     <span class="page-info" th:text="|第 ${items.number + 1} / ${items.totalPages} 页 · 共 ${items.totalElements} 项|"></span>
                     <div class="page-links">
                         <a class="page-link" th:if="${items.hasPrevious()}"
-                           th:href="@{/todos(kind=${selected.kind},page=${items.number - 1})}" aria-label="上一页">
+                           th:href="${view.url(selected.kind,items.number - 1,view.focus)}" aria-label="上一页">
                             <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-left"></use></svg>
                         </a>
                         <a class="page-link" th:each="i : ${pages}" th:text="${i + 1}"
                            th:attr="aria-current=${i == items.number ? 'page' : null}"
                            th:classappend="${i == items.number} ? 'is-current'"
-                           th:href="@{/todos(kind=${selected.kind},page=${i})}"></a>
+                           th:href="${view.url(selected.kind,i,view.focus)}"></a>
                         <a class="page-link" th:if="${items.hasNext()}"
-                           th:href="@{/todos(kind=${selected.kind},page=${items.number + 1})}" aria-label="下一页">
+                           th:href="${view.url(selected.kind,items.number + 1,view.focus)}" aria-label="下一页">
                             <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-right"></use></svg>
                         </a>
                     </div>
@@ -71,6 +122,17 @@
         </main>
     </div>
 </div>
+<th:block th:if="${false}">
+    <th:block th:fragment="context">
+        <input type="hidden" name="revision" th:value="${quick.revision}">
+        <input type="hidden" name="kind" th:value="${selected.kind}">
+        <input type="hidden" name="page" th:value="${items.number}">
+        <input type="hidden" name="q" th:value="${view.q}">
+        <input type="hidden" name="focus" th:value="${view.focus}">
+        <input type="hidden" name="sort" th:value="${view.sort}">
+    </th:block>
+</th:block>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/todos.js}"></script>
 </body>
 </html>

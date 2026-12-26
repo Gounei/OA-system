@@ -16,6 +16,10 @@
 .day-number i { margin-left: auto; color: var(--green); font-size: 11px; font-weight: 600; }
 .day-number i.working { color: var(--amber); }
 .day.other:not(.today) .day-number { opacity: .65; }
+.day .task { color: #435989; background: #edf0f7; }
+.schedule .day:focus-visible { outline: 2px solid var(--primary); outline-offset: -3px; }
+.month-layout[aria-busy] .day { cursor: progress; }
+.month-layout[aria-busy] .day-agenda { opacity: .65; }
 .day .meeting { color: var(--primary-700); background: var(--primary-soft); }
 .day .personal { color: var(--green); background: var(--green-soft); }
 .day .leave { background: #fff3e0; color: var(--amber); }
@@ -23,6 +27,7 @@
 .day small { color: var(--muted); font-size: 11px; }
 .lunar-line { margin-top: 6px; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
 .day-agenda .page-actions { flex-wrap: nowrap; }
+.day-agenda h2 { scroll-margin-block: 65px min(185px, 30vh); }
 .day-agenda .day-event:hover strong, .directory a:hover { color: var(--primary); }
 @container (max-width: 716px) {
     .day-number { flex-direction: column; gap: 0; margin-bottom: 2px; }
@@ -135,6 +140,7 @@
     .day .trip { background: var(--muted); }
     .day .personal { background: var(--green); }
     .day .meeting { background: var(--primary); }
+    .day .task { background: #596e99; }
 }
 
 .month-switch { position: relative; margin-right: 10px; }

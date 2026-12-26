@@ -19,12 +19,29 @@
 .week-strip .today strong, .day.today strong { background: var(--primary); color: white; }
 .week-strip a::after { content: ""; height: 4px; width: 4px; border-radius: 50%; }
 .week-strip .marked::after { background: var(--primary); }
+.agenda[data-selected]:not([data-selected=""]) .today:not([aria-current]) strong { color: var(--primary); background: var(--primary-soft); }
+.week-strip a[aria-current] strong { background: var(--primary); color: #fff; }
+.week-strip a[aria-current] { color: var(--primary); }
+.recent-step { display: block; color: var(--ink-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-bottom: 2px; }
+.recent-step ~ .step-track { display: none; }
+@container (max-width: 515px) {
+    .recent-row .compact-stage { max-width: 9em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .recent-row .status-label { grid-area: 1 / 2; justify-self: end; }
+}
 .agenda-events { padding: 0 var(--inset) 16px; font-size: 12px; color: var(--muted); }
 .agenda-events p { text-align: center; margin: 0; padding-block: 4px; }
 .agenda-events a, .recent-draft {
     display: flex; align-items: center; gap: 12px; padding: 10px 0;
     border-top: 1px solid var(--line); color: var(--muted); font-size: 12px;
 }
+.agenda-events a > span:first-of-type { flex: 1; min-width: 0; }
+.agenda-events a strong, .agenda-events a small { display: block; }
+.agenda-events a small { margin-top: 3px; font-size: 12px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.agenda-events a time { min-width: 38px; font-variant-numeric: tabular-nums; }
+.agenda-day { display: flex; align-items: baseline; gap: 8px; justify-content: space-between; margin-bottom: 8px; }
+.agenda-day strong { font-size: 13px; color: var(--ink-2); font-weight: 550; }
+.agenda-day button { border: 0; color: var(--primary); padding: 5px 0; background: transparent; }
+.agenda-events .agenda-more { justify-content: center; color: var(--primary); }
 .agenda-events a strong, .recent-draft strong {
     flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     color: var(--ink); font-size: 13px; font-weight: 550;

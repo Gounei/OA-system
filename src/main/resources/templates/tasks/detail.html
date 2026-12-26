@@ -9,10 +9,11 @@
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
             <div class="work-sheet">
-                <a class="back-link" th:href="@{/tasks(scope=${detail.mine ? 'mine' : 'created'},state=${task.active ? 'active' : #strings.toLowerCase(task.status)})}">
+                <a class="back-link" th:href="${selection.listPage != null} ? @{${selection.listPath()}} :
+                   @{/tasks(scope=${detail.mine ? 'mine' : 'created'},state=${task.active ? 'active' : #strings.toLowerCase(task.status)})}">
                     <svg class="icon-sm"><use href="/icons.svg#arrow-left"></use></svg>返回任务中心
                 </a>
-                <div class="panel work-detail" th:with="path=@{/tasks/{id}(id=${task.id})}">
+                <div class="panel work-detail" th:with="path=@{${selection.detailPath(task.id)}}">
                     <section class="work-summary">
                         <div class="work-from">
                             <span class="work-state" th:attr="data-state=${task.status}" th:text="${task.statusLabel}"></span>
@@ -41,7 +42,26 @@
                                 <button class="btn btn-secondary" type="submit" name="operation" value="reopen">重新打开</button>
                             </form>
                         </div>
-                        <details class="work-adjust" th:if="${detail.creator and task.active}">
+                        <details class="work-setting work-edit" name="settings" th:if="${detail.creator and task.active}" th:open="${editForm != null}">
+                            <summary>修改名称和说明</summary>
+                            <form th:action="${path}" method="post">
+                                <input type="hidden" name="revision" th:value="${task.revision}">
+                                <div class="form-field">
+                                    <label for="title">任务名称 <span class="required-mark">*</span></label>
+                                    <input id="title" type="text" name="title" maxlength="120" required
+                                           th:value="${editForm != null ? editForm.title : task.title}">
+                                </div>
+                                <div class="form-field">
+                                    <label for="details">任务说明</label>
+                                    <textarea id="details" name="details" rows="4" maxlength="2000"
+                                              th:text="${editForm != null ? editForm.details : task.details}"></textarea>
+                                </div>
+                                <p class="field-error" th:if="${stale == true}">任务已有变更，请先复制本次修改，再打开最新版本。</p>
+                                <button class="btn btn-primary btn-sm" name="operation" value="edit" type="submit" th:unless="${stale == true}">保存修改</button>
+                                <a class="btn btn-secondary btn-sm" th:href="${path}" th:text="${stale == true ? '打开最新版本' : '取消'}"></a>
+                            </form>
+                        </details>
+                        <details class="work-setting work-adjust" name="settings" th:if="${detail.creator and task.active}">
                             <summary th:text="${task.applicationId == null ? '调整负责人或截止时间' : '调整截止时间'}"></summary>
                             <form th:action="${path}" method="post" th:object="${form}">
                                 <input type="hidden" name="revision" th:value="${task.revision}">
@@ -64,7 +84,7 @@
                         </article>
                         <nav class="pagination" th:if="${detail.history.totalPages > 1}" aria-label="任务进展分页">
                             <a class="page-link" th:each="i : ${pages}" th:text="${i + 1}" th:classappend="${detail.history.number == i} ? 'is-current'"
-                               th:href="@{/tasks/{id}(id=${task.id},page=${i})}"></a>
+                               th:href="@{${selection.detailPath(task.id)}(page=${i})}"></a>
                         </nav>
                     </section>
                 </div>

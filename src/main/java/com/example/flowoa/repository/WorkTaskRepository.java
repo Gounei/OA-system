@@ -29,10 +29,11 @@ public interface WorkTaskRepository extends JpaRepository<WorkTask, Long> {
     @EntityGraph(attributePaths = {"creator", "assignee"})
     @Query("select w from WorkTask w where "
             + "((:mine = true and w.assignee.id = :employeeId) or (:mine = false and w.creator.id = :employeeId)) "
-            + "and w.status in :states and (:late = false or w.dueAt < :now)" + MATCH
+            + "and w.status in :states and (:start is null or w.dueAt >= :start) "
+            + "and (:end is null or w.dueAt < :end)" + MATCH
             + " order by w.dueAt, w.id")
-    Page<WorkTask> list(Long employeeId, boolean mine, List<String> states, boolean late, LocalDateTime now,
-                        String term, Pageable page);
+    Page<WorkTask> list(Long employeeId, boolean mine, List<String> states, LocalDateTime start,
+                        LocalDateTime end, String term, Pageable page);
 
     @EntityGraph(attributePaths = "assignee")
     @Query("select w" + VISIBLE + "and w.meetingId = :id order by w.dueAt, w.id")

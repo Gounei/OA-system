@@ -29,8 +29,13 @@ public class ApprovalController {
     @GetMapping
     public String pending(@AuthenticationPrincipal OaUserDetails user,
                           @RequestParam(defaultValue = "0") int page,
-                          @RequestParam(defaultValue = "") String keyword, Model model) {
+                          @RequestParam(defaultValue = "") String keyword,
+                          @RequestParam(required = false) Long selected, Model model) {
         Page<ApprovalTask> tasks = approvalService.pending(user.getId(), page, keyword);
+        // 待办中心的分类、搜索和排序与审批队列不同。未命中本页时由原单详情校验权限，不能改选其他单据。
+        if (selected != null && tasks.getContent().stream().noneMatch(t -> selected.equals(t.getApplication().getId()))) {
+            return "redirect:/applications/" + selected + "#decision";
+        }
         model.addAttribute("keyword", keyword.strip());
         model.addAttribute("tasks", tasks);
         model.addAttribute("pageNumbers", PageSupport.numbers(tasks));

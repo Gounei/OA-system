@@ -2,6 +2,11 @@ package com.example.flowoa;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -16,7 +21,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.test.context.support.WithUserDetails;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.flowoa.domain.ApplicationType;
@@ -158,6 +166,107 @@ class WorkTaskTests {
         assertThat(schedule.days(assignee, due, 1).getFirst().events()).noneMatch(e -> url.equals(e.url()));
         assertThat(tasks.list(assignee, true, "done", "验收", 0)).extracting(WorkTask::getId).containsExactly(id);
         assertThat(hits("manager", "项目_a%")).containsExactly(url);
+    }
+
+    @Test
+    @Transactional
+    void deadlinesCombineWithScopeStatusAndTitleWithoutCrossingMidnightBoundaries() {
+        var today = LocalDate.now().atStartOfDay();
+        var previous = tasks.create(creator, form("时间筛选前一日", assignee));
+        var start = tasks.create(creator, form("时间筛选首日", assignee));
+        var end = tasks.create(creator, form("时间筛选最后一日", assignee));
+        var outside = tasks.create(creator, form("时间筛选下周", assignee));
+        var separate = tasks.create(creator, form("时间筛选其他人", other));
+        current(previous).setDueAt(today.minusMinutes(1));
+        current(start).setDueAt(today);
+        current(end).setDueAt(today.plusDays(7).minusMinutes(1));
+        current(outside).setDueAt(today.plusDays(7));
+        current(separate).setDueAt(today.plusHours(2));
+        records.flush();
+
+        assertThat(tasks.list(assignee, true, "active", "today", "时间筛选", 0)).extracting(WorkTask::getId)
+                .containsExactly(start);
+        assertThat(tasks.list(assignee, true, "open", "week", "时间筛选", 0)).extracting(WorkTask::getId)
+                .containsExactly(start, end);
+        assertThat(tasks.list(creator, false, "active", "today", "时间筛选", 0)).extracting(WorkTask::getId)
+                .containsExactly(start, separate);
+        assertThat(tasks.list(other, true, "active", "today", "首日", 0)).isEmpty();
+        tasks.change(assignee, previous, current(previous).getRevision(), "start", "", null);
+        assertThat(tasks.list(assignee, true, "doing", "late", "时间筛选", 0)).extracting(WorkTask::getId)
+                .containsExactly(previous);
+        tasks.change(assignee, previous, current(previous).getRevision(), "complete", "", null);
+        assertThat(tasks.list(assignee, true, "active", "late", "前一日", 0)).isEmpty();
+    }
+
+    @Test
+    @Transactional
+    void onlyCreatorCanEditOpenTaskAndCannotChangeItsSourceOrAssigneeDuringAnEdit() {
+        var original = form("旧任务名", assignee);
+        var id = tasks.create(creator, original);
+        var change = form("修订任务名", other);
+        change.setDetails("本次变更说明");
+        change.setMeetingId(999L);
+        long revision = current(id).getRevision();
+        for (var person : List.of(assignee, admin)) {
+            assertThatThrownBy(() -> tasks.change(person, id, revision, "edit", "", change))
+                    .isInstanceOf(BusinessException.class);
+        }
+        assertThatThrownBy(() -> tasks.change(creator, id, revision, "edit", "", original))
+                .hasMessageContaining("没有变化");
+        tasks.change(creator, id, revision, "edit", "", change);
+        var edited = current(id);
+        assertThat(edited.getTitle()).isEqualTo(change.getTitle());
+        assertThat(edited.getDetails()).isEqualTo(change.getDetails());
+        assertThat(edited.getMeetingId()).isNull();
+        assertThat(edited.getAssignee().getId()).isEqualTo(assignee);
+        assertThat(edited.getRevision()).isGreaterThan(revision);
+        var entry = tasks.detail(assignee, id, 0).history().getContent().getFirst();
+        assertThat(entry.getAction()).isEqualTo("修改任务");
+        assertThat(entry.getNote()).contains(original.getTitle(), change.getTitle(), "已更新任务说明")
+                .doesNotContain(change.getDetails());
+        assertThat(notifications.findByLinkAndType("/tasks/" + id, NotificationType.SYSTEM))
+                .anyMatch(n -> n.getRecipient().getId().equals(assignee) && n.getTitle().contains(change.getTitle()));
+        assertThatThrownBy(() -> tasks.change(creator, id, revision, "edit", "", original)).hasMessageContaining("已更新");
+        tasks.change(assignee, id, edited.getRevision(), "complete", "", null);
+        long completed = current(id).getRevision();
+        assertThatThrownBy(() -> tasks.change(creator, id, completed, "edit", "", original))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @Transactional
+    @WithUserDetails("zhangwei")
+    void listAndHistoryKeepIndependentPagesAndRejectExternalReturnTargets(@Autowired WebApplicationContext context)
+            throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        String keyword = "A&B+C";
+        Long id = null;
+        for (int i = 0; i < 13; i++) {
+            id = tasks.create(creator, form(keyword + i, assignee));
+            current(id).setDueAt(LocalDate.now().plusDays(1).atTime(10, i));
+        }
+        records.flush();
+        String list = mvc.perform(get("/tasks").param("scope", "created").param("state", "open")
+                        .param("due", "week").param("keyword", keyword).param("page", "1"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(list).contains("A&amp;B+C12", "明天 10:12", "listPage=1").doesNotContain("A&amp;B+C11");
+        String task = "/tasks/" + id;
+        var result = mvc.perform(post(task).with(csrf()).param("scope", "created").param("state", "open")
+                        .param("due", "week").param("keyword", keyword).param("listPage", "1")
+                        .param("returnUrl", "//example.org").param("operation", "edit")
+                        .param("revision", Long.toString(current(id).getRevision()))
+                        .param("title", keyword + "12 <script>").param("details", "改为下午执行"))
+                .andExpect(status().is3xxRedirection()).andReturn().getResponse();
+        String next = result.getRedirectedUrl();
+        assertThat(next).isEqualTo(task + "?scope=created&state=open&due=week&keyword=A%26B%2BC&listPage=1");
+        var detail = mvc.perform(get(java.net.URI.create(next))).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(detail).contains("A&amp;B+C12 &lt;script&gt;", "改为下午执行",
+                "/tasks?scope=created&amp;state=open&amp;due=week&amp;keyword=A%26B%2BC&amp;page=1");
+        var stale = mvc.perform(post(task).with(csrf()).param("operation", "edit")
+                        .param("revision", "-1").param("title", "暂存用户输入").param("details", "待重新校对"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(stale).contains("暂存用户输入", "待重新校对", "打开最新版本").doesNotContain("保存修改");
     }
 
     @Test

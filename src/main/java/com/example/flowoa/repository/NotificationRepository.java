@@ -1,5 +1,6 @@
 package com.example.flowoa.repository;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
@@ -14,11 +15,24 @@ import com.example.flowoa.domain.Notification;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
 
-    Page<Notification> findByRecipientIdOrderByCreatedAtDesc(Long recipientId, Pageable pageable);
+    @Query("""
+            select n from Notification n
+            where n.recipient.id = :recipientId
+              and (:readFlag is null or n.read = :readFlag)
+              and (:type is null or n.type = :type)
+              and (lower(n.title) like :term escape '!' or lower(n.content) like :term escape '!')
+            order by n.createdAt desc, n.id desc
+            """)
+    Page<Notification> inbox(Long recipientId, Boolean readFlag, NotificationType type, String term, Pageable pageable);
 
-    Page<Notification> findByRecipientIdAndReadFalseOrderByCreatedAtDesc(Long recipientId, Pageable pageable);
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update Notification n set n.read = true
+            where n.recipient.id = :recipientId and n.read = false and n.id in :ids
+            """)
+    int markRead(Long recipientId, List<Long> ids);
 
-    java.util.List<Notification> findByLinkAndType(String link, NotificationType type);
+    List<Notification> findByLinkAndType(String link, NotificationType type);
 
     long countByRecipientIdAndReadFalse(Long recipientId);
 

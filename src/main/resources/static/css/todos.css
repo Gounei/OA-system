@@ -26,7 +26,7 @@
 .todo-list li + li { border-top: 1px solid var(--line); }
 .todo-entry {
     display: grid;
-    grid-template-columns: 6em minmax(0,1fr) auto 5em;
+    grid-template-columns: 6em minmax(0,1fr) auto 6em;
     align-items: center;
     gap: 6px 18px;
     padding: 16px 22px;
@@ -47,8 +47,68 @@
     .todo-entry { grid-template-columns: minmax(0, 1fr) auto; padding: 15px 16px; gap: 6px 10px; }
     .todo-kind, .todo-entry time { font-size: 12px; color: var(--muted); }
     .todo-entry time { grid-column: 2; grid-row: 1; text-align: end; }
-    .todo-main { grid-row: 2; }
+    .todo-main { grid-row: 2; grid-column: 1; }
     .todo-action { grid-row: 2; font-size: 13px; }
     .todo-caption { font-size: 12px; }
     .todo-heading strong { white-space: normal; overflow-wrap: anywhere; }
+}
+
+.todo-bar, .todo-find, .todo-focus, .todo-summary, .todo-buttons, .todo-when {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.todo-bar { padding: 14px 22px; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.todo-focus { gap: 4px; font-size: 13px; color: var(--muted); }
+.todo-focus a { border-radius: 5px; padding: 6px 12px; white-space: nowrap; }
+.todo-focus a[aria-current] { background: var(--primary-soft); color: var(--primary-700); font-weight: 550; }
+.todo-focus a:hover { color: var(--primary); }
+.todo-sort { width: 156px; }
+.todo-find :is(.ts-control, input[type=search]) { font-size: 13px; padding-block: 7px; min-height: 36px; }
+.todo-query { position: relative; width: clamp(190px, 22vw, 290px); }
+.todo-query input[type=search] { width: 100%; height: 36px; padding-right: 38px; }
+.todo-query button { position: absolute; top: 1px; right: 1px; border: 0; background: transparent; }
+.todo-summary { padding: 10px 22px; flex-wrap: wrap; font-size: 13px; background: var(--surface-soft); color: var(--muted); }
+.todo-summary a { color: var(--primary); margin-left: auto; }
+.todo-list li { position: relative; }
+.todo-quick summary {
+    position: absolute; top: 16px; right: 14px;
+    display: inline-flex; justify-content: end; gap: 4px; align-items: center;
+    height: 40px; padding: 0 8px; cursor: pointer; font-weight: 550;
+    color: var(--primary); border-radius: var(--radius-sm); list-style: none;
+}
+.todo-quick summary::-webkit-details-marker { display: none; }
+.todo-quick summary:hover { background: var(--primary-soft); }
+.todo-quick[open] summary svg { transform: rotate(180deg); }
+.todo-quick, .todo-quick summary { scroll-margin-block: 64px 10px; }
+.todo-quick-body { background: var(--surface-soft); padding: 15px 22px; font-size: 14px; color: var(--ink-2); }
+.todo-quick-body p { padding: 0; margin: 0 0 14px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.todo-when { flex-wrap: wrap; gap: 4px 12px; margin-bottom: 14px; overflow-wrap: anywhere; }
+.todo-buttons { justify-content: end; flex-wrap: wrap; }
+.todo-buttons .panel-link { margin-right: auto; }
+.todo-panel .todo-entry:focus-visible, .todo-quick summary:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+@container (max-width: 750px) {
+    .todo-bar { padding: 12px 16px; flex-wrap: wrap; }
+    .todo-find { display: contents; }
+    .todo-query { order: -1; width: 100%; }
+    .todo-sort { width: 138px; }
+    .todo-focus a { padding-inline: 7px; }
+    .todo-summary { padding-inline: 16px; font-size: 12px; }
+    .todo-summary span:nth-child(2) { flex-basis: 100%; order: 2; }
+}
+@container (max-width: 700px) {
+    .todo-quick summary { top: 36px; right: 8px; height: 44px; font-size: 13px; }
+    .todo-entry.can-handle .todo-main { grid-column: 1 / -1; padding-right: 86px; }
+    .todo-quick-body { padding: 14px 16px; }
+    .todo-caption { white-space: normal; overflow-wrap: anywhere; }
+    .todo-entry time { grid-column: 1 / -1; justify-self: end; }
+    .todo-kind { grid-column: 1; grid-row: 1; }
+}
+@container (max-width: 362px) {
+    .todo-focus { gap: 0; }
+    .todo-focus a { padding-inline: 5px; }
+    .todo-sort { width: 126px; }
+    .todo-bar { column-gap: 4px; padding-inline: 12px; }
+    .todo-sort .ts-control { padding-left: 8px; padding-right: 22px !important; }
+    .todo-sort .ts-wrapper.single .ts-control::after { right: 8px; }
 }

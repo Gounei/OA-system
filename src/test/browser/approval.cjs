@@ -400,9 +400,13 @@ async function checkPlanner(owner, guest, other) {
     await owner.locator('#roomList button.chosen:enabled').waitFor();
     await submit(owner);
     const path = new URL(owner.url()).pathname;
-    await guest.goto('/calendar/invitations');
-    await guest.locator('.draft-link').filter({hasText: title}).first().click();
-    await guest.click('#replyForm [value="ACCEPTED"]');
+    await guest.goto('/todos?kind=invitation&q=' + encodeURIComponent(title));
+    await guest.click('.todo-quick summary');
+    assert.match(await guest.innerText('.todo-quick-body'), /首批设备到货/);
+    await guest.click('.todo-buttons button[value="ACCEPTED"]');
+    await guest.locator('.flash-success').waitFor();
+    assert.equal(await guest.locator('.todo-entry').count(), 0);
+    await guest.goto(path);
     await guest.locator('#myReply').filter({hasText: '已接受'}).waitFor();
     await owner.goto(path);
     assert.match(await owner.innerText('.guest-row'), /已接受/);
@@ -479,6 +483,100 @@ async function checkPlanner(owner, guest, other) {
     assert.match(mail.searchParams.get('body'), /3 号楼/);
     assert.doesNotMatch(mail.searchParams.get('body'), /内部采购|&#10;/);
     console.log('PASS 双历节日、日程隔离、邀请与改期、会议室占用释放、上下游通讯录、外部邀请草稿与移动端');
+}
+
+async function checkDailyWork(owner, manager, admin) {
+    const key = '华东 A&B+C';
+    const subject = key + ' 联调清单';
+    const params = page => new URL(page.url()).searchParams;
+    for (const p of [owner, manager, admin]) await p.setViewportSize({width: 1440, height: 920});
+
+    await owner.goto('/dashboard');
+    const day = owner.locator('.week-strip a').nth(2);
+    const date = await day.getAttribute('data-date');
+    await day.click();
+    assert.equal(await day.getAttribute('aria-current'), 'date');
+    assert.equal(await owner.locator('.agenda-actions a').count(), 3);
+    assert.ok(await owner.locator('.agenda-actions a').evaluateAll((links, day) =>
+        links.every(a => new URL(a.href).searchParams.get('date') === day), date));
+    await owner.locator('.agenda-actions a[href^="/tasks/new"]').click();
+    assert.equal((await owner.inputValue('#dueDate')).replace(/\D/g, ''), date.replaceAll('-', ''));
+    await owner.fill('#title', subject);
+    await owner.locator('#assigneeId').evaluate(el => el.tomselect.setValue(
+        Array.from(el.options).find(o => o.textContent.includes('周启航')).value));
+    await owner.click('.work-editor button[type=submit]');
+    await owner.waitForURL(/\/tasks\/\d+$/);
+
+    await owner.goto('/tasks?scope=created&state=open&due=week&keyword=' + encodeURIComponent(key));
+    await owner.locator('a.work-row').filter({hasText: subject}).click();
+    await owner.click('.work-edit summary');
+    await owner.fill('#details', '请确认联调时间，补齐验收文档。');
+    await owner.click('button[value=edit]');
+    await owner.locator('.work-text').filter({hasText: '补齐验收文档'}).waitFor();
+    await owner.click('.back-link');
+    assert.equal(params(owner).get('due'), 'week');
+    assert.equal(params(owner).get('keyword'), key);
+    assert.equal(await owner.locator('a.work-row').count(), 1);
+
+    await manager.goto('/dashboard');
+    await manager.locator('.week-strip a').nth(2).click();
+    await manager.click('.desk-filters a[data-kind=task]');
+    await manager.locator('.awaiting[data-kind=task] .pending-row').filter({hasText: subject}).waitFor();
+    assert.equal(params(manager).get('queueKind'), 'task');
+    assert.equal(await manager.locator('.week-strip [aria-current]').getAttribute('data-date'), date);
+    await manager.locator('[data-week]:visible').click();
+    assert.equal(await manager.locator('.week-strip [aria-current]').count(), 0);
+
+    // 周末、月底或年末创建的任务可能跨月，在目标月份内检验切换。
+    await manager.setViewportSize({width: 375, height: 812});
+    const other = date.slice(0, 8) + (date.endsWith('01') ? '02' : '01');
+    await manager.goto('/calendar?date=' + other);
+    const scheduled = manager.locator('.day[data-date="' + date + '"]');
+    assert.notEqual(await scheduled.locator('.task').first().evaluate(el => getComputedStyle(el).backgroundColor),
+        'rgba(0, 0, 0, 0)');
+    await scheduled.click();
+    await manager.waitForURL(url => url.searchParams.get('date') === date);
+    assert.equal(await scheduled.getAttribute('aria-current'), 'date');
+    assert.match(await manager.innerText('.day-agenda'), /联调清单/);
+    assert.ok((await manager.getAttribute('.calendar-head .btn-primary', 'href')).includes(date));
+    await manager.goto('/notifications?state=unread&type=SYSTEM&keyword=' + encodeURIComponent(key));
+    await manager.check('#selectUnread');
+    assert.equal(await manager.locator('.mail-select input:checked').count(), 2);
+    await manager.click('#mailBatch button');
+    await manager.locator('.flash-success').waitFor();
+    assert.equal(params(manager).get('keyword'), key);
+    assert.equal(await manager.locator('.notification-item').count(), 0);
+
+    await manager.click('.mobile-dock a[href="/todos"]');
+    await manager.fill('.todo-query input', key);
+    await manager.press('.todo-query input', 'Enter');
+    await manager.locator('.todo-summary').waitFor();
+    await manager.locator('#todoSort').evaluate(el => el.tomselect.setValue('desc'));
+    await manager.waitForURL(url => url.searchParams.get('sort') === 'desc');
+    await manager.click('.todo-quick summary');
+    assert.match(await manager.innerText('.todo-quick-body'), /补齐验收文档/);
+    await manager.click('.todo-buttons button[value=complete]');
+    await manager.click('#confirmDialog button[value=confirm]');
+    await manager.locator('.flash-success').waitFor();
+    assert.equal(params(manager).get('q'), key);
+    assert.equal(params(manager).get('sort'), 'desc');
+    assert.equal(await manager.locator('.todo-entry').count(), 0);
+    for (const url of ['/calendar', '/chat', '/apps', '/dashboard']) {
+        await manager.click('.mobile-dock a[href="' + url + '"]');
+        assert.equal(await manager.getAttribute('.mobile-dock [aria-current]', 'href'), url);
+        assert.ok(await manager.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    await manager.setViewportSize({width: 1440, height: 920});
+
+    await admin.goto('/applications?scope=all');
+    await admin.click('.period-options button[value=week]');
+    const start = await admin.inputValue('#from');
+    assert.ok(start && await admin.inputValue('#to'));
+    await admin.locator('.record-link a').first().click();
+    await admin.click('.back-link');
+    assert.equal(await admin.inputValue('#from'), start);
+    assert.equal(params(admin).get('scope'), 'all');
+    console.log('PASS 日程选日、跨端任务与待办、筛选返回、消息批量已读、手机导航');
 }
 
 async function checkOrganization(admin, owner, manager) {
@@ -649,6 +747,7 @@ async function check(browser) {
     await checkChat(owner, manager, finance);
     await checkPlanner(owner, manager, finance);
     await checkBulletin(admin, owner);
+    await checkDailyWork(owner, manager, admin);
     await checkOrganization(admin, owner, manager);
     assert.deepEqual(errors, []);
     console.log('PASS 角色汇总、日期边界、角标与列表轮询、经理及财务审批、撤回提醒');

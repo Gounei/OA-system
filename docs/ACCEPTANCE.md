@@ -50,6 +50,12 @@
 | --- | --- |
 | 个人入口 | 连续收藏同一个应用只保留一次，其他账号看不到收藏。停用流程后，快捷入口、应用和搜索结果同步移除。 |
 | 待办与进度 | 已读不会完成审批。补正重新提交、付款登记、最后一批到货或用印、回复邀请后，原待办消失。审批结论和办理进度分别显示。 |
+| 工作台选日 | 切换待办分类后保留选中日期。新建日程、预订会议和新建任务使用选中的日期，返回七天概览后恢复默认日期。 |
+| 待办检索 | 仅匹配本人可办理的事项。分类数量与当前关键词、时间条件一致。按时间排序后，跨页审批仍打开所选申请。 |
+| 快捷处理 | 从列表完成任务须确认。任务调整后，旧待办不能按原版本办结。回复邀请后，其他页面上未刷新的待办不能覆盖本次选择。 |
+| 任务与申请列表 | 任务按负责人范围、状态、期限和名称查找。申请按提交日期、类型、状态和关键字查找。查看详情再返回，筛选条件和页码保持不变。 |
+| 消息已读 | 根据类型、阅读状态和内容筛选，单条标记或全选本页未读。其他页、其他账号及对应业务待办不受影响。 |
+| 手机导航 | 一级办公页面可直达工作台、待办、日历、私聊、应用。聊天输入及编辑、详情页底部无导航遮挡。 |
 | 搜索与导航 | 普通员工、经理、财务无管理后台权限。人事只能进入组织管理。员工、财务和管理员对同一个关键词的搜索结果依照各自权限返回。 |
 
 ## 组织管理
@@ -73,6 +79,7 @@
 
 ## 回归入口
 
+- [待办](../src/test/java/com/example/flowoa/TodoTests.java)、[申请列表](../src/test/java/com/example/flowoa/ApplicationListTests.java)和[消息中心](../src/test/java/com/example/flowoa/NotificationCenterTests.java)覆盖分类检索、分页、授权、日期边界、批量已读及过期页面操作。
 - [任务](../src/test/java/com/example/flowoa/WorkTaskTests.java)、[纪要](../src/test/java/com/example/flowoa/MeetingMinutesTests.java)、[公告](../src/test/java/com/example/flowoa/BulletinTests.java)和[私聊](../src/test/java/com/example/flowoa/DirectMessageTests.java)覆盖参与人授权、定向发布、签收、重试、并发修改及权限回收。
 - [日程与通讯录](../src/test/java/com/example/flowoa/PlannerTests.java)覆盖农历边界、日程隔离、参与人增减、私聊隔离与重试、参会回复、会议室和联系人可见性。
 - [并发预订](../src/test/java/com/example/flowoa/ConcurrentBookingTests.java)模拟两名组织者同时提交同一时段的预订。

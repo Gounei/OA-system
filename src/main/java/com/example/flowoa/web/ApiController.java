@@ -1,7 +1,8 @@
 package com.example.flowoa.web;
 
-import java.util.Map;
+import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.Map;
 
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.ApprovalService;
@@ -31,15 +32,18 @@ public class ApiController {
     @GetMapping("/notifications/unread-count")
     public Map<String, Object> unreadCount(Model model, @AuthenticationPrincipal OaUserDetails user,
                                             @RequestParam(defaultValue = "false") boolean preview,
-                                            @RequestParam(defaultValue = "false") boolean dashboard) {
+                                            @RequestParam(defaultValue = "false") boolean dashboard,
+                                            @RequestParam(defaultValue = "all") String queueKind) {
         Map<String, Object> result = new HashMap<>();
+        result.put("actor", user.getId());
         result.put("chat", model.getAttribute("chatCount"));
         result.put("unread", model.getAttribute("unreadCount"));
         result.put("pending", model.getAttribute("pendingApprovalCount"));
         if (preview) result.put("preview", approvals.previewIds(user.getId(), user.getRole()));
         if (dashboard) {
-            var queue = todos.overview(user, DashboardController.PREVIEW_SIZE);
+            var queue = todos.overview(user, DashboardController.PREVIEW_SIZE, queueKind);
             result.put("queueVersion", queue.hashCode());
+            result.put("today", LocalDate.now().toString());
         }
         return result;
     }

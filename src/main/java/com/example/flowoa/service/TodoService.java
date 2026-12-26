@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -17,12 +18,14 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.flowoa.domain.ApplicationType;
 import com.example.flowoa.domain.Role;
 import com.example.flowoa.repository.TodoRepository;
+import com.example.flowoa.repository.TodoRepository.Criteria;
 import com.example.flowoa.security.OaUserDetails;
 
 @Service
 @Transactional(readOnly = true)
 public class TodoService {
     private static final int PAGE_SIZE = 10;
+    private static final Criteria DEFAULT = new Criteria("", "all", "priority");
     private final TodoRepository queue;
     private final FulfillmentService fulfillment;
     private final ExecutionService execution;
@@ -36,10 +39,25 @@ public class TodoService {
     public record Summary(long total, long approval, long correction, long payment,
                           long receipt, long seal, long invitation, long task, long bulletin) {}
     public record Item(String kind, String label, String title, String description, String action, String url,
-                       LocalDateTime time, boolean urgent, long id) {}
-    public record Overview(Summary summary, List<Item> items) {}
+                       LocalDateTime time, boolean urgent, long id) {
+        public String timeLabel() {
+            return switch (kind) {
+                case "invitation" -> "开始";
+                case "task" -> "截止";
+                case "bulletin" -> "发布";
+                case "correction" -> "退回";
+                case "approval" -> "转入";
+                default -> "通过";
+            };
+        }
+
+        public String key() { return kind + "-" + id; }
+    }
+    public record Overview(Summary summary, List<Item> items, List<Filter> filters, Filter selected) {}
     public record Filter(String kind, String label, long count) {}
-    public record Inbox(Summary summary, List<Filter> filters, Filter selected, Page<Item> items) {}
+    public record Quick(long revision, String note, String time, String venue) {}
+    public record Inbox(Summary summary, List<Filter> filters, Filter selected, Page<Item> items,
+                        Map<String, Quick> actions) {}
 
     private record Snapshot(LocalDateTime now, Summary summary, List<Long> openIds) {}
 
@@ -52,15 +70,24 @@ public class TodoService {
     }
 
     public Overview overview(OaUserDetails user, int limit) {
-        var state = snapshot(user);
-        var items = state.summary().total() == 0 || limit <= 0 ? List.<Item>of()
-                : items(user, state, "all", 0, limit);
-        return new Overview(state.summary(), items);
+        return overview(user, limit, "all");
     }
 
-    public Inbox inbox(OaUserDetails user, String kind, int page) {
+    public Overview overview(OaUserDetails user, int limit, String kind) {
         var state = snapshot(user);
-        var summary = state.summary();
+        var options = filters(user, state.summary()).stream()
+                .filter(f -> "all".equals(f.kind()) || f.count() > 0).toList();
+        var selected = select(options, kind);
+        var items = selected.count() == 0 || limit <= 0 ? List.<Item>of()
+                : items(user, state, DEFAULT, selected.kind(), 0, limit);
+        return new Overview(state.summary(), items, options, selected);
+    }
+
+    private Filter select(List<Filter> options, String kind) {
+        return options.stream().filter(f -> f.kind().equals(kind)).findFirst().orElse(options.getFirst());
+    }
+
+    private List<Filter> filters(OaUserDetails user, Summary summary) {
         var filters = new ArrayList<Filter>();
         filters.add(new Filter("all", "全部", summary.total()));
         if (user.getRole() != Role.EMPLOYEE || summary.approval() > 0)
@@ -74,12 +101,54 @@ public class TodoService {
         filters.add(new Filter("invitation", "待回复日程", summary.invitation()));
         filters.add(new Filter("task", "我的任务", summary.task()));
         filters.add(new Filter("bulletin", "待签收", summary.bulletin()));
-        var selected = filters.stream().filter(f -> f.kind().equals(kind)).findFirst().orElse(filters.getFirst());
+        return filters;
+    }
+
+    public Inbox inbox(OaUserDetails user, String kind, int page) {
+        return inbox(user, kind, page, DEFAULT);
+    }
+
+    public Inbox inbox(OaUserDetails user, String kind, int page, Criteria criteria) {
+        var state = snapshot(user);
+        var options = filters(user, state.summary());
+        if (criteria.narrowed() && state.summary().total() > 0) {
+            var counts = new HashMap<String, Long>();
+            long total = 0;
+            for (var result : queue.matching(user, state.now(), state.openIds(), criteria)) {
+                counts.put(result.kind(), result.amount());
+                total += result.amount();
+            }
+            counts.put("all", total);
+            options = options.stream().map(f -> new Filter(f.kind(), f.label(), counts.getOrDefault(f.kind(), 0L))).toList();
+        }
+        var selected = select(options, kind);
         int last = (int) ((selected.count() - 1) / PAGE_SIZE);
         var request = PageRequest.of(Math.clamp(page, 0, last), PAGE_SIZE);
         var entries = selected.count() == 0 ? List.<Item>of()
-                : items(user, state, selected.kind(), Math.toIntExact(request.getOffset()), PAGE_SIZE);
-        return new Inbox(summary, filters, selected, new PageImpl<>(entries, request, selected.count()));
+                : items(user, state, criteria, selected.kind(), Math.toIntExact(request.getOffset()), PAGE_SIZE);
+        return new Inbox(state.summary(), options, selected, new PageImpl<>(entries, request, selected.count()),
+                actions(user.getId(), entries, state.now()));
+    }
+
+    private Map<String, Quick> actions(Long actor, List<Item> items, LocalDateTime now) {
+        var result = new HashMap<String, Quick>();
+        var tasks = items.stream().filter(i -> i.kind().equals("task")).map(Item::id).toList();
+        var meetings = items.stream().filter(i -> i.kind().equals("invitation")).map(Item::id).toList();
+        for (var task : queue.notes(actor, tasks)) {
+            // 两次查询之间如果转交或内容已变，用户仍可通过详情核对最新状态。
+            if (items.stream().anyMatch(i -> i.key().equals("task-" + task.id())
+                    && i.title().equals(task.title()) && i.time().equals(task.dueAt()))) {
+                result.put("task-" + task.id(), new Quick(task.revision(), task.details(), null, null));
+            }
+        }
+        for (var event : queue.meetings(actor, meetings, now)) {
+            if (items.stream().anyMatch(i -> i.key().equals("invitation-" + event.getId())
+                    && i.title().equals(event.getTitle()) && i.time().equals(event.getStartsAt()))) {
+                result.put("invitation-" + event.getId(), new Quick(event.getRevision(), event.getNotes(),
+                        ScheduleService.Entry.from(event, null, true).getTimeLabel(), event.getVenue()));
+            }
+        }
+        return result;
     }
 
     private Snapshot snapshot(OaUserDetails user) {
@@ -113,8 +182,8 @@ public class TodoService {
         return new Snapshot(now, summary, openIds);
     }
 
-    private List<Item> items(OaUserDetails user, Snapshot state, String kind, int offset, int limit) {
-        return queue.rows(user, state.now(), state.openIds(), kind, offset, limit).stream()
+    private List<Item> items(OaUserDetails user, Snapshot state, Criteria criteria, String kind, int offset, int limit) {
+        return queue.rows(user, state.now(), state.openIds(), criteria, kind, offset, limit).stream()
                 .map(this::item).toList();
     }
 

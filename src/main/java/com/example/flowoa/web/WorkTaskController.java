@@ -1,8 +1,10 @@
 package com.example.flowoa.web;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -11,6 +13,7 @@ import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.util.UriUtils;
 
 import com.example.flowoa.dto.WorkTaskForm;
 import com.example.flowoa.exception.BusinessException;
@@ -31,25 +34,59 @@ public class WorkTaskController {
 
     public record Filter(String key, String label) {}
 
+    private static final List<Filter> FILTERS = List.of(new Filter("active", "未完成"), new Filter("open", "待开始"),
+            new Filter("doing", "进行中"), new Filter("done", "已完成"), new Filter("cancelled", "已取消"));
+
+    // 只传递白名单内的筛选字段。列表页码与详情中的进展页码独立，不接收任意返回地址。
+    public record Selection(String scope, String state, String due, String keyword, Integer listPage) {
+        public Selection {
+            scope = "created".equals(scope) ? "created" : "mine";
+            if ("late".equals(state)) due = "late"; // 兼容旧版逾期筛选链接
+            String selected = state;
+            if (FILTERS.stream().noneMatch(f -> f.key().equals(selected))) state = "active";
+            if (due == null || !Set.of("today", "week", "late").contains(due)) due = "all";
+            if ("late".equals(due) && ("done".equals(state) || "cancelled".equals(state))) due = "all";
+            keyword = keyword == null ? "" : keyword.strip();
+            if (keyword.codePointCount(0, keyword.length()) > 120) {
+                keyword = keyword.substring(0, keyword.offsetByCodePoints(0, 120));
+            }
+            if (listPage != null) listPage = Math.clamp(listPage, 0, 1000000);
+        }
+
+        public boolean filtered() {
+            return !"active".equals(state) || !"all".equals(due) || !keyword.isEmpty();
+        }
+
+        private String params() {
+            return "?scope=" + scope + "&state=" + state + "&due=" + due
+                    + "&keyword=" + UriUtils.encode(keyword, StandardCharsets.UTF_8);
+        }
+
+        public String listPath() {
+            return "/tasks" + params() + "&page=" + listPage;
+        }
+
+        public String detailPath(Long id) {
+            return "/tasks/" + id + (listPage == null ? "" : params() + "&listPage=" + listPage);
+        }
+    }
+
     @GetMapping
     public String list(@AuthenticationPrincipal OaUserDetails user, Model model,
-                       @RequestParam(defaultValue = "mine") String scope,
-                       @RequestParam(defaultValue = "active") String state,
-                       @RequestParam(defaultValue = "") String keyword,
+                       @ModelAttribute("selection") Selection selection,
                        @RequestParam(defaultValue = "0") int page) {
-        var filters = List.of(new Filter("active", "未完成"), new Filter("doing", "进行中"),
-                new Filter("late", "已逾期"), new Filter("done", "已完成"), new Filter("cancelled", "已取消"));
-        var selected = filters.stream().filter(f -> f.key().equals(state)).findFirst().orElse(filters.getFirst());
-        var mine = !"created".equals(scope);
-        String query = keyword.length() > 120 ? keyword.substring(0, 120) : keyword.strip();
-        var items = tasks.list(user.getId(), mine, selected.key(), query, page);
-        if (items.isEmpty() && page > 0) items = tasks.list(user.getId(), mine, selected.key(), query, 0);
+        boolean mine = "mine".equals(selection.scope());
+        var items = tasks.list(user.getId(), mine, selection.state(), selection.due(), selection.keyword(), page);
+        if (items.isEmpty() && items.getTotalPages() > 0) {
+            items = tasks.list(user.getId(), mine, selection.state(), selection.due(), selection.keyword(),
+                    items.getTotalPages() - 1);
+        }
         model.addAttribute("items", items);
         model.addAttribute("pages", PageSupport.numbers(items));
-        model.addAttribute("filters", filters);
-        model.addAttribute("scope", mine ? "mine" : "created");
-        model.addAttribute("state", selected.key());
-        model.addAttribute("keyword", query);
+        model.addAttribute("filters", FILTERS);
+        model.addAttribute("selection", new Selection(selection.scope(), selection.state(), selection.due(),
+                selection.keyword(), items.getNumber()));
+        model.addAttribute("today", LocalDate.now());
         return "tasks/list";
     }
 
@@ -97,8 +134,12 @@ public class WorkTaskController {
 
     @GetMapping("/{id}")
     public String detail(@AuthenticationPrincipal OaUserDetails user, @PathVariable Long id,
+                         @ModelAttribute("selection") Selection selection,
                          @RequestParam(defaultValue = "0") int page, Model model) {
-        var detail = tasks.detail(user.getId(), id, page);
+        return renderDetail(tasks.detail(user.getId(), id, page), model);
+    }
+
+    private String renderDetail(WorkTaskService.Detail detail, Model model) {
         var task = detail.task();
         var form = new WorkTaskForm();
         form.setAssigneeId(task.getAssignee().getId());
@@ -115,9 +156,20 @@ public class WorkTaskController {
     @PostMapping("/{id}")
     public String change(@AuthenticationPrincipal OaUserDetails user, @PathVariable Long id,
                          @RequestParam long revision, @RequestParam String operation,
-                         @RequestParam(defaultValue = "") String note, WorkTaskForm form, RedirectAttributes flash) {
-        tasks.change(user.getId(), id, revision, operation, note, form);
+                         @RequestParam(defaultValue = "") String note, WorkTaskForm form,
+                         @ModelAttribute("selection") Selection selection, Model model, RedirectAttributes flash) {
+        try {
+            tasks.change(user.getId(), id, revision, operation, note, form);
+        } catch (BusinessException ex) {
+            if (!"edit".equals(operation)) throw ex;
+            var detail = tasks.detail(user.getId(), id, 0);
+            if (!detail.creator() || !detail.task().isActive()) throw ex;
+            model.addAttribute("editForm", form);
+            model.addAttribute("stale", revision != detail.task().getRevision());
+            model.addAttribute("error", ex.getMessage());
+            return renderDetail(detail, model);
+        }
         flash.addFlashAttribute("success", "任务已更新");
-        return "redirect:/tasks/" + id;
+        return "redirect:" + selection.detailPath(id);
     }
 }

@@ -2,6 +2,7 @@ package com.example.flowoa.repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Stream;
 
 import jakarta.persistence.EntityManager;
@@ -10,6 +11,7 @@ import jakarta.persistence.TypedQuery;
 import org.springframework.stereotype.Repository;
 
 import com.example.flowoa.domain.ApplicationType;
+import com.example.flowoa.domain.CalendarEvent;
 import com.example.flowoa.domain.Role;
 import com.example.flowoa.domain.TaskStatus;
 import com.example.flowoa.security.OaUserDetails;
@@ -82,52 +84,128 @@ public class TodoRepository {
                         LocalDateTime time, Integer urgent) {}
 
     // 在数据库统一排序再分页，避免各队列分别翻页导致跨页漏项或重复。
-    private static final String ROWS = """
-            select q.source, q.ref, q.title, q.person, q.details, q.since, q.urgency
+    private static final String SOURCES = """
             from (
                 select 'approval' as source, t.application.id as ref, t.application.title as title,
                        t.application.applicantName as person, t.stepName as details,
                        coalesce(t.activatedAt, t.createdAt) as since,
-                       case when t.application.priority = 'URGENT' then 1 else 0 end as urgency, t.id as rowId
+                       case when t.application.priority = 'URGENT' then 1 else 0 end as urgency, t.id as rowId,
+                       t.application.applicationNo as numberText
             """ + ApprovalTaskRepository.ELIGIBLE + """
                 union all
                 select 'correction', a.id, a.title, a.applicantName, a.applicationNo,
                        coalesce(a.completedAt, a.createdAt),
-                       case when a.priority = 'URGENT' then 1 else 0 end, a.id
+                       case when a.priority = 'URGENT' then 1 else 0 end, a.id, a.applicationNo
             """ + CORRECTION + """
                 union all
                 select 'payment', a.id, a.title, a.applicantName, a.applicationNo,
                        coalesce(a.completedAt, a.createdAt),
-                       case when a.priority = 'URGENT' then 1 else 0 end, a.id
+                       case when a.priority = 'URGENT' then 1 else 0 end, a.id, a.applicationNo
             """ + PAYMENT + """
                 union all
                 select case when a.type = 'SEAL' then 'seal' else 'receipt' end,
                        a.id, a.title, a.applicantName, a.applicationNo,
                        coalesce(a.completedAt, a.createdAt),
-                       case when a.priority = 'URGENT' then 1 else 0 end, a.id
+                       case when a.priority = 'URGENT' then 1 else 0 end, a.id, a.applicationNo
                 from ApprovalApplication a where a.id in :openIds
                 union all
                 select 'invitation', i.event.id, i.event.title, i.event.organizer.fullName,
-                       case when i.event.meeting = true then '会议' else '日程' end, i.event.startsAt, 0, i.id
+                       case when i.event.meeting = true then '会议' else '日程' end, i.event.startsAt, 0, i.id, null
             """ + INVITATION + """
                 union all
                 select 'task', w.id, w.title, w.creator.fullName, w.status, w.dueAt,
-                       case when w.dueAt < :now then 1 else 0 end, w.id
+                       case when w.dueAt < :now then 1 else 0 end, w.id, null
             """ + WorkTaskRepository.PENDING + """
                 union all
-                select 'bulletin', b.id, b.title, b.publisherName, b.kind, b.publishedAt, 0, b.id
+                select 'bulletin', b.id, b.title, b.publisherName, b.kind, b.publishedAt, 0, b.id, null
             """ + BulletinRepository.PENDING + """
-            ) q where (:kind = 'all' or q.source = :kind)
-            order by q.urgency desc, q.since asc, q.source asc, q.rowId asc
+            ) q
             """;
 
-    public List<Entry> rows(OaUserDetails user, LocalDateTime now, List<Long> openIds,
+    public record Total(String kind, Long amount) {}
+
+    /** 关键词、时间和优先级限定均作用于有权限的行，计数、排序与翻页使用相同条件。 */
+    public record Criteria(String keyword, String focus, String sort) {
+        public Criteria {
+            keyword = keyword == null ? "" : keyword.strip();
+            if (keyword.codePointCount(0, keyword.length()) > 80) {
+                keyword = keyword.substring(0, keyword.offsetByCodePoints(0, 80));
+            }
+            if (!"urgent".equals(focus) && !"today".equals(focus)) focus = "all";
+            if (!"asc".equals(sort) && !"desc".equals(sort)) sort = "priority";
+        }
+
+        public boolean narrowed() { return !keyword.isEmpty() || !focus.equals("all"); }
+
+        private String where() {
+            String clause = switch (focus) {
+                case "urgent" -> " where q.urgency = 1 ";
+                case "today" -> " where q.since >= :first and q.since < :tomorrow ";
+                default -> " where 1 = 1 ";
+            };
+            if (!keyword.isEmpty()) clause += """
+                    and (lower(q.title) like :term escape '!' or lower(q.person) like :term escape '!'
+                         or lower(q.numberText) like :term escape '!')
+                    """;
+            return clause;
+        }
+
+        private String order() {
+            return switch (sort) {
+                case "desc" -> " order by q.since desc";
+                case "asc" -> " order by q.since asc";
+                default -> " order by q.urgency desc, q.since asc";
+            } + ", q.source asc, q.rowId asc";
+        }
+    }
+
+    private <T> TypedQuery<T> filtered(String hql, Class<T> type, OaUserDetails user,
+                                       LocalDateTime now, List<Long> openIds, Criteria criteria) {
+        var query = bind(em.createQuery(hql, type), user, now).setParameter("openIds", openIds);
+        if (criteria.focus().equals("today")) {
+            query.setParameter("first", now.toLocalDate().atStartOfDay())
+                    .setParameter("tomorrow", now.toLocalDate().plusDays(1).atStartOfDay());
+        }
+        if (!criteria.keyword().isEmpty()) {
+            var keyword = criteria.keyword().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_");
+            query.setParameter("term", "%" + keyword + "%");
+        }
+        return query;
+    }
+
+    public List<Total> matching(OaUserDetails user, LocalDateTime now, List<Long> openIds, Criteria criteria) {
+        String hql = "select q.source, count(q.ref) " + SOURCES + criteria.where() + " group by q.source";
+        return filtered(hql, Total.class, user, now, openIds, criteria).getResultList();
+    }
+
+    public List<Entry> rows(OaUserDetails user, LocalDateTime now, List<Long> openIds, Criteria criteria,
                             String kind, int offset, int limit) {
-        return bind(em.createQuery(ROWS, Entry.class), user, now)
-                .setParameter("openIds", openIds)
+        String hql = "select q.source, q.ref, q.title, q.person, q.details, q.since, q.urgency "
+                + SOURCES + criteria.where() + " and (:kind = 'all' or q.source = :kind)" + criteria.order();
+        return filtered(hql, Entry.class, user, now, openIds, criteria)
                 .setParameter("kind", kind)
                 .setFirstResult(offset)
                 .setMaxResults(limit)
                 .getResultList();
+    }
+
+    // 只取本页待办的补充信息，不把说明、地址等大字段放进跨模块的排序与计数。
+    public record TaskNote(Long id, Long revision, String title, String details, LocalDateTime dueAt) {}
+
+    public List<TaskNote> notes(Long employeeId, List<Long> ids) {
+        if (ids.isEmpty()) return List.of();
+        return em.createQuery("select w.id, w.revision, w.title, w.details, w.dueAt "
+                + WorkTaskRepository.PENDING + "and w.id in :ids", TaskNote.class)
+                .setParameter("employeeId", employeeId).setParameter("ids", ids).getResultList();
+    }
+
+    public List<CalendarEvent> meetings(Long employeeId, List<Long> ids, LocalDateTime now) {
+        if (ids.isEmpty()) return List.of();
+        return em.createQuery("""
+                select e from CalendarEvent e left join fetch e.room
+                where e.id in :ids and e.id in (select i.event.id
+                """ + INVITATION + ")", CalendarEvent.class)
+                .setParameter("employeeId", employeeId).setParameter("ids", ids)
+                .setParameter("now", now).getResultList();
     }
 }

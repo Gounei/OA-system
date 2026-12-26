@@ -1,178 +1,175 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{fragments/layout :: head('申请管理')}"></head>
-<body class="records">
+<body class="records application-list">
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('applications')}"></aside>
     <div class="main-area">
         <header th:replace="~{fragments/layout :: topbar('申请管理')}"></header>
-        <main class="page-content">
+        <main class="page-content" th:with="all=${filter.scope == 'all'}">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
-
             <div class="page-head">
-                <div>
-                    <h1 class="page-title" th:text="${canViewAll ? (scope == 'all' ? '全部申请' : '我的申请') : '我的申请'}">我的申请</h1>
-                    <p class="page-subtitle" th:text="'共 ' + ${applications.totalElements} + ' 份申请'">申请总数</p>
-                </div>
+                <h1 class="page-title" th:text="${all ? '全部申请' : '我的申请'}"></h1>
                 <div class="page-actions">
-                    <a class="btn btn-secondary" th:href="@{/applications/new}">
-                        <svg class="icon"><use href="/icons.svg#plus"></use></svg>
-                        发起申请
+                    <a class="panel-link" th:href="@{/applications/drafts}">草稿箱</a>
+                    <a class="btn btn-primary" th:href="@{/applications/new}">
+                        <svg class="icon-sm"><use href="/icons.svg#plus"></use></svg>发起申请
                     </a>
                 </div>
             </div>
-
             <section class="panel">
-                <div class="toolbar">
-                    <div class="segmented" th:if="${canViewAll}">
-                        <a th:href="@{/applications(scope='mine', status=${selectedStatus}, type=${selectedType}, keyword=${keyword})}"
-                           th:classappend="${scope == 'mine'} ? ' active' : ''">我发起的</a>
-                        <a th:href="@{/applications(scope='all', status=${selectedStatus}, type=${selectedType}, keyword=${keyword})}"
-                           th:classappend="${scope == 'all'} ? ' active' : ''">全部申请</a>
+                <nav class="application-tabs" th:if="${canViewAll}" aria-label="申请范围">
+                    <a th:href="@{${filter.listUrl('mine', 0)}}" th:attr="aria-current=${!all ? 'page' : null}">我发起的</a>
+                    <a th:href="@{${filter.listUrl('all', 0)}}" th:attr="aria-current=${all ? 'page' : null}">全部申请</a>
+                </nav>
+                <form class="application-filters" method="get" th:action="@{/applications}" aria-label="筛选申请">
+                    <input type="hidden" name="scope" th:value="${filter.scope}">
+                    <div class="filter-field application-keyword">
+                        <input type="search" id="keyword" name="keyword" th:value="${filter.keyword}"
+                               aria-label="搜索标题、申请编号、申请人或事由" placeholder="搜索标题、申请编号、申请人或事由" maxlength="80">
+                        <button class="keyword-submit" type="submit" aria-label="搜索申请"><svg class="icon-sm"><use href="/icons.svg#search"></use></svg></button>
                     </div>
-
-
-                    <form class="filter-form" method="get" th:action="@{/applications}">
-                        <input type="hidden" name="scope" th:value="${scope}">
-                        <div class="filter-field wide">
-                            <label for="keyword">关键词</label>
-                            <input type="text" id="keyword" name="keyword" th:value="${keyword}"
-                                   placeholder="搜索标题、申请编号、申请人或事由" maxlength="80">
+                    <button class="filter-toggle btn btn-secondary btn-sm" type="button" aria-expanded="true"
+                            aria-controls="filterType filterStatus filterDates filterActions" hidden>
+                        <svg aria-hidden="true" class="icon-sm"><use href="/icons.svg#filter"></use></svg>
+                        <span>收起</span>
+                    </button>
+                    <div class="filter-field" id="filterType">
+                        <select id="type" name="type" aria-label="申请类型">
+                            <option value="">全部类型</option>
+                            <option th:each="t : ${types}" th:value="${t.name()}" th:text="${t.label}"
+                                    th:selected="${filter.type == t}"></option>
+                        </select>
+                    </div>
+                    <div class="filter-field" id="filterStatus">
+                        <select id="status" name="status" aria-label="审批状态">
+                            <option value="">全部状态</option>
+                            <option th:each="s : ${statuses}" th:value="${s.name()}" th:text="${s.label}"
+                                    th:selected="${filter.status == s}"></option>
+                        </select>
+                    </div>
+                    <div class="filter-actions" id="filterActions">
+                        <button type="submit" class="btn btn-primary btn-sm">筛选</button>
+                        <a class="btn btn-ghost btn-sm" th:href="@{/applications(scope=${filter.scope})}">重置</a>
+                    </div>
+                    <div class="request-period" id="filterDates" data-schedule="true">
+                        <span class="period-label">提交日期</span>
+                        <div class="period-options">
+                            <button type="submit" name="period" th:each="p : ${shortcuts}" th:value="${p.key}"
+                                    th:attr="data-start=${p.start},data-end=${p.end}" formnovalidate th:text="${p.label}"></button>
                         </div>
-                        <div class="filter-field">
-                            <label for="type">申请类型</label>
-                            <select id="type" name="type">
-                                <option value="">全部类型</option>
-                                <option th:each="t : ${types}" th:value="${t.name()}" th:text="${t.label}"
-                                        th:selected="${selectedType == t}">请假申请</option>
-                            </select>
+                        <div class="period-range">
+                            <div class="form-field" th:each="name : ${#lists.toList({'from', 'to'})}"
+                                 th:with="caption=${name == 'from' ? '提交开始日期' : '提交结束日期'}">
+                                <div class="date-control">
+                                    <input th:type="${dateError == null ? 'date' : 'text'}" th:id="${name}" th:name="${name}"
+                                           th:value="${name == 'from' ? filter.from : filter.to}" th:aria-label="${caption}"
+                                           aria-describedby="duration">
+                                    <span class="date-picker" hidden>
+                                        <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#calendar"></use></svg>
+                                        <input type="date" tabindex="-1" th:aria-label="|选择${caption}|">
+                                    </span>
+                                </div>
+                            </div>
                         </div>
-                        <div class="filter-field">
-                            <label for="status">审批状态</label>
-                            <select id="status" name="status">
-                                <option value="">全部状态</option>
-                                <option th:each="s : ${statuses}" th:value="${s.name()}" th:text="${s.label}"
-                                        th:selected="${selectedStatus == s}">审批中</option>
-                            </select>
-                        </div>
-                        <div class="filter-actions">
-                            <button type="submit" class="btn btn-primary btn-sm">
-                                <svg class="icon-sm"><use href="/icons.svg#search"></use></svg>
-                                筛选
-                            </button>
-                            <a class="btn btn-ghost btn-sm" th:href="@{/applications(scope=${scope})}">重置</a>
-                        </div>
-                    </form>
-                </div>
-
-                <div class="table-wrap">
+                        <span hidden id="duration">支持直接输入 8 位数字。起止日期均可单独筛选。</span>
+                        <p class="field-error" role="alert" id="dateError" th:if="${dateError}" th:text="${dateError}"></p>
+                    </div>
+                </form>
+                <div class="table-wrap" th:if="${applications.hasContent()}">
                     <table class="data-table record-table">
                         <thead>
                         <tr>
-                            <th>申请事项</th>
-                            <th>类型</th>
-                            <th>申请人</th>
-                            <th>金额 / 周期</th>
-                            <th>审批进度</th>
-                            <th>办理进度</th>
-                            <th>提交时间</th>
-                            <th></th>
+                            <th scope="col">申请事项</th>
+                            <th scope="col" th:if="${all}">申请人</th>
+                            <th scope="col">金额 / 周期</th>
+                            <th scope="col">审批进度</th>
+                            <th scope="col" th:unless="${#maps.isEmpty(fulfillment)}">办理进度</th>
+                            <th scope="col">提交时间</th>
+                            <th scope="col" aria-label="操作"></th>
                         </tr>
                         </thead>
                         <tbody>
-                        <tr th:each="app : ${applications.content}">
-                            <td>
-                                <a class="cell-title" th:href="@{/applications/{id}(id=${app.id})}" th:text="${app.title}" th:data-tip="${app.title}">客户现场差旅报销</a>
+                        <tr th:each="app : ${applications.content}"
+                            th:with="link=@{${filter.detailUrl(app.id, applications.number)}},node=${stages[app.id]},
+                                     record=${fulfillment[app.id]},submitted=${app.submittedAt ?: app.createdAt}">
+                            <td class="record-subject">
+                                <a class="cell-title" th:href="${link}" th:text="${app.title}" th:data-tip="${app.title}"></a>
                                 <div class="cell-meta">
-                                    <span class="mono" th:text="${app.applicationNo}">OA2026122500001</span>
-                                    <span class="badge badge-amber" th:if="${app.priority.name() == 'URGENT'}">加急</span>
+                                    <span th:if="${app.priority.name() == 'URGENT'}" class="record-urgent">加急</span>
+                                    <span th:text="${app.type.label}"></span>
+                                    <span class="mono" th:text="${app.applicationNo}"></span>
                                 </div>
                             </td>
-                            <td data-label="类型"><span class="nowrap" th:text="${app.type.label}">费用报销</span></td>
-                            <td data-label="申请人">
-                                <div class="person-cell">
-                                    <span class="avatar avatar-sm" th:text="${@fmt.initials(app.applicantName)}">张</span>
-                                    <span class="person-meta">
-                                        <strong th:text="${app.applicantName}">张伟</strong>
-                                        <small th:text="${app.applicantDepartment}">技术部</small>
-                                    </span>
-                                </div>
+                            <td class="record-person" th:if="${all}">
+                                <span th:text="${app.applicantName}"></span>
+                                <small th:text="${app.applicantDepartment}"></small>
                             </td>
-                            <td data-label="金额 / 周期" class="nowrap">
-                                <div th:if="${app.amount != null}">
-                                    <span class="amount-cell">¥ <span th:text="${@fmt.money(app.amount)}">1,860.50</span></span>
-                                </div>
-                                <div th:if="${app.amount == null and app.startDate != null}">
-                                    <span class="amount-cell" th:text="${@fmt.days(app.startDate, app.endDate)} + ' 天'">3 天</span>
-                                    <small class="date-sub" th:text="${@fmt.date(app.startDate)} + ' 至 ' + ${@fmt.date(app.endDate)}">2027-01-01 至 2027-01-03</small>
-                                </div>
+                            <td class="record-period" th:classappend="${app.amount == null and app.startDate == null} ? 'unavailable'">
+                                <span th:if="${app.amount != null}" class="amount-cell" th:text="|¥ ${@fmt.money(app.amount)}|"></span>
+                                <th:block th:if="${app.startDate != null}">
+                                    <span class="amount-cell" th:text="|${@fmt.days(app.startDate, app.endDate)} 天|"></span>
+                                    <small><span class="nowrap" th:text="${@fmt.date(app.startDate)}"></span>
+                                        <span class="nowrap" th:unless="${app.startDate == app.endDate}"
+                                              th:text="|至 ${app.startDate.year == app.endDate.year ? #temporals.format(app.endDate, 'MM-dd') : @fmt.date(app.endDate)}|"></span>
+                                    </small>
+                                </th:block>
                                 <span class="text-muted" th:if="${app.amount == null and app.startDate == null}">—</span>
                             </td>
-                            <td data-label="审批进度">
-                                <span class="status-label" th:classappend="${app.status.badgeClass}" th:text="${app.status.label}">审批中</span>
-                                <span class="stage-label" th:if="${app.status.name() == 'PENDING'}"
-                                      th:text="'第 ' + ${app.currentStep} + ' / ' + ${app.totalSteps} + ' 级'">第 1 / 2 级</span>
-                                <span class="stage-label" th:if="${app.status.name() != 'PENDING'}"
-                                      th:text="'共 ' + ${app.totalSteps} + ' 级审批'">共 2 级审批</span>
+                            <td class="record-stage">
+                                <span class="status-label" th:classappend="${app.status.badgeClass}" th:text="${app.status.label}"></span>
+                                <span class="level" th:if="${app.status.name() == 'PENDING'}"
+                                      th:text="|第 ${app.currentStep} / ${app.totalSteps} 级|"></span>
+                                <small th:if="${node != null}">
+                                    <span th:text="${node.name}"></span>
+                                    <span th:if="${node.total > 1}" th:text="| · 会签 ${node.votes}/${node.total}|"></span>
+                                </small>
                             </td>
-                            <td data-label="办理进度" th:with="record=${fulfillment[app.id]}">
+                            <td class="record-fulfillment" th:unless="${#maps.isEmpty(fulfillment)}" th:classappend="${record == null} ? 'unavailable'">
                                 <span th:if="${record != null}" class="fulfillment-status" th:classappend="${record.stateClass}" th:text="${record.label}"></span>
-                                <span th:unless="${record != null}" class="text-muted">—</span>
+                                <span th:if="${record == null}" class="text-muted">—</span>
                             </td>
-                            <td data-label="提交时间" class="nowrap text-muted" th:text="${@fmt.smartTime(app.createdAt)}">今天 10:20</td>
+                            <td class="record-time">
+                                <time th:datetime="${submitted}" th:title="${@fmt.dateTime(submitted)}">
+                                    <span th:text="${#temporals.format(submitted,'yyyy-MM-dd')}"></span>
+                                    <small th:text="${#temporals.format(submitted,'HH:mm')}"></small>
+                                </time>
+                            </td>
                             <td class="record-link">
-                                <div class="table-actions">
-                                    <a class="btn btn-secondary btn-sm" th:href="@{/applications/{id}(id=${app.id})}">
-                                        查看
-                                        <svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg>
-                                    </a>
-                                </div>
-                            </td>
-                        </tr>
-                        <tr th:if="${applications.totalElements == 0}">
-                            <td colspan="8" class="table-empty">
-                                <div class="empty-state">
-                                    <span class="empty-icon"><svg class="icon"><use href="/icons.svg#inbox"></use></svg></span>
-                                    <h3 th:text="${keyword != '' or selectedStatus != null or selectedType != null ? '没有符合条件的申请' : '还没有申请记录'}">还没有申请记录</h3>
-                                    <p th:text="${keyword != '' or selectedStatus != null or selectedType != null ? '尝试调整筛选条件，或清空条件重新查看。' : '从请假、报销、采购等日常事项开始，在线提交并跟踪审批。'}">从日常事项开始在线提交。</p>
-                                    <a class="btn btn-ghost btn-sm" th:if="${keyword != '' or selectedStatus != null or selectedType != null}"
-                                       th:href="@{/applications(scope=${scope})}">清空筛选条件</a>
-                                    <a class="btn btn-primary btn-sm" th:if="${keyword == '' and selectedStatus == null and selectedType == null}"
-                                       th:href="@{/applications/new}">发起第一份申请</a>
-                                </div>
+                                <a class="panel-link" th:href="${link}" th:aria-label="|查看${app.title}|">查看<svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg></a>
                             </td>
                         </tr>
                         </tbody>
                     </table>
                 </div>
-
-                <div class="pagination" th:if="${applications.totalElements > 0}">
-                    <span class="page-info"
-                          th:text="'第 ' + ${applications.number + 1} + ' / ' + ${applications.totalPages == 0 ? 1 : applications.totalPages} + ' 页 · 共 ' + ${applications.totalElements} + ' 条申请'">第 1 / 1 页</span>
-                    <div class="page-links">
-                        <a class="page-link" th:if="${applications.hasPrevious()}"
-                           th:href="@{/applications(scope=${scope}, status=${selectedStatus}, type=${selectedType}, keyword=${keyword}, page=${applications.number - 1})}"
-                           aria-label="上一页"><svg class="icon"><use href="/icons.svg#chevron-left"></use></svg></a>
-                        <span class="page-link is-disabled" th:if="${!applications.hasPrevious()}" aria-hidden="true">
-                            <svg class="icon"><use href="/icons.svg#chevron-left"></use></svg>
-                        </span>
-                        <th:block th:each="i : ${pageNumbers}">
-                            <a class="page-link" th:classappend="${i == applications.number} ? ' is-current' : ''"
-                               th:href="@{/applications(scope=${scope}, status=${selectedStatus}, type=${selectedType}, keyword=${keyword}, page=${i})}"
-                               th:text="${i + 1}">1</a>
-                        </th:block>
-                        <a class="page-link" th:if="${applications.hasNext()}"
-                           th:href="@{/applications(scope=${scope}, status=${selectedStatus}, type=${selectedType}, keyword=${keyword}, page=${applications.number + 1})}"
-                           aria-label="下一页"><svg class="icon"><use href="/icons.svg#chevron-right"></use></svg></a>
-                        <span class="page-link is-disabled" th:if="${!applications.hasNext()}" aria-hidden="true">
-                            <svg class="icon"><use href="/icons.svg#chevron-right"></use></svg>
-                        </span>
-                    </div>
+                <div class="empty-state" th:if="${applications.empty and dateError == null}">
+                    <h3 th:text="${filter.filtered ? '没有符合条件的申请' : '还没有申请记录'}"></h3>
+                    <a class="panel-link" th:if="${filter.filtered}" th:href="@{/applications(scope=${filter.scope})}">清空筛选条件</a>
+                    <a class="panel-link" th:unless="${filter.filtered}" th:href="@{/applications/new}">发起第一份申请</a>
                 </div>
+                <nav class="pagination" th:if="${applications.hasContent()}" aria-label="申请分页">
+                    <span class="page-info" th:text="|第 ${applications.number + 1} / ${applications.totalPages} 页 · 共 ${applications.totalElements} 份申请|"></span>
+                    <div class="page-links" th:if="${applications.totalPages > 1}">
+                        <a class="page-link" th:if="${applications.hasPrevious()}"
+                           th:href="@{${filter.listUrl(filter.scope, applications.number - 1)}}"
+                           aria-label="上一页"><svg class="icon"><use href="/icons.svg#chevron-left"></use></svg></a>
+                        <a class="page-link" th:each="i : ${pageNumbers}" th:classappend="${i == applications.number} ? 'is-current'"
+                           th:attr="aria-current=${i == applications.number ? 'page' : null}"
+                           th:href="@{${filter.listUrl(filter.scope, i)}}" th:text="${i + 1}"></a>
+                        <a class="page-link" th:if="${applications.hasNext()}"
+                           th:href="@{${filter.listUrl(filter.scope, applications.number + 1)}}"
+                           aria-label="下一页"><svg class="icon"><use href="/icons.svg#chevron-right"></use></svg></a>
+                    </div>
+                </nav>
             </section>
         </main>
     </div>
 </div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<link rel="stylesheet" th:href="@{/webjars/air-datepicker/3.6.0/air-datepicker.css}">
+<script th:src="@{/webjars/imask/7.6.1/dist/imask.min.js}"></script>
+<script th:src="@{/webjars/air-datepicker/3.6.0/air-datepicker.js}"></script>
+<script th:src="@{/js/date-range.js}"></script>
+<script th:src="@{/js/application-list.js}"></script>
 </body>
 </html>

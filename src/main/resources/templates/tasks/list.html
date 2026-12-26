@@ -12,48 +12,65 @@
                 <h1 class="page-title">任务中心</h1>
                 <a class="btn btn-primary" th:href="@{/tasks/new}"><svg class="icon-sm"><use href="/icons.svg#plus"></use></svg>新建任务</a>
             </div>
-            <section class="panel work-list">
+            <section class="panel work-list" th:with="scope=${selection.scope},state=${selection.state},due=${selection.due},keyword=${selection.keyword}">
                 <nav class="work-tabs" aria-label="任务范围">
-                    <a th:href="@{/tasks(scope='mine',state=${state},keyword=${keyword})}"
+                    <a th:href="@{/tasks(scope='mine',state=${state},due=${due},keyword=${keyword})}"
                        th:attr="aria-current=${scope == 'mine' ? 'page' : null}">我负责的</a>
-                    <a th:href="@{/tasks(scope='created',state=${state},keyword=${keyword})}"
+                    <a th:href="@{/tasks(scope='created',state=${state},due=${due},keyword=${keyword})}"
                        th:attr="aria-current=${scope == 'created' ? 'page' : null}">我创建的</a>
+                    <span class="work-count" th:text="|共 ${items.totalElements} 项|"></span>
+                    <a class="work-clear" th:if="${selection.filtered()}" th:href="@{/tasks(scope=${scope})}">重置</a>
                 </nav>
                 <div class="work-tools">
                     <nav aria-label="任务状态">
-                        <a th:each="f : ${filters}" th:href="@{/tasks(scope=${scope},state=${f.key},keyword=${keyword})}"
+                        <a th:each="f : ${filters}" th:href="@{/tasks(scope=${scope},state=${f.key},due=${due},keyword=${keyword})}"
                            th:attr="aria-current=${f.key == state ? 'page' : null}" th:text="${f.label}"></a>
                     </nav>
                     <form method="get" th:action="@{/tasks}" role="search">
                         <input type="hidden" name="scope" th:value="${scope}">
                         <input type="hidden" name="state" th:value="${state}">
-                        <input name="keyword" th:value="${keyword}" type="search" maxlength="120" aria-label="任务名称" placeholder="搜索任务名称">
-                        <button class="btn-icon" type="submit" aria-label="搜索任务"><svg class="icon-sm"><use href="/icons.svg#search"></use></svg></button>
+                        <div class="filter-field">
+                            <select id="due" name="due" aria-label="截止时间">
+                                <option value="all" th:selected="${due == 'all'}">全部期限</option>
+                                <option value="today" th:selected="${due == 'today'}">今天截止</option>
+                                <option value="week" th:selected="${due == 'week'}">未来七天</option>
+                                <option value="late" th:if="${state != 'done' and state != 'cancelled'}" th:selected="${due == 'late'}">已逾期</option>
+                            </select>
+                        </div>
+                        <div class="work-search">
+                            <input name="keyword" th:value="${keyword}" type="search" maxlength="120" aria-label="任务名称" placeholder="搜索任务名称">
+                            <button class="btn-icon" type="submit" aria-label="搜索任务"><svg class="icon-sm"><use href="/icons.svg#search"></use></svg></button>
+                        </div>
                     </form>
                 </div>
+                <p class="work-interval" th:if="${due == 'week'}"
+                   th:text="|${#temporals.format(today,'M 月 d 日')} 至 ${#temporals.format(today.plusDays(6),'M 月 d 日')} 截止，含今天|"></p>
                 <div class="work-row work-head" th:unless="${items.empty}">
                     <span>任务名称</span><span>负责人</span><span>创建人</span><span>状态</span><span>截止时间 ↑</span>
                 </div>
-                <a class="work-row" th:each="w : ${items}" th:href="@{/tasks/{id}(id=${w.id})}">
+                <a class="work-row" th:each="w : ${items}" th:href="@{${selection.detailPath(w.id)}}">
                     <strong th:text="${w.title}"></strong>
                     <span><i>负责人 </i><span th:text="${w.assignee.fullName}"></span></span>
                     <span><i>创建人 </i><span th:text="${w.creator.fullName}"></span></span>
                     <span class="work-state" th:attr="data-state=${w.status}" th:text="${w.statusLabel}"></span>
-                    <time th:classappend="${w.overdue} ? 'late'">
-                        <span th:if="${w.overdue}">逾期 </span><span th:text="${#temporals.format(w.dueAt,'yyyy-MM-dd HH:mm')}"></span>
+                    <time th:datetime="${w.dueAt}" th:title="${@fmt.dateTime(w.dueAt)}"
+                          th:classappend="${w.overdue ? 'late' : (w.active and w.dueAt.toLocalDate().equals(today) ? 'due-today' : '')}">
+                        <i>截止 </i><span th:if="${w.overdue}">已逾期 · </span>
+                        <span th:text="${w.dueAt.toLocalDate().equals(today.plusDays(1)) ?
+                            '明天 ' + #temporals.format(w.dueAt,'HH:mm') : @fmt.smartTime(w.dueAt)}"></span>
                     </time>
                 </a>
                 <div class="empty-state" th:if="${items.empty}">
-                    <h3 th:text="${keyword.isEmpty() ? '当前分类暂无任务' : '未找到相关任务'}"></h3>
-                    <a th:if="${!keyword.isEmpty()}" th:href="@{/tasks(scope=${scope},state=${state})}" class="panel-link">清空搜索</a>
-                    <a th:if="${keyword.isEmpty()}" th:href="@{/tasks/new}" class="panel-link">新建任务</a>
+                    <h3 th:text="${selection.filtered() ? '没有符合筛选条件的任务' : '暂无未完成任务'}"></h3>
+                    <a th:if="${selection.filtered()}" th:href="@{/tasks(scope=${scope})}" class="panel-link">清除筛选</a>
+                    <a th:unless="${selection.filtered()}" th:href="@{/tasks/new}" class="panel-link">新建任务</a>
                 </div>
                 <nav class="pagination" aria-label="任务分页" th:if="${items.totalPages > 1}">
-                    <span class="page-info" th:text="|共 ${items.totalElements} 项|"></span>
+                    <span class="page-info" th:text="|第 ${items.number + 1} / ${items.totalPages} 页|"></span>
                     <div class="page-links">
                         <a class="page-link" th:each="i : ${pages}" th:text="${i + 1}"
                            th:classappend="${i == items.number} ? 'is-current'"
-                           th:href="@{/tasks(scope=${scope},state=${state},keyword=${keyword},page=${i})}"></a>
+                           th:href="@{/tasks(scope=${scope},state=${state},due=${due},keyword=${keyword},page=${i})}"></a>
                     </div>
                 </nav>
             </section>
@@ -61,7 +78,6 @@
     </div>
 </div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-
-
+<script th:src="@{/js/tasks.js}"></script>
 </body>
 </html>
