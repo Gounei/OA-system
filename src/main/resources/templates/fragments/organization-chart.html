@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<nav th:fragment="views(listLabel)" class="segmented org-views" aria-label="组织视图" hidden>
+    <a data-org-view="list" href="?" aria-controls="orgList" th:text="${listLabel}"></a>
+    <a data-org-view="chart" href="?view=chart" aria-controls="orgChart">组织架构图</a>
+</nav>
+
+<section th:fragment="chart(nodes, management)" id="orgChart" aria-label="组织架构图" hidden>
+    <div class="org-chart-tools">
+        <div class="org-locator">
+            <select id="orgLocate" aria-label="部门">
+                <option value="">定位部门</option>
+                <option th:each="node : ${nodes}" th:value="${node.department.id}" th:text="${node.path}"></option>
+            </select>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" data-org-mine>我的部门</button>
+        <button type="button" class="panel-link" data-org-all hidden>全部收起</button>
+    </div>
+
+    <div class="org-chart-canvas" role="region" aria-label="部门层级" tabindex="0">
+        <div class="org-chart-tree">
+            <button type="button" class="org-chart-company" data-org-toggle="company" aria-controls="orgRoots" aria-expanded="true">
+                全公司 <span th:text="|${nodes.size()} 个部门|"></span>
+                <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#chevron-down"></use></svg>
+            </button>
+            <ul class="org-children" id="orgRoots">
+                <li th:each="node : ${nodes}" th:with="d=${node.department}"
+                    class="org-chart-node" th:attr="data-org-id=${d.id},data-parent=${d.parentId},data-org-home=${d.name == loginUser.departmentName ? 'true' : null}">
+                    <div class="org-chart-card" tabindex="-1" th:title="${node.path}">
+                        <strong th:text="${d.name}"></strong>
+                        <div class="org-chart-lead">负责人 <span th:text="${d.managerLabel}"></span></div>
+                        <div class="org-chart-links">
+                            <a th:unless="${management}" data-org-members th:href="@{/contacts(dept=${d.id})}"
+                               th:attr="aria-label=|查看${d.name}直属成员|">查看成员</a>
+                            <th:block th:if="${management}">
+                                <a data-org-members th:href="@{/employees(departmentId=${d.id})}"
+                                   th:attr="aria-label=|查看${d.name}直属成员|" th:text="|${employeeCounts[d.id] ?: 0} 人|"></a>
+                                <a th:href="@{/departments/{id}/edit(id=${d.id})}" th:attr="aria-label=|编辑${d.name}|">编辑</a>
+                                <a th:href="@{/departments/new(parentId=${d.id})}" th:attr="aria-label=|在${d.name}新增下级|">新增下级</a>
+                            </th:block>
+                        </div>
+                        <button th:if="${node.hasChildren}" type="button" class="org-chart-expand" aria-expanded="true"
+                                th:attr="aria-label=|展开或收起${d.name}下级|,aria-controls=|orgChildren-${d.id}|,data-org-toggle=${d.id}">
+                            <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#chevron-down"></use></svg>
+                        </button>
+                    </div>
+                    <ul class="org-children" th:if="${node.hasChildren}" th:id="|orgChildren-${d.id}|"></ul>
+                </li>
+            </ul>
+        </div>
+    </div>
+</section>
+</body>
+</html>

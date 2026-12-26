@@ -95,6 +95,12 @@ flowchart TD
 - **请求失败**　新的读取可取消较早的读取。普通表单写入期间拦截重复提交，保留原有校验、确认对话框、提交按钮值、附件及 CSRF 字段。超时或中断后先核对记录，客户端不会自动重放写请求。
 - **验证**　[导航回归](../src/test/browser/navigation.cjs) 检查五个角色登录后的文档请求次数、导航节点身份、后退与前进、慢请求、重复点击和未保存修改。[聊天回归](../src/test/browser/chat-navigation.cjs) 通过可控的延迟响应检查不同会话间的输入、阅读位置与轮询隔离。
 
+### 组织架构和任务流转
+
+- **组织架构图**　[通讯录](http://127.0.0.1:8090/contacts?view=chart)和[部门管理](http://127.0.0.1:8090/departments?view=chart)使用同一个[视图片段](../src/main/resources/templates/fragments/organization-chart.html)。由服务端按当前入口的权限提供部门、直属成员链接和管理操作。切换视图保留原列表和查询条件，返回时展开并定位上一次查看的部门。上下游联系人不参与内部组织树。
+- **任务流转**　[任务服务](../src/main/java/com/example/flowoa/service/WorkTaskService.java)校验查看权限后，按日志编号读取创建、开始、转交、收回、完成、取消和重开记录。跨页任务会单独查询流转动作。评论里的文字不会生成节点。末端显示任务当前状态、负责人和截止时间。
+- **浏览器验证**　[组织架构](../src/test/browser/organization-chart.cjs)检查五种角色、三级部门、列表和图形切换、返回定位及窄屏布局。[任务流转](../src/test/browser/task-flow.cjs)检查操作后的节点顺序、权限、键盘操作和手机布局。
+
 ## 配置说明
 
 [基础配置](../src/main/resources/application.yml) 默认选择 [demo](../src/main/resources/application-demo.yml)。切换存储或运行隔离验证时，请分别核对 [mysql](../src/main/resources/application-mysql.yml) 和 [sso](../src/main/resources/application-sso.yml) 的覆盖项。
@@ -239,7 +245,7 @@ sh ./mvnw test
 | 测试 | 依赖与触发方式 | 重点检查 |
 | --- | --- | --- |
 | [Redis 恢复](../src/test/java/com/example/flowoa/RedisRecoveryTests.java) | `-Doa.redis.test=true`，PATH 中需有 `redis-server` | 启动临时实例，检查缓存隔离、断线降级与恢复 |
-| [浏览器业务回归](../src/test/browser/approval.cjs) | `-Doa.browser.test=true`，需 Node.js、Chrome 和 `playwright-core` | 多角色审批、工作台、移动端、通讯录、日程、任务及公告。另运行审批导航、员工生命周期、消息与邮箱交互、跨页面回归、五角色导航及会话切换六个脚本，每个脚本重建内存库 |
+| [浏览器业务回归](../src/test/browser/approval.cjs) | `-Doa.browser.test=true`，需 Node.js、Chrome 和 `playwright-core` | 多角色审批、工作台、移动端、通讯录、日程、任务及公告。另覆盖审批导航、员工生命周期、消息与邮箱交互、跨页面回归、五角色导航、会话切换、组织架构和任务流转。每个脚本重建内存库 |
 | [单点登录浏览器验证](../src/test/browser/sso.cjs) | 另行启动 OA 并执行脚本，见 [SSO 验证步骤](SSO.md#自动化验证) | 五个角色密码登录、三个预置身份跨应用免登、双向退出、门户令牌校验、未绑定账号与停用拦截 |
 | [邮箱网页验收](../src/test/browser/mail.cjs) | OA 和本地邮件服务就绪，使用浏览器回归依赖 | 选人、自动存稿、跨账号收发、手机回复和附件校验 |
 | [五角色邮箱回归](../src/test/browser/mail-roles.cjs) | 仅在单独的本机测试环境运行，临时邮箱需与日常环境隔离。设好上述浏览器依赖后执行 `OA_E2E_URL=http://127.0.0.1:18971 node src/test/browser/mail-roles.cjs`，按实际端口调整 | 五个角色之间真实投递，核对抄送、附件、草稿、转发与阅读状态 |

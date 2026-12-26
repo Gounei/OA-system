@@ -23,7 +23,7 @@ class BrowserTests {
     // 每个浏览器场景独占新建的内存库，避免停用账号、审批流调整或历史消息干扰其他场景。
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"approval", "approval-navigation", "personnel", "communications",
-            "workspace-regression", "navigation", "chat-navigation"})
+            "workspace-regression", "navigation", "chat-navigation", "organization-chart", "task-flow"})
     @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
     void browserWorkflow(String script, @LocalServerPort int port) throws Exception {
         var output = Path.of("target", "browser-" + script + ".log");

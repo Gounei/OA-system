@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
@@ -92,7 +93,8 @@ class WorkTaskTests {
         tasks.change(assignee, id, old, "start", "", null);
         var body = mvc.perform(post("/tasks/" + id).with(csrf()).param("operation", "comment")
                 .param("note", "未提交</textarea>").param("revision", "" + old))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+                .andExpect(status().isOk()).andExpect(model().attributeExists("taskFlow"))
+                .andReturn().getResponse().getContentAsString();
         assertThat(body).contains("未提交&lt;/textarea&gt;", "progressError", "autofocus");
         assertThat(tasks.detail(assignee, id, 0).history()).hasSize(2);
         mvc.perform(post("/tasks/" + id).with(csrf()).param("operation", "comment")
@@ -149,6 +151,46 @@ class WorkTaskTests {
                 .noneMatch(n -> n.getRecipient().getId().equals(assignee));
         assertThat(tasks.detail(other, id, 0).history()).extracting(WorkTaskLog::getAction)
                 .containsExactly("转交任务", "重开任务", "完成任务", "更新进展", "开始任务", "新建任务");
+    }
+
+    @Test
+    @Transactional
+    @WithUserDetails("zhangwei")
+    void flowUsesOnlyRecordedTransitionsAcrossHistoryPages(@Autowired WebApplicationContext context) throws Exception {
+        var id = tasks.create(creator, form("流转检查", assignee));
+        tasks.change(assignee, id, current(id).getRevision(), "start", "取消任务", null);
+        for (int i = 0; i < 21; i++) {
+            tasks.change(assignee, id, current(id).getRevision(), "comment", "完成任务 → 重开任务 " + i, null);
+        }
+        tasks.change(creator, id, current(id).getRevision(), "edit", "", form("收回任务", other));
+        var change = form("调整期限", assignee);
+        change.setDueTime("15:00");
+        tasks.change(creator, id, current(id).getRevision(), "assign", "", change);
+        change.setAssigneeId(other);
+        tasks.change(creator, id, current(id).getRevision(), "assign", "", change);
+        tasks.change(other, id, current(id).getRevision(), "complete", "转交任务", null);
+        tasks.change(creator, id, current(id).getRevision(), "reopen", "", null);
+        tasks.change(creator, id, current(id).getRevision(), "cancel", "新建任务", null);
+
+        var first = tasks.detail(creator, id, 0);
+        assertThat(first.history().getTotalPages()).isEqualTo(2);
+        var flow = first.flow();
+        assertThat(flow).extracting(WorkTaskService.FlowStep::kind)
+                .containsExactly("create", "start", "transfer", "complete", "reopen", "cancel");
+        assertThat(flow).extracting(WorkTaskService.FlowStep::status)
+                .containsExactly("OPEN", "DOING", "OPEN", "DONE", "OPEN", "CANCELLED");
+        assertThat(flow.get(2).note()).isEqualTo(user("manager").getFullName() + " → " + user("finance").getFullName());
+        assertThat(flow.get(3).actorName()).isEqualTo(user("finance").getFullName());
+        assertThat(flow.get(4).note()).isEqualTo(user("finance").getFullName() + " 负责");
+        assertThat(List.of(flow.get(1), flow.get(3), flow.get(5))).allMatch(step -> step.note().isEmpty());
+        assertThat(flow.getLast().createdAt()).isEqualTo(first.history().getContent().getFirst().getCreatedAt());
+        assertThat(flow.getLast().statusLabel()).isEqualTo(first.task().getStatusLabel());
+        assertThat(tasks.detail(other, id, 1).flow()).isEqualTo(flow);
+        assertThatThrownBy(() -> tasks.detail(assignee, id, 1)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> tasks.detail(admin, id, 0)).isInstanceOf(BusinessException.class);
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        mvc.perform(get("/tasks/" + id).param("page", "1")).andExpect(status().isOk())
+                .andExpect(model().attribute("taskFlow", flow));
     }
 
     @Test
@@ -388,11 +430,17 @@ class WorkTaskTests {
         assertThat(current(assigned).getStatus()).isEqualTo("OPEN");
         assertThat(current(personal).getAssignee().getId()).isEqualTo(creator);
         assertThat(current(done).getAssignee().getId()).isEqualTo(creator);
-        assertThat(tasks.detail(assignee, assigned, 0).history().getContent().getFirst().getAction()).isEqualTo("收回任务");
+        var returned = tasks.detail(assignee, assigned, 0);
+        assertThat(returned.history().getContent().getFirst().getAction()).isEqualTo("收回任务");
+        assertThat(returned.flow()).extracting(WorkTaskService.FlowStep::kind).containsExactly("create", "start", "recall");
+        assertThat(returned.flow().getLast().actorName()).isEqualTo(user("admin").getFullName());
+        assertThat(returned.flow().getLast().status()).isEqualTo("OPEN");
         assertThatThrownBy(() -> tasks.detail(creator, assigned, 0)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> tasks.create(assignee, form("无效指派", creator))).isInstanceOf(BusinessException.class);
         tasks.change(assignee, done, current(done).getRevision(), "reopen", "", null);
         assertThat(current(done).getAssignee().getId()).isEqualTo(assignee);
+        assertThat(tasks.detail(assignee, done, 0).flow()).extracting(WorkTaskService.FlowStep::kind)
+                .containsExactly("create", "complete", "reopen");
     }
 
     @Test

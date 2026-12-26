@@ -148,6 +148,7 @@ public class WorkTaskController {
         model.addAttribute("form", form);
         model.addAttribute("task", task);
         model.addAttribute("detail", detail);
+        model.addAttribute("taskFlow", detail.flow());
         model.addAttribute("people", detail.people());
         model.addAttribute("pages", PageSupport.numbers(detail.history()));
         return "tasks/detail";

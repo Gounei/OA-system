@@ -23,50 +23,53 @@
 
             <section class="panel organization" th:if="${!departments.empty}" aria-label="组织架构">
                 <header class="org-toolbar">
-                    <h2 class="panel-title">组织架构</h2>
+                    <nav th:replace="~{fragments/organization-chart :: views('部门列表')}"></nav>
                     <span class="page-info" th:text="|${departments.size()} 个部门|"></span>
                     <button class="panel-link org-toggle-all" type="button" hidden>全部收起</button>
                 </header>
-                <div class="org-grid org-head" aria-hidden="true">
-                    <span>部门名称与编码</span><span>直属人数</span><span>负责人</span><span>代理经理</span><span>操作</span>
-                </div>
-                <article class="org-grid org-unit" th:each="node : ${departments}"
-                         th:with="dept=${node.department}" th:attr="data-depth=${node.depth}">
-                    <div class="org-label" th:style="|--depth: ${node.depth}|">
-                        <span class="org-branch">
-                            <button type="button" th:if="${node.hasChildren}" class="org-toggle"
-                                    aria-expanded="true" th:attr="aria-label=|展开或收起${dept.name}下级|" hidden>
-                                <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#chevron-right"></use></svg>
-                            </button>
-                        </span>
-                        <div class="org-name">
-                            <h3>
-                                <a th:href="@{/contacts(dept=${dept.id})}" th:title="${node.path}" th:text="${dept.name}"></a>
-                                <small th:text="${dept.code}"></small>
-                            </h3>
-                            <p th:unless="${#strings.isEmpty(dept.description)}" th:text="${dept.description}"></p>
+                <section th:replace="~{fragments/organization-chart :: chart(${departments}, true)}"></section>
+                <div id="orgList">
+                    <div class="org-grid org-head" aria-hidden="true">
+                        <span>部门名称与编码</span><span>直属人数</span><span>负责人</span><span>代理经理</span><span>操作</span>
+                    </div>
+                    <article class="org-grid org-unit" th:each="node : ${departments}"
+                             th:with="dept=${node.department}" th:attr="data-depth=${node.depth}">
+                        <div class="org-label" th:style="|--depth: ${node.depth}|">
+                            <span class="org-branch">
+                                <button type="button" th:if="${node.hasChildren}" class="org-toggle"
+                                        aria-expanded="true" th:attr="aria-label=|展开或收起${dept.name}下级|" hidden>
+                                    <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#chevron-right"></use></svg>
+                                </button>
+                            </span>
+                            <div class="org-name">
+                                <h3>
+                                    <a th:href="@{/contacts(dept=${dept.id})}" th:title="${node.path}" th:text="${dept.name}"></a>
+                                    <small th:text="${dept.code}"></small>
+                                </h3>
+                                <p th:unless="${#strings.isEmpty(dept.description)}" th:text="${dept.description}"></p>
+                            </div>
                         </div>
-                    </div>
-                    <a class="org-count" th:href="@{/employees(departmentId=${dept.id})}">
-                        <span class="org-mobile-label">直属成员</span>
-                        <span th:text="|${employeeCounts[dept.id] ?: 0} 人|"></span>
-                    </a>
-                    <span><span class="org-mobile-label">负责人</span><span th:text="${dept.managerLabel}"></span></span>
-                    <span><span class="org-mobile-label">代理经理</span><span th:text="${dept.delegateLabel}"></span></span>
-                    <div class="org-actions">
-                        <a class="panel-link" th:href="@{/departments/new(parentId=${dept.id})}">新增下级</a>
-                        <a class="panel-link" th:href="@{/departments/{id}/edit(id=${dept.id})}">编辑</a>
-                        <form th:action="@{/departments/{id}/delete(id=${dept.id})}" method="post"
-                              data-action="删除部门" th:attr="data-confirm='确认删除部门「' + ${dept.name} + '」吗？删除后不可恢复。'">
-                            <input type="hidden" name="revision" th:value="${dept.revision}">
-                            <button type="submit" class="org-delete" th:disabled="${node.hasChildren or employeeCounts[dept.id] != null}"
-                                    th:title="${node.hasChildren ? '请先调整下级部门归属' : (employeeCounts[dept.id] != null ? '请先调整直属员工归属' : '删除部门')}"
-                                    th:attr="aria-label=|删除部门${dept.name}|">
-                                <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#trash"></use></svg>
-                            </button>
-                        </form>
-                    </div>
-                </article>
+                        <a class="org-count" th:href="@{/employees(departmentId=${dept.id})}">
+                            <span class="org-mobile-label">直属成员</span>
+                            <span th:text="|${employeeCounts[dept.id] ?: 0} 人|"></span>
+                        </a>
+                        <span><span class="org-mobile-label">负责人</span><span th:text="${dept.managerLabel}"></span></span>
+                        <span><span class="org-mobile-label">代理经理</span><span th:text="${dept.delegateLabel}"></span></span>
+                        <div class="org-actions">
+                            <a class="panel-link" th:href="@{/departments/new(parentId=${dept.id})}">新增下级</a>
+                            <a class="panel-link" th:href="@{/departments/{id}/edit(id=${dept.id})}">编辑</a>
+                            <form th:action="@{/departments/{id}/delete(id=${dept.id})}" method="post"
+                                  data-action="删除部门" th:attr="data-confirm='确认删除部门「' + ${dept.name} + '」吗？删除后不可恢复。'">
+                                <input type="hidden" name="revision" th:value="${dept.revision}">
+                                <button type="submit" class="org-delete" th:disabled="${node.hasChildren or employeeCounts[dept.id] != null}"
+                                        th:title="${node.hasChildren ? '请先调整下级部门归属' : (employeeCounts[dept.id] != null ? '请先调整直属员工归属' : '删除部门')}"
+                                        th:attr="aria-label=|删除部门${dept.name}|">
+                                    <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#trash"></use></svg>
+                                </button>
+                            </form>
+                        </div>
+                    </article>
+                </div>
             </section>
 
             <section class="panel" th:if="${#lists.isEmpty(departments)}">
@@ -82,5 +85,6 @@
 </div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
 <script th:src="@{/js/organization.js}"></script>
+<script th:src="@{/js/organization-chart.js}"></script>
 </body>
 </html>

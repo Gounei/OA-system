@@ -45,8 +45,27 @@ public class WorkTaskService {
     }
 
     public record Action(Long id, String title, String owner, LocalDateTime dueAt, String status) {}
+    public record FlowStep(String kind, String label, String actorName, LocalDateTime createdAt,
+                           String note, String status, String statusLabel) {}
     public record Detail(WorkTask task, boolean creator, boolean mine, WorkTaskSources.Origin origin,
-                         List<WorkTaskSources.Person> people, Page<WorkTaskLog> history) {}
+                         List<WorkTaskSources.Person> people, Page<WorkTaskLog> history, List<FlowStep> flow) {}
+
+    // 只认服务端写入的动作。开始、完成和取消时的备注可能来自用户，不能据此推断流转或负责人。
+    private record Transition(String kind, String status, boolean systemNote) {
+        FlowStep step(WorkTaskLog log) {
+            return new FlowStep(kind, log.getAction(), log.getActorName(), log.getCreatedAt(),
+                    systemNote ? log.getNote().strip() : "", status, WorkTask.label(status));
+        }
+    }
+
+    private static final Map<String, Transition> TRANSITIONS = Map.of(
+            "新建任务", new Transition("create", "OPEN", true),
+            "转交任务", new Transition("transfer", "OPEN", true),
+            "收回任务", new Transition("recall", "OPEN", true),
+            "开始任务", new Transition("start", "DOING", false),
+            "完成任务", new Transition("complete", "DONE", false),
+            "取消任务", new Transition("cancel", "CANCELLED", false),
+            "重开任务", new Transition("reopen", "OPEN", true));
 
     public List<Action> meetingActions(Long meetingId, Long actorId) {
         return tasks.actions(meetingId, actorId).stream()
@@ -89,7 +108,16 @@ public class WorkTaskService {
         var origin = sources.existing(task, actor, false);
         var history = logs.findByTaskIdOrderByIdDesc(id, PageRequest.of(Math.clamp(page, 0, 1000000), 20));
         return new Detail(task, creator, mine, origin,
-                creator && task.isActive() ? sources.choices(origin, task.getAssignee().getId()) : List.of(), history);
+                creator && task.isActive() ? sources.choices(origin, task.getAssignee().getId()) : List.of(),
+                history, flow(id, history));
+    }
+
+    private List<FlowStep> flow(Long taskId, Page<WorkTaskLog> history) {
+        // 单页任务直接复用已授权的历史。跨页只查该任务的流转动作，按日志编号稳定排序。
+        var entries = history.isFirst() && history.isLast() ? history.getContent().reversed()
+                : logs.findByTaskIdAndActionInOrderByIdAsc(taskId, TRANSITIONS.keySet());
+        return entries.stream().filter(log -> TRANSITIONS.containsKey(log.getAction()))
+                .map(log -> TRANSITIONS.get(log.getAction()).step(log)).toList();
     }
 
     @Transactional

@@ -21,3 +21,58 @@ FlowPage.register('tasks', () => {
     } else time.addEventListener('input', validate);
     validate();
 });
+
+// 真实流转可反复重开、转交。初次定位到最新节点，历史节点可查看当时的操作说明。
+FlowPage.register('tasks', ({cleanup}) => {
+    const steps = document.getElementById('taskSteps');
+    if (!steps) return;
+    const controls = document.querySelector('.flow-controls');
+    const [previous, next] = controls.querySelectorAll('button');
+    const info = document.getElementById('stepInfo');
+    const buttons = [...steps.querySelectorAll('button')];
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const behavior = () => reduced.matches ? 'instant' : 'smooth';
+    function update() {
+        const limit = steps.scrollWidth - steps.clientWidth;
+        controls.hidden = limit < 2;
+        previous.disabled = steps.scrollLeft <= 1;
+        next.disabled = steps.scrollLeft >= limit - 1;
+    }
+    function move(direction) {
+        const stride = steps.firstElementChild.offsetWidth;
+        const count = Math.max(1, Math.floor(steps.clientWidth / stride) - 1);
+        steps.scrollBy({left: direction * stride * count, behavior: behavior()});
+    }
+    previous.addEventListener('click', () => move(-1));
+    next.addEventListener('click', () => move(1));
+    steps.addEventListener('scroll', update, {passive: true});
+    steps.addEventListener('click', event => {
+        const step = event.target.closest('button');
+        if (!step) return;
+        const open = step.getAttribute('aria-expanded') !== 'true';
+        for (const button of buttons) button.setAttribute('aria-expanded', String(open && button === step));
+        info.hidden = !open;
+        info.replaceChildren();
+        if (open) {
+            info.append(step.nextElementSibling.content.cloneNode(true));
+            step.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: behavior()});
+        }
+    });
+    steps.addEventListener('keydown', event => {
+        const index = buttons.indexOf(event.target);
+        if (index === -1) return;
+        if (event.key === 'Escape') {
+            steps.querySelector('[aria-expanded=true]')?.click();
+            return;
+        }
+        const targets = {ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: buttons.length - 1};
+        if (!Object.hasOwn(targets, event.key)) return;
+        event.preventDefault();
+        buttons[targets[event.key]]?.focus();
+    });
+    steps.scrollLeft = steps.scrollWidth;
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(steps);
+    cleanup(() => observer.disconnect());
+});
