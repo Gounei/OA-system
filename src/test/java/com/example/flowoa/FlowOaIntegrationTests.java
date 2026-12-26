@@ -435,6 +435,33 @@ class FlowOaIntegrationTests {
         assertThrows(BusinessException.class, () -> applicationService.submit(applicant.getId(), expense(UUID.randomUUID())));
     }
 
+    @Test
+    void simultaneousDecisionsAdvanceOneStepAndNotifyOnce() throws Exception {
+        Long id = applicationService.submit(user("zhangwei").getId(), expense(UUID.randomUUID()));
+        Long task = taskRepository.findByApplicationIdOrderByStepOrderAsc(id).get(0).getId();
+        Long manager = user("manager").getId();
+        Long finance = user("finance").getId();
+        long before = notificationService.unreadCount(finance);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            java.util.concurrent.Callable<Boolean> approve = () -> {
+                start.await();
+                try {
+                    return approvalService.decide(task, manager, "approve", "并发审批").isApproved();
+                } catch (BusinessException handled) {
+                    assertTrue(handled.getMessage().contains("已处理"));
+                    return false;
+                }
+            };
+            var a = pool.submit(approve);
+            var b = pool.submit(approve);
+            start.countDown();
+            assertTrue(a.get() ^ b.get());
+        }
+        assertEquals(before + 1, notificationService.unreadCount(finance));
+        assertEquals(2, applicationRepository.findById(id).orElseThrow().getCurrentStep());
+    }
+
     private Employee user(String username) {
         return employeeRepository.findByUsername(username).orElseThrow();
     }
