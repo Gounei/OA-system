@@ -99,9 +99,9 @@
                         <div class="recent-head" th:unless="${#lists.isEmpty(recentApplications)}" aria-hidden="true">
                             <span>申请事项</span><span>申请人</span><span>审批进度</span><span>提交时间</span><span>状态</span>
                         </div>
-                        <a class="recent-row" th:each="app : ${recentApplications}" th:title="${app.applicationNo}" th:href="@{/applications/{id}(id=${app.id})}">
+                        <a class="recent-row" th:each="app : ${recentApplications}" th:data-tip="${app.applicationNo}" th:href="@{/applications/{id}(id=${app.id})}">
                             <span class="subject">
-                                <strong th:text="${app.title}" th:title="${app.title} + ' · ' + ${app.applicationNo}">年假申请</strong>
+                                <strong th:text="${app.title}" th:data-tip="${app.title} + ' · ' + ${app.applicationNo}">年假申请</strong>
                                 <small><span th:text="${app.type.label}">请假申请</span>
                                     <span th:if="${app.amount != null}" th:text="' · ¥' + ${@fmt.money(app.amount)}"></span>
                                     <span th:if="${app.startDate != null}" th:text="' · ' + ${@fmt.days(app.startDate,app.endDate)} + ' 天'"></span>

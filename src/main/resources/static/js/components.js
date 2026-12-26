@@ -1,0 +1,212 @@
+// 同一套控件也用于动态添加的审批节点和待办阅读区。
+const FlowUI = (() => {
+    'use strict';
+
+    function enhanceSelect(select) {
+        if (!window.TomSelect || select.tomselect) return;
+        const label = select.labels[0]?.textContent.replace('*', '').trim() || select.getAttribute('aria-label');
+        const search = select.options.length > 5 || ['managerId', 'departmentId', 'action'].includes(select.name);
+        const plugins = ['change_listener', 'no_backspace_delete'];
+        if (search) plugins.push('dropdown_input');
+        select.setAttribute('aria-label', label);
+        const choice = new TomSelect(select, {
+            plugins,
+            allowEmptyOption: !select.required,
+            ...(!search && { controlInput: null }),
+            openOnFocus: false,
+            closeAfterSelect: true,
+            maxOptions: null,
+            refreshThrottle: 0,
+            dropdownParent: 'body',
+            render: { no_results: () => '<div class="no-results">没有匹配的选项</div>' }
+        });
+        // 搜索、滚动与窄屏下都按控件位置计算空间。长列表在菜单内部滚动。
+        choice.hook('after', 'positionDropdown', () => {
+            if (!choice.isOpen) return;
+            const menu = choice.dropdown;
+            const anchor = choice.control.getBoundingClientRect();
+            const width = Math.min(innerWidth - 24, Math.max(anchor.width, search ? 208 : 150));
+            const below = innerHeight - anchor.bottom;
+            const above = below < (search ? 340 : 300) && anchor.top > below;
+            menu.style.width = width + 'px';
+            menu.style.left = scrollX + Math.max(12, Math.min(innerWidth - width - 12, anchor.left)) + 'px';
+            menu.style.top = scrollY + (above ? anchor.top - 10 : anchor.bottom) + 'px';
+            menu.classList.toggle('above', above);
+            const space = (above ? anchor.top : below) - (search ? 60 : 14);
+            choice.dropdown_content.style.maxHeight = Math.max(68, Math.min(space, 282)) + 'px';
+        });
+        // Tab 只移动焦点。使用点击、空格或方向键时才展开，搜索框不会截走 Tab。
+        choice.hook('instead', 'onClick', () => {
+            if (choice.isOpen) choice.close();
+            else {
+                choice.refreshOptions(false);
+                choice.open();
+            }
+        });
+        choice.focus_node.addEventListener('keydown', event => {
+            if (!choice.isOpen && (event.key === ' ' || event.key === 'Enter')) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                choice.open();
+            }
+        }, true);
+        choice.focus_node.setAttribute('aria-label', label);
+        if (!search && choice.settings.placeholder) choice.control.dataset.placeholder = choice.settings.placeholder;
+        if (search) {
+            choice.control_input.placeholder = '搜索' + label;
+            choice.control_input.setAttribute('aria-label', '搜索' + label);
+        }
+        if (select.required) choice.focus_node.setAttribute('aria-required', 'true');
+    }
+
+    function confirmations() {
+        const dialog = document.getElementById('confirmDialog');
+        const button = dialog.querySelector('[value="confirm"]');
+        let pending;
+        let accepted;
+        document.addEventListener('submit', event => {
+            const form = event.target;
+            if (!form.matches('[data-confirm]') || form === accepted) return;
+            event.preventDefault();
+            if (pending) return;
+            pending = { form, submitter: event.submitter };
+            const name = form.dataset.action;
+            dialog.querySelector('h2').textContent = name;
+            dialog.querySelector('p').textContent = form.dataset.confirm;
+            button.textContent = '确认' + name;
+            button.className = form.dataset.safe === 'true' ? 'btn btn-primary' : 'btn btn-danger-solid';
+            dialog.returnValue = '';
+            dialog.showModal();
+        });
+        dialog.addEventListener('click', event => {
+            if (event.target !== dialog) return;
+            const rect = dialog.getBoundingClientRect();
+            if (event.clientX < rect.left || event.clientX > rect.right ||
+                event.clientY < rect.top || event.clientY > rect.bottom) dialog.close('cancel');
+        });
+        dialog.addEventListener('close', () => {
+            if (!pending) return;
+            const { form, submitter } = pending;
+            pending = null;
+            if (!form.isConnected || dialog.returnValue !== 'confirm') return;
+            // 仍通过原表单提交，保留 CSRF、分页及按钮值。
+            accepted = form;
+            try { form.requestSubmit(submitter || undefined); }
+            finally { accepted = null; }
+        });
+    }
+
+    function mountToast(flash) {
+        let stack = document.querySelector('.toast-stack');
+        if (!stack) {
+            stack = document.createElement('div');
+            stack.className = 'toast-stack';
+            document.body.append(stack);
+        }
+        stack.append(flash);
+        let timer;
+        const close = () => {
+            clearTimeout(timer);
+            flash.classList.add('is-leaving');
+            setTimeout(() => flash.remove(), 220);
+        };
+        flash.querySelector('[data-dismiss]').addEventListener('click', close);
+        if (flash.matches('.flash-error')) return;
+        function resume() {
+            clearTimeout(timer);
+            if (!flash.matches(':hover, :focus-within')) timer = setTimeout(close, 4400);
+        }
+        flash.addEventListener('pointerenter', () => clearTimeout(timer));
+        flash.addEventListener('focusin', () => clearTimeout(timer));
+        flash.addEventListener('pointerleave', resume);
+        flash.addEventListener('focusout', () => requestAnimationFrame(resume));
+        resume();
+    }
+
+    function notify(message) {
+        const flash = document.createElement('div');
+        flash.className = 'flash flash-success';
+        flash.setAttribute('role', 'status');
+        flash.innerHTML = '<svg class="icon" aria-hidden="true"><use href="/icons.svg#check"></use></svg>' +
+            '<span></span><button type="button" class="flash-close" data-dismiss aria-label="关闭">' +
+            '<svg class="icon-sm"><use href="/icons.svg#x"></use></svg></button>';
+        flash.querySelector('span').textContent = message;
+        mountToast(flash);
+    }
+
+    function tooltips() {
+        const tip = document.createElement('div');
+        tip.className = 'ui-tip';
+        tip.setAttribute('role', 'tooltip');
+        tip.hidden = true;
+        document.body.append(tip);
+        let active;
+        let timer;
+        function hide() {
+            clearTimeout(timer);
+            active = null;
+            tip.hidden = true;
+        }
+        function show(event) {
+            if (event.pointerType === 'touch') return;
+            const node = event.target.closest('[data-tip]');
+            if (!node || active === node || node.matches(':disabled')) return;
+            hide();
+            active = node;
+            timer = setTimeout(() => {
+                if (!node.isConnected || document.querySelector('dialog[open]')) return;
+                const rect = node.getBoundingClientRect();
+                tip.textContent = node.dataset.tip;
+                tip.hidden = false;
+                const center = rect.left + rect.width / 2 - tip.offsetWidth / 2;
+                tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, center)) + 'px';
+                const top = rect.top - tip.offsetHeight - 7;
+                tip.style.top = (top < 8 ? rect.bottom + 7 : top) + 'px';
+            }, 360);
+        }
+        document.addEventListener('pointerover', show);
+        document.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) show(e); });
+        for (const name of ['focusout', 'pointerout']) {
+            document.addEventListener(name, e => {
+                if (active && !active.contains(e.relatedTarget)) hide();
+            });
+        }
+        for (const name of ['pointerdown', 'keydown', 'scroll', 'resize']) window.addEventListener(name, hide, true);
+    }
+
+    function money(input) {
+        // 不丢弃超出精度的数字，也不将非法分组的金额直接拼接成更大的金额。
+        const number = () => input.value.normalize('NFKC').trim().replace(/^¥\s*/, '')
+            .replace(/^\./, '0.').replace(/^(\d{1,3}(?:,\d{3})+)(?=\.|$)/, s => s.replaceAll(',', ''));
+        const validate = () => {
+            const value = number();
+            let error = '';
+            if (input.value) {
+                if (!/^\d+(\.\d*)?$/.test(value)) error = '请输入有效的金额';
+                else if (value.split('.')[0].length > 10) error = '金额整数部分最多 10 位';
+                else if (/\.\d{3}/.test(value)) error = '金额最多保留两位小数';
+                else if (Number(value) < 0.01) error = '金额必须大于 0';
+            }
+            input.setCustomValidity(error);
+        };
+        const format = () => {
+            validate();
+            if (input.validity.valid && input.value) {
+                input.value = Number(number()).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            }
+        };
+        input.type = 'text';
+        input.addEventListener('input', validate);
+        input.addEventListener('focus', () => { input.value = number(); });
+        input.addEventListener('blur', format);
+        input.form.addEventListener('formdata', e => e.formData.set(input.name, number()));
+        format();
+    }
+
+    document.querySelectorAll('select').forEach(enhanceSelect);
+    document.querySelectorAll('.money-control input').forEach(money);
+    document.querySelectorAll('[data-flash]').forEach(mountToast);
+    confirmations();
+    tooltips();
+    return { enhanceSelect, notify };
+})();

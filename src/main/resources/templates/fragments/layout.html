@@ -5,8 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="${title} + ' · FlowOA'">FlowOA</title>
     <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
+    <link rel="stylesheet" th:href="@{/webjars/tom-select/2.7.0/dist/css/tom-select.min.css}">
     <link rel="stylesheet" th:href="@{/css/app.css}">
     <link rel="stylesheet" th:href="@{/css/pages.css}">
+    <link rel="stylesheet" th:href="@{/css/components.css}">
     <link rel="stylesheet" th:if="${title == '工作台'}" th:href="@{/css/dashboard.css}">
     <link rel="stylesheet" th:if="${title == '待办审批'}" th:href="@{/css/inbox.css}">
 </head>
@@ -101,15 +103,15 @@
     </nav>
 
     <div class="sidebar-footer">
-        <a class="nav-link account-link" title="个人中心" aria-label="个人中心" th:href="@{/profile}" th:classappend="${active == 'profile'} ? ' active' : ''">
+        <a class="nav-link account-link" data-tip="个人中心" aria-label="个人中心" th:href="@{/profile}" th:classappend="${active == 'profile'} ? ' active' : ''">
             <span class="avatar" th:text="${loginUser.initials}">陈</span>
-            <span class="account-label" th:title="${loginUser.roleLabel} + ' · ' + ${loginUser.departmentName}">
+            <span class="account-label" th:data-tip="${loginUser.roleLabel} + ' · ' + ${loginUser.departmentName}">
                 <strong th:text="${loginUser.fullName}">陈明远</strong>
                 <small th:text="${loginUser.roleLabel} + ' · ' + ${loginUser.departmentName}">系统管理员</small>
             </span>
         </a>
         <form th:action="@{/logout}" method="post" class="inline-form">
-            <button type="submit" class="nav-link" title="退出登录" aria-label="退出登录">
+            <button type="submit" class="nav-link" data-tip="退出登录" aria-label="退出登录">
                 <svg class="icon"><use href="/icons.svg#logout"></use></svg>
             </button>
         </form>
@@ -142,16 +144,16 @@
             <svg class="icon-sm"><use href="/icons.svg#calendar"></use></svg>
             <span th:text="${@fmt.todayCn()}">今天</span>
         </span>
-        <a class="topbar-icon mobile-new" th:href="@{/applications/new}" title="发起申请" aria-label="发起申请">
+        <a class="topbar-icon mobile-new" th:href="@{/applications/new}" data-tip="发起申请" aria-label="发起申请">
             <svg class="icon"><use href="/icons.svg#plus"></use></svg>
         </a>
-        <a class="topbar-icon" th:href="@{/notifications}" title="消息中心" aria-label="消息中心">
+        <a class="topbar-icon" th:href="@{/notifications}" data-tip="消息中心" aria-label="消息中心">
             <svg class="icon"><use href="/icons.svg#bell"></use></svg>
             <span class="topbar-badge" data-unread-badge
                   th:classappend="${unreadCount == 0} ? ' is-hidden' : ''"
                   th:text="${unreadCount > 99 ? '99+' : unreadCount}">0</span>
         </a>
-        <a class="topbar-icon" th:href="@{/approvals}" title="待办审批" aria-label="待办审批">
+        <a class="topbar-icon" th:href="@{/approvals}" data-tip="待办审批" aria-label="待办审批">
             <svg class="icon"><use href="/icons.svg#check-square"></use></svg>
             <span class="topbar-badge" th:if="${pendingApprovalCount > 0}"
                   th:text="${pendingApprovalCount > 99 ? '99+' : pendingApprovalCount}">0</span>
@@ -163,6 +165,17 @@
 </header>
 
 <th:block th:fragment="scripts">
+    <dialog class="confirm-dialog" id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+        <h2 id="confirmTitle"></h2>
+        <p id="confirmMessage"></p>
+        <form method="dialog">
+            <button class="btn btn-secondary" value="cancel" autofocus>取消</button>
+            <button class="btn btn-danger-solid" value="confirm"></button>
+        </form>
+    </dialog>
+    <script th:src="@{/webjars/tom-select/2.7.0/dist/js/tom-select.complete.min.js}"></script>
+    <script th:src="@{/js/validation.js}"></script>
+    <script th:src="@{/js/components.js}"></script>
     <script th:src="@{/js/app.js}"></script>
 </th:block>
 </body>

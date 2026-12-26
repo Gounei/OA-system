@@ -41,7 +41,7 @@
                                     <label for="username">登录账号 <span class="required-mark">*</span></label>
                                     <input type="text" id="username" th:field="*{username}" th:errorclass="is-invalid"
                                            th:readonly="${editingId != null}" maxlength="30" required
-                                           pattern="[A-Za-z0-9_.-]{3,30}" autocomplete="off"
+                                           pattern="[A-Za-z0-9_.\-]{3,30}" autocomplete="off"
                                            placeholder="3-30 位字母、数字、点、下划线或短横线">
                                     <p class="field-error" th:if="${#fields.hasErrors('username')}" th:errors="*{username}">账号有误</p>
                                     <p class="field-hint" th:text="${editingId == null ? '登录账号创建后不可修改，建议使用姓名拼音或工号。' : '登录账号不可修改，如需调整请新建账号。'}">账号提示</p>

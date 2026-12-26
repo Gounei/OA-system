@@ -66,8 +66,21 @@ class ApplicationPageTests {
         assertThat(html.contains("name=\"startDate\"")).isEqualTo(type.requiresPeriod());
         assertThat(html.contains("name=\"endDate\"")).isEqualTo(type.requiresPeriod());
         assertThat(html.contains("/webjars/imask/")).isEqualTo(type.requiresPeriod());
+        assertThat(html.contains("/webjars/air-datepicker/")).isEqualTo(type.requiresPeriod());
         assertThat(html.contains("/js/date-range.js")).isEqualTo(type.requiresPeriod());
+        assertThat(html.contains("class=\"money-control\"")).isEqualTo(type.requiresAmount());
         assertThat(html.contains("name=\"amount\"")).isEqualTo(type.requiresAmount());
+    }
+
+    @Test
+    @WithUserDetails("admin")
+    void managementFormsKeepValidationAndConfirmationTargets() throws Exception {
+        assertThat(page("/employees/new")).contains("/js/validation.js", "/webjars/tom-select/",
+                "pattern=\"[A-Za-z0-9_.\\-]{3,30}\"", "name=\"departmentId\"");
+        assertThat(page("/departments/new")).contains("pattern=\"[A-Za-z0-9_\\-]{2,30}\"");
+        assertThat(page("/employees")).contains("id=\"confirmDialog\"", "data-action=\"重置密码\"",
+                "data-action=\"停用账号\"", "name=\"_csrf\"", "/reset-password", "/toggle");
+        assertThat(page("/departments")).contains("data-action=\"删除部门\"", "data-confirm=", "/delete");
     }
 
     @Test

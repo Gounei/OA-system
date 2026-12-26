@@ -35,7 +35,7 @@
                             </button>
                         </form>
                         <form th:action="@{/notifications/clear-read}" method="post" class="inline-form"
-                              data-confirm="确认清理所有已读消息吗？未读消息会保留，清理后不可恢复。">
+                              data-action="清理已读消息" data-confirm="确认清理所有已读消息吗？未读消息会保留，清理后不可恢复。">
                             <button type="submit" class="btn btn-ghost btn-sm">
                                 <svg class="icon-sm"><use href="/icons.svg#trash"></use></svg>
                                 清理已读

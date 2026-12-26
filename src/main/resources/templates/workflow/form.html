@@ -88,9 +88,9 @@
                                             <option th:each="r : ${approverRoles}" th:text="${r.label}" th:value="${r.name()}"></option>
                                         </select>
                                         <div class="step-buttons">
-                                            <button type="button" data-move="-1" class="btn-icon" aria-label="上移" title="上移"><svg class="icon-sm"><use href="/icons.svg#chevron-down"></use></svg></button>
-                                            <button type="button" data-move="1" class="btn-icon" aria-label="下移" title="下移"><svg class="icon-sm"><use href="/icons.svg#chevron-down"></use></svg></button>
-                                            <button type="button" data-remove class="btn-icon danger" aria-label="删除节点" title="删除节点"><svg class="icon-sm"><use href="/icons.svg#trash"></use></svg></button>
+                                            <button type="button" data-move="-1" class="btn-icon" aria-label="上移" data-tip="上移"><svg class="icon-sm"><use href="/icons.svg#chevron-down"></use></svg></button>
+                                            <button type="button" data-move="1" class="btn-icon" aria-label="下移" data-tip="下移"><svg class="icon-sm"><use href="/icons.svg#chevron-down"></use></svg></button>
+                                            <button type="button" data-remove class="btn-icon danger" aria-label="删除节点" data-tip="删除节点"><svg class="icon-sm"><use href="/icons.svg#trash"></use></svg></button>
                                         </div>
                                     </div>
                                 </template>

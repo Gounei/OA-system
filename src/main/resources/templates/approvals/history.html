@@ -39,7 +39,7 @@
                         <tbody>
                         <tr th:each="task : ${tasks.content}" th:with="app=${task.application}">
                             <td>
-                                <a class="cell-title" th:href="@{/applications/{id}(id=${app.id})}" th:text="${app.title}" th:title="${app.title}">客户现场差旅报销</a>
+                                <a class="cell-title" th:href="@{/applications/{id}(id=${app.id})}" th:text="${app.title}" th:data-tip="${app.title}">客户现场差旅报销</a>
                                 <div class="cell-meta">
                                     <span th:text="${app.type.label}">费用报销</span>
                                     <span>·</span>

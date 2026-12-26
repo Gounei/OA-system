@@ -362,6 +362,7 @@ input:hover, select:hover, textarea:hover { border-color: #95accd; }
 input:focus, select:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus); background-color: #fff; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); width: 17px; height: 17px; }
 input.is-invalid, select.is-invalid, textarea.is-invalid { border-color: #e28089; background: #fffafa; }
+.is-invalid:focus { box-shadow: 0 0 0 3px rgb(181 71 62 / 10%); }
 input:disabled, select:disabled, textarea:disabled { color: var(--muted); background: var(--surface-soft); cursor: not-allowed; }
 input[readonly] { color: var(--muted); background: var(--surface-soft); box-shadow: none; }
 .field-hint { margin: 6px 0 0; color: var(--muted-2); font-size: 12px; line-height: 1.6; }

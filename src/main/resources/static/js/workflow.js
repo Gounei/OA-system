@@ -40,6 +40,7 @@
         row.querySelector('input').value = name;
         row.querySelector('select').value = role;
         rows.append(row);
+        FlowUI.enhanceSelect(row.querySelector('select'));
         return row;
     }
 
@@ -57,6 +58,7 @@
         const row = btn.closest('.step-row');
         if (btn.hasAttribute('data-remove')) {
             const target = row.nextElementSibling || row.previousElementSibling;
+            row.querySelector('select').tomselect?.destroy();
             row.remove();
             target.querySelector('input').focus();
         } else {

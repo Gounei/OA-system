@@ -82,7 +82,7 @@
                         <tbody>
                         <tr th:each="app : ${applications.content}">
                             <td>
-                                <a class="cell-title" th:href="@{/applications/{id}(id=${app.id})}" th:text="${app.title}" th:title="${app.title}">客户现场差旅报销</a>
+                                <a class="cell-title" th:href="@{/applications/{id}(id=${app.id})}" th:text="${app.title}" th:data-tip="${app.title}">客户现场差旅报销</a>
                                 <div class="cell-meta">
                                     <span class="mono" th:text="${app.applicationNo}">OA2026122500001</span>
                                     <span class="badge badge-amber" th:if="${app.priority.name() == 'URGENT'}">加急</span>

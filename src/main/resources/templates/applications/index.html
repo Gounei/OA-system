@@ -12,11 +12,11 @@
                 <h1 class="page-title">申请中心</h1>
                 <a class="panel-link" th:href="@{/applications}">我的申请 <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#chevron-right"></use></svg></a>
                 <div class="directory-view" role="radiogroup" aria-label="申请中心布局">
-                    <label title="宫格视图">
+                    <label data-tip="宫格视图">
                         <input id="directoryGrid" type="radio" name="directoryView" value="grid" aria-label="宫格视图" checked>
                         <svg class="icon" aria-hidden="true"><use href="/icons.svg#dashboard"></use></svg>
                     </label>
-                    <label title="列表视图，查看审批流程">
+                    <label data-tip="列表视图，查看审批流程">
                         <input type="radio" name="directoryView" value="list" aria-label="列表视图，查看审批流程">
                         <svg class="icon" aria-hidden="true"><use href="/icons.svg#menu"></use></svg>
                     </label>

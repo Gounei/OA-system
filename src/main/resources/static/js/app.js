@@ -11,8 +11,6 @@
 
     ready(function () {
         initSidebar();
-        initFlashMessages();
-        initConfirmForms();
         initPasswordToggles();
         initApplicationForm();
         initDecisionForms();
@@ -74,38 +72,8 @@
         overlay.addEventListener('click', close);
         document.getElementById('sidebarClose').addEventListener('click', close);
         document.addEventListener('keydown', function (event) {
-            if (event.key === 'Escape') {
+            if (event.key === 'Escape' && document.body.classList.contains('sidebar-open')) {
                 close();
-            }
-        });
-    }
-
-    function initFlashMessages() {
-        document.querySelectorAll('[data-flash]').forEach(function (flash) {
-            var closeButton = flash.querySelector('[data-dismiss]');
-            function dismiss() {
-                flash.classList.add('is-leaving');
-                window.setTimeout(function () {
-                    if (flash.parentNode) {
-                        flash.parentNode.removeChild(flash);
-                    }
-                }, 260);
-            }
-            if (closeButton) {
-                closeButton.addEventListener('click', dismiss);
-            }
-            window.setTimeout(dismiss, 6500);
-        });
-    }
-
-    function initConfirmForms() {
-        document.addEventListener('submit', function (event) {
-            var form = event.target;
-            if (form && form.matches && form.matches('form[data-confirm]')) {
-                var message = form.getAttribute('data-confirm') || '确认执行该操作吗？';
-                if (!window.confirm(message)) {
-                    event.preventDefault();
-                }
             }
         });
     }
@@ -164,10 +132,7 @@
             const comment = button.form.elements.comment;
             comment.required = button.value === 'reject';
             comment.placeholder = comment.required ? '驳回申请必须填写审批意见' : '填写审批意见（选填）';
-            comment.setCustomValidity(comment.required && !comment.value.trim() ? '请填写驳回原因' : '');
-        });
-        document.addEventListener('input', event => {
-            if (event.target.matches('form[data-decision-form] textarea')) event.target.setCustomValidity('');
+            comment.dispatchEvent(new Event('change', { bubbles: true }));
         });
     }
 

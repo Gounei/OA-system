@@ -38,8 +38,11 @@
 
 <div th:fragment="amount(label, hint)" class="form-field">
     <label for="amount"><span th:text="${label}">申请金额</span>（元）<span class="required-mark">*</span></label>
-    <input type="number" id="amount" th:field="*{amount}" th:errorclass="is-invalid" step="0.01" min="0.01"
-           max="9999999999.99" inputmode="decimal" placeholder="0.00" required aria-describedby="amountHint">
+    <div class="money-control">
+        <span aria-hidden="true">¥</span>
+        <input type="number" id="amount" th:field="*{amount}" th:errorclass="is-invalid" step="0.01" min="0.01"
+               max="9999999999.99" inputmode="decimal" placeholder="0.00" required aria-describedby="amountHint">
+    </div>
     <p class="field-error" th:errors="*{amount}"></p>
     <p class="field-hint" id="amountHint" th:text="${hint}"></p>
 </div>

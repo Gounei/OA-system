@@ -9,12 +9,7 @@
         sessionStorage.removeItem(returnKey);
     } catch { /* 禁用存储时不恢复滚动位置。 */ }
     if (restored && Date.now() - restored.time < 30000) {
-        const flash = document.createElement('div');
-        flash.className = 'flash flash-success';
-        flash.role = 'status';
-        flash.textContent = restored.message;
-        document.querySelector('.page-content').prepend(flash);
-        setTimeout(() => flash.remove(), 4500);
+        FlowUI.notify(restored.message);
     }
     if (!inbox) return;
 

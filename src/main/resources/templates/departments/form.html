@@ -40,7 +40,7 @@
                                 <div class="form-field">
                                     <label for="code">部门编码 <span class="required-mark">*</span></label>
                                     <input type="text" id="code" th:field="*{code}" th:errorclass="is-invalid"
-                                           maxlength="30" required pattern="[A-Za-z0-9_-]{2,30}"
+                                           maxlength="30" required pattern="[A-Za-z0-9_\-]{2,30}"
                                            placeholder="例如：TECH、MKT" autocomplete="off" style="text-transform: uppercase;">
                                     <p class="field-error" th:if="${#fields.hasErrors('code')}" th:errors="*{code}">编码有误</p>
                                     <p class="field-hint">2-30 位字母、数字、下划线或短横线，保存时自动转为大写且不可重复。</p>

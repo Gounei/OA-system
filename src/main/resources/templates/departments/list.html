@@ -55,8 +55,8 @@
                                 编辑
                             </a>
                             <form th:action="@{/departments/{id}/delete(id=${dept.id})}" method="post"
-                                  th:attr="data-confirm='确认删除部门「' + ${dept.name} + '」吗？仅当部门下没有员工时才能删除，删除后不可恢复。'">
-                                <button type="submit" class="btn-icon danger" title="删除部门" aria-label="删除部门">
+                                  data-action="删除部门" th:attr="data-confirm='确认删除部门「' + ${dept.name} + '」吗？仅当部门下没有员工时才能删除，删除后不可恢复。'">
+                                <button type="submit" class="btn-icon danger" data-tip="删除部门" aria-label="删除部门">
                                     <svg class="icon-sm"><use href="/icons.svg#trash"></use></svg>
                                 </button>
                             </form>

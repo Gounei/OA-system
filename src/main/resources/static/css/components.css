@@ -1,0 +1,184 @@
+/* 通用交互控件，沿用 FlowOA 的颜色、字号和焦点样式。 */
+input, textarea, .ts-control { scroll-margin-block: 98px; }
+.field-error[hidden] { display: none; }
+.request-period:has(.field-error:not([hidden])) #duration { visibility: hidden; height: 0; margin-top: 0; }
+.step-row .field-error { grid-column: 2 / -1; margin: 0; }
+@container (min-width: 526px) {
+    .step-row .field-error { grid-column: 2; grid-row: 2; }
+    .step-row .role-error { grid-column: 3 / -1; }
+}
+.decision-note { min-width: 0; flex: 1; }
+.money-control { position: relative; }
+.money-control span { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.money-control input:is([type="text"], [type="number"]) { padding-left: 32px; font-variant-numeric: tabular-nums; }
+
+/* 下拉框与筛选栏 */
+.ts-wrapper { min-width: 0; }
+.ts-wrapper.single .ts-control {
+    padding: 10px 32px 10px 12px;
+    min-height: 43px;
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    color: var(--ink);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: white;
+    box-shadow: none;
+    font-family: inherit;
+    font-size: 14px;
+    line-height: 1.5;
+}
+.ts-wrapper.single .ts-control::after {
+    content: "";
+    position: absolute;
+    right: 14px;
+    top: calc(50% - 5px);
+    width: 7px;
+    height: 7px;
+    margin: 0;
+    border: solid var(--muted);
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+}
+.ts-wrapper.single.dropdown-active .ts-control::after { transform: translateY(3px) rotate(225deg); }
+.ts-control .item { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.ts-control[data-placeholder]:empty::before { content: attr(data-placeholder); color: var(--muted); }
+.ts-control .items-placeholder { color: var(--muted); pointer-events: none; }
+.ts-wrapper.single .ts-control:hover { border-color: #95accd; }
+.ts-wrapper.single.focus .ts-control { border-color: var(--primary); box-shadow: 0 0 0 3px var(--focus); }
+select.is-invalid + .ts-wrapper .ts-control { border-color: #e28089; background: #fffafa; }
+select.is-invalid + .ts-wrapper.focus .ts-control { box-shadow: 0 0 0 3px rgb(181 71 62 / 10%); }
+.filter-field .ts-wrapper.single .ts-control { min-height: 38px; padding-block: 7px; font-size: 13px; }
+.filter-field:has(.ts-wrapper) { max-width: 190px; }
+.ts-dropdown.single {
+    margin-top: 5px;
+    border: 1px solid var(--line-strong);
+    box-shadow: 0 6px 22px #172b501a;
+    border-radius: 9px;
+    color: var(--ink-2);
+    z-index: 81;
+    overflow: hidden;
+    background: white;
+    font-size: 14px;
+    line-height: 1.45;
+}
+.ts-dropdown.above { transform: translateY(-100%); }
+.ts-dropdown .ts-dropdown-content { max-height: min(282px, 38dvh); padding: 4px; overscroll-behavior: contain; }
+.ts-dropdown .option, .ts-dropdown .no-results { padding: 9px 28px 9px 10px; border-radius: 5px; overflow-wrap: anywhere; }
+.ts-dropdown .no-results { color: var(--muted); }
+.ts-dropdown .option.active { background: var(--surface-soft); color: var(--ink); }
+.ts-dropdown .option.selected { position: relative; color: var(--primary-700); background: var(--primary-soft); font-weight: 600; }
+.ts-dropdown .option.selected::after {
+    content: "";
+    width: 5px;
+    height: 10px;
+    border: solid currentColor;
+    border-width: 0 1.6px 1.6px 0;
+    position: absolute;
+    top: calc(50% - 6px);
+    right: 14px;
+    transform: rotate(45deg);
+}
+.ts-dropdown .dropdown-input-wrap { padding: 8px 8px 4px; }
+.ts-dropdown input.dropdown-input {
+    border-radius: 5px;
+    border: 1px solid var(--line-strong);
+    height: 34px;
+    width: 100%;
+    font: inherit;
+    font-size: 13px;
+    padding: 0 9px;
+    outline: 0;
+}
+.ts-dropdown input.dropdown-input:focus { border-color: var(--primary); box-shadow: none; }
+.ts-dropdown [data-selectable] .highlight { color: var(--primary); background: transparent; font-weight: 600; }
+@container (max-width: 525px) {
+    .step-row .ts-wrapper.single .ts-control { padding-inline: 7px 22px; font-size: 13px; }
+    .step-row .ts-wrapper.single .ts-control::after { right: 9px; }
+}
+
+/* 确认框的焦点管理、Esc 和键盘循环由 dialog 处理。 */
+body:has(.confirm-dialog[open]) { overflow: hidden; }
+.confirm-dialog {
+    width: min(404px, calc(100% - 32px));
+    max-width: none;
+    padding: 25px 26px 22px;
+    border: 0;
+    border-radius: var(--radius);
+    color: var(--ink);
+    box-shadow: 0 15px 65px #10213c36;
+}
+.confirm-dialog::backdrop { background: rgba(16, 29, 50, .4); }
+.confirm-dialog h2 { margin: 0 0 10px; font-size: 18px; line-height: 1.5; }
+.confirm-dialog p { color: var(--ink-2); line-height: 1.8; overflow-wrap: anywhere; margin-bottom: 24px; }
+.confirm-dialog form { display: flex; justify-content: flex-end; gap: 10px; }
+.confirm-dialog .btn { min-width: 78px; }
+.confirm-dialog .btn-danger-solid:hover { background: #993732; }
+.toast-stack {
+    position: fixed;
+    z-index: 110;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    width: min(480px, calc(100vw - 24px));
+    pointer-events: none;
+}
+.toast-stack .flash {
+    pointer-events: auto;
+    margin: 0;
+    padding: 12px 44px 12px 16px;
+    background: white;
+    color: var(--ink);
+    border-color: var(--line);
+    box-shadow: 0 4px 22px #12264b1f, 0 1px 4px #12264b0c;
+    overflow-wrap: anywhere;
+}
+.toast-stack .flash-success .icon { color: var(--green); }
+.toast-stack .flash-error .icon { color: var(--red); }
+.ui-tip {
+    position: fixed;
+    pointer-events: none;
+    z-index: 100;
+    max-width: min(320px, calc(100vw - 16px));
+    padding: 6px 10px;
+    line-height: 1.5;
+    border-radius: 5px;
+    font-size: 12px;
+    background: #263449;
+    box-shadow: var(--shadow-hover);
+    color: white;
+    overflow-wrap: anywhere;
+}
+
+/* 中文日历 */
+.air-datepicker.oa-calendar {
+    --adp-font-family: inherit;
+    --adp-font-size: 14px;
+    --adp-width: min(288px, calc(100vw - 16px));
+    --adp-border-radius: 10px;
+    --adp-cell-border-radius: 6px;
+    --adp-padding: 9px;
+    --adp-accent-color: var(--primary);
+    --adp-color: var(--ink);
+    --adp-border-color: var(--line-strong);
+    --adp-border-color-inner: var(--line);
+    --adp-day-name-color: var(--muted);
+    --adp-color-disabled: #abb5c7;
+    --adp-color-other-month: #97a2b5;
+    --adp-background-color-hover: var(--primary-soft);
+    --adp-cell-background-color-selected: var(--primary);
+    --adp-cell-background-color-selected-hover: var(--primary-700);
+    --adp-nav-height: 35px;
+    --adp-day-cell-height: 35px;
+    max-height: calc(100dvh - 16px);
+    box-shadow: 0 8px 30px #172b501c;
+    overflow: auto;
+}
+.oa-calendar .air-datepicker--pointer { display: none; }
+.oa-calendar .air-datepicker-nav--title { font-weight: 650; }
+.oa-calendar .air-datepicker-body--day-name { font-size: 12px; }
+.oa-calendar .air-datepicker-button { font-size: 13px; }

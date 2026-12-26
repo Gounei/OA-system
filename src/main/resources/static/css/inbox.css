@@ -53,9 +53,9 @@
     /* 申请起止日与天数已经显示在摘要中，保留其余字段。 */
     .reader-body .detail-hero:has(.detail-hero-amount) + .panel .info-grid + .info-grid { display: none; }
     .reader-tools { box-shadow: 0 -3px 12px #1e386907; }
-    .reader-tools form { padding: 16px 20px; display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); }
+    .reader-tools form { padding: 16px 20px; display: flex; align-items: flex-end; gap: 12px; border-top: 1px solid var(--line); }
     .reader-tools label { position: absolute; clip-path: inset(50%); }
-    .reader-tools textarea { min-height: 42px; height: 44px; max-height: 120px; font-size: 13px; flex: 1; }
+    .reader-tools textarea { display: block; min-height: 42px; height: 44px; max-height: 120px; font-size: 13px; }
     .reader-tools textarea:focus { height: 76px; }
 }
 @media (max-width: 1023px) {

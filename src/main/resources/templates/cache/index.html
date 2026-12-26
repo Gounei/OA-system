@@ -20,7 +20,7 @@
                         刷新指标
                     </a>
                     <form th:action="@{/admin/cache/clear-all}" method="post" class="inline-form"
-                          data-confirm="确认清空全部业务缓存吗？所有缓存空间将被清理，后续访问会重新从数据库加载。">
+                          data-action="清空全部缓存" data-confirm="确认清空全部业务缓存吗？所有缓存空间将被清理，后续访问会重新从数据库加载。">
                         <button type="submit" class="btn btn-danger">
                             <svg class="icon"><use href="/icons.svg#trash"></use></svg>
                             清空全部缓存
@@ -94,7 +94,7 @@
                     <div class="cache-card-foot">
                         <span>清空后，下一次访问将从数据库重新加载并回填缓存</span>
                         <form th:action="@{/admin/cache/{name}/clear(name=${cache.name})}" method="post" class="inline-form"
-                              th:attr="data-confirm='确认清空「' + ${cache.label} + '」缓存空间吗？后续访问会重新从数据库加载。'">
+                              data-action="清空缓存" th:attr="data-confirm='确认清空「' + ${cache.label} + '」缓存空间吗？后续访问会重新从数据库加载。'">
                             <button type="submit" class="btn btn-secondary btn-sm">
                                 <svg class="icon-sm"><use href="/icons.svg#trash"></use></svg>
                                 清空

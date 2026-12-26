@@ -23,28 +23,82 @@
         const from = readDate(start.input);
         const to = readDate(end.input);
         const reversed = from && to && from > to;
-        start.picker.value = from;
-        end.picker.min = from;
-        end.picker.value = reversed ? '' : to;
         if (end.input.type === 'date') end.input.min = from;
-
-        let error = '';
-        for (const { input, picker } of [start, end]) {
+        for (const { input } of [start, end]) {
+            const date = input === start.input ? from : to;
             const message = input === end.input && reversed ? '结束日期不能早于开始日期'
-                : input.value && !picker.value ? '请输入有效日期，例如 2027-01-05' : '';
+                : input.value && !date ? '请输入有效日期，例如 2027-01-05' : '';
             input.setCustomValidity(message);
-            const show = !!message && (document.activeElement !== input || input.value.length === 10);
-            input.classList.toggle('is-invalid', show);
-            input.setAttribute('aria-invalid', String(show));
-            if (show && !error) error = message;
+            input.dispatchEvent(new Event('validitychange', { bubbles: true }));
         }
-
-        const days = (end.picker.valueAsNumber - start.picker.valueAsNumber) / 86400000 + 1;
-        const typing = period.contains(document.activeElement) && document.activeElement.type === 'text';
-        const text = error || (Number.isFinite(days) ? '共 ' + days + ' 天（含起止当天）'
-            : typing ? '可直接输入 8 位数字，如 20270105。' : defaultHint);
-        hint.classList.toggle('text-danger', !!error);
+        const days = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
+        const typing = [start.input, end.input].includes(document.activeElement) && start.input.type === 'text';
+        const text = days > 0 ? '共 ' + days + ' 天（含起止当天）'
+            : typing ? '可直接输入 8 位数字，如 20270105。' : defaultHint;
         if (hint.textContent !== text) hint.textContent = text;
+    }
+
+    // 日历只在点击图标或按 Alt + ↓ 时打开，避免抢占手动输入的方向键。
+    function calendar(input, picker, mask) {
+        picker.parentElement.hidden = false;
+        if (!window.AirDatepicker) {
+            picker.addEventListener('click', () => {
+                picker.min = input === end.input ? readDate(start.input) : '';
+                picker.value = readDate(input);
+            });
+            picker.addEventListener('input', () => { mask.value = picker.value; });
+            return () => picker.showPicker?.();
+        }
+        picker.type = 'text';
+        picker.readOnly = true;
+        picker.setAttribute('aria-haspopup', 'dialog');
+        const days = [...'日一二三四五六'];
+        const months = Array.from({ length: 12 }, (_, i) => (i + 1) + '月');
+        const localDay = iso => iso && new Date(iso + 'T00:00:00');
+        const dp = new AirDatepicker(picker, {
+            locale: {
+                days: days.map(d => '星期' + d), daysShort: days, daysMin: days,
+                months, monthsShort: months, firstDay: 1, today: '今天', clear: '清空',
+                dateFormat: 'yyyy-MM-dd', timeFormat: 'HH:mm'
+            },
+            navTitles: { days: 'yyyy 年 MMMM', months: 'yyyy 年' },
+            showEvent: 'open-calendar', autoClose: true, toggleSelected: false,
+            classes: 'oa-calendar',
+            position({ $datepicker }) {
+                const anchor = input.getBoundingClientRect();
+                const x = Math.max(8, Math.min(anchor.left, innerWidth - $datepicker.offsetWidth - 8));
+                const height = $datepicker.offsetHeight;
+                const above = innerHeight - anchor.bottom < height + 12 && anchor.top > height + 12;
+                const y = above ? anchor.top - height - 6 : Math.min(anchor.bottom + 6, innerHeight - height - 8);
+                $datepicker.style.left = scrollX + x + 'px';
+                $datepicker.style.top = scrollY + Math.max(8, y) + 'px';
+            },
+            onShow() { picker.setAttribute('aria-expanded', 'true'); },
+            onHide() { picker.setAttribute('aria-expanded', 'false'); },
+            onSelect({ formattedDate }) {
+                mask.value = formattedDate || '';
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                if (dp.visible) dp.hide();
+            }
+        });
+
+        function open() {
+            picker.focus({ preventScroll: true });
+            const minDate = input === end.input && localDay(readDate(start.input));
+            const current = localDay(readDate(input));
+            const selected = current && (!minDate || current >= minDate);
+            const today = new Date();
+            const buttons = ['clear'];
+            if (!minDate || minDate <= today) {
+                buttons.unshift({ content: '今天', onClick: calendar => calendar.selectDate(today) });
+            }
+            dp.update({ minDate: minDate || false, selectedDates: selected ? [current] : [], buttons }, { silent: true });
+            dp.setCurrentView('days');
+            dp.setViewDate(selected ? current : minDate || today);
+            dp.show();
+        }
+        picker.addEventListener('click', open);
+        return open;
     }
 
     for (const { input, picker } of [start, end]) {
@@ -57,8 +111,6 @@
         input.enterKeyHint = 'next';
         input.placeholder = '年-月-日';
         input.autocomplete = 'off';
-        picker.parentElement.hidden = false;
-
         const mask = IMask(input, {
             // 反引号固定月、日的位置，改写年份或月份时后面的数字不会前移。
             mask: '0000-`m-`00',
@@ -73,6 +125,7 @@
             if (mask.value.length === 9) mask.value = mask.value.replace(/-(\d)$/, '-0$1');
         }
 
+        const openCalendar = calendar(input, picker, mask);
         mask.on('accept', update);
         input.addEventListener('focus', update);
         input.addEventListener('blur', () => {
@@ -81,16 +134,16 @@
         });
         input.addEventListener('keydown', event => {
             if (event.isComposing) return;
-            if (event.altKey && event.key === 'ArrowDown' && picker.showPicker) {
+            if (event.altKey && event.key === 'ArrowDown') {
                 event.preventDefault();
-                picker.showPicker();
+                openCalendar();
             } else if (event.key === 'Enter') {
                 event.preventDefault();
                 finishDay();
-                if (input.reportValidity()) (input === start.input ? end.input : input.form.elements.reason).focus();
+                const next = input === start.input ? end.input : input.form.elements.reason;
+                if (input.checkValidity()) next.focus();
             }
         });
-        picker.addEventListener('input', () => { mask.value = picker.value; });
     }
     window.addEventListener('pageshow', update);
     update();

@@ -1,0 +1,101 @@
+// 保留 HTML 约束和服务端校验。浏览器报告错误时，在字段下方显示中文提示。
+(() => {
+    'use strict';
+
+    const errors = new WeakMap();
+    let sequence = 0;
+    let firstInvalid;
+
+    function message(field) {
+        const state = field.validity;
+        const label = field.getAttribute('aria-label') || field.labels?.[0]?.textContent.replace(/\s*\*\s*$/, '').trim()
+            || field.tomselect?.control.getAttribute('aria-label') || '此项';
+        if (state.customError) return field.validationMessage;
+        if (state.valueMissing || (field.required && !field.value.trim())) {
+            if (field.name === 'comment') return '请填写驳回原因';
+            if (field.name === 'confirmPassword') return '请再次输入密码';
+            if (field.name === 'amount') return '请输入金额';
+            if (field.matches('select')) return '请选择' + label;
+            return (field.matches('textarea') ? '请填写' : '请输入') + label;
+        }
+        if (state.typeMismatch) return '请输入正确的邮箱地址';
+        if (state.patternMismatch) return field.id === 'code'
+            ? '部门编码需为 2–30 位字母、数字、下划线或短横线'
+            : '账号需为 3–30 位字母、数字、点、下划线或短横线';
+        if (state.tooShort || (field.value && field.minLength > field.value.length)) {
+            return label + '至少需要 ' + field.minLength + ' 个字符';
+        }
+        if (field.name === 'confirmPassword') {
+            const { newPassword, password } = field.form.elements;
+            if (field.value !== (newPassword || password).value) return '两次输入的密码不一致';
+        }
+        return state.valid ? '' : '请检查' + label + '的格式';
+    }
+
+    function show(field, text) {
+        const target = field.tomselect?.focus_node || field;
+        let error = errors.get(field);
+        if (!error && !text && !field.classList.contains('is-invalid')) return;
+        if (!error) {
+            const group = field.closest('.form-field, .decision-note');
+            error = group?.querySelector('.field-error') || document.createElement('p');
+            error.className = 'field-error';
+            if (field.matches('.step-row select')) error.classList.add('role-error');
+            error.id ||= 'field-error-' + (++sequence);
+            if (!error.isConnected) {
+                if (group) group.insertBefore(error, group.querySelector(':scope > .field-hint'));
+                else (field.closest('.step-row') || field.parentElement).append(error);
+            }
+            target.setAttribute('aria-describedby', [target.getAttribute('aria-describedby'), error.id].filter(Boolean).join(' '));
+            errors.set(field, error);
+        }
+        error.textContent = text;
+        error.hidden = !text;
+        field.classList.toggle('is-invalid', !!text);
+        target.setAttribute('aria-invalid', String(!!text));
+    }
+
+    function report(field) {
+        show(field, message(field));
+        if (firstInvalid) return;
+        firstInvalid = field;
+        const active = document.activeElement;
+        setTimeout(() => {
+            const target = firstInvalid.tomselect?.focus_node || firstInvalid;
+            firstInvalid = null;
+            if (target.isConnected && document.activeElement === active) target.focus();
+        });
+    }
+
+    document.addEventListener('invalid', event => {
+        event.preventDefault();
+        report(event.target);
+    }, true);
+
+    // 空白、重复密码等跨字段规则在原生约束通过后再检查。
+    document.addEventListener('submit', event => {
+        const form = event.target;
+        if (form.noValidate || form.method === 'dialog') return;
+        for (const field of form.querySelectorAll('input, select, textarea')) {
+            if (!field.willValidate || !message(field)) continue;
+            event.preventDefault();
+            event.stopPropagation();
+            report(field);
+        }
+    }, true);
+
+    function refresh(event) {
+        const field = event.target;
+        if (!field.form || !field.willValidate || !field.matches('input, textarea, select')) return;
+        const leftField = event.type === 'focusout' && field.value && !event.relatedTarget?.matches('button[type=submit]');
+        const invalidDate = event.type === 'validitychange' && field.value.length === 10 && !field.validity.valid;
+        if (errors.has(field) || field.classList.contains('is-invalid') || leftField || invalidDate) {
+            show(field, message(field));
+        }
+        const confirm = field.form.elements.confirmPassword;
+        if (confirm && confirm !== field && errors.has(confirm)) show(confirm, message(confirm));
+    }
+    for (const event of ['input', 'change', 'focusout', 'validitychange']) {
+        document.addEventListener(event, refresh);
+    }
+})();
