@@ -2,9 +2,8 @@ package com.example.flowoa.web;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.util.List;
 
-import org.springframework.data.domain.Page;
+
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -12,12 +11,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 
-import com.example.flowoa.domain.ApplicationType;
-import com.example.flowoa.domain.ApprovalTask;
 import com.example.flowoa.domain.Role;
 import com.example.flowoa.dto.DashboardStats;
 import com.example.flowoa.security.OaUserDetails;
-import com.example.flowoa.service.ApprovalService;
+import com.example.flowoa.service.FulfillmentService;
+import com.example.flowoa.service.TodoService;
+import com.example.flowoa.service.WorkspaceService;
 import com.example.flowoa.service.DashboardService;
 import com.example.flowoa.service.RequestDocuments;
 import com.example.flowoa.service.ScheduleService;
@@ -26,17 +25,23 @@ import com.example.flowoa.service.ScheduleService;
 public class DashboardController {
 
     private final DashboardService dashboardService;
-    private final ApprovalService approvalService;
+    private final TodoService todos;
+    private final FulfillmentService fulfillment;
+    private final WorkspaceService workspace;
+    static final int PREVIEW_SIZE = 4;
 
     private final ScheduleService schedule;
     private final RequestDocuments documents;
 
-    public DashboardController(DashboardService dashboardService, ApprovalService approvalService,
+    public DashboardController(DashboardService dashboardService, TodoService todos,
+                               FulfillmentService fulfillment, WorkspaceService workspace,
                                ScheduleService schedule, RequestDocuments documents) {
         this.schedule = schedule;
         this.documents = documents;
         this.dashboardService = dashboardService;
-        this.approvalService = approvalService;
+        this.todos = todos;
+        this.fulfillment = fulfillment;
+        this.workspace = workspace;
     }
 
     @GetMapping("/dashboard")
@@ -50,19 +55,18 @@ public class DashboardController {
         model.addAttribute("upcoming", week.stream().flatMap(d -> d.events().stream()).distinct()
                 .filter(e -> e.end().isAfter(java.time.LocalDateTime.now())).limit(3).toList());
         model.addAttribute("drafts", documents.list(user.getId(), 0));
-        model.addAttribute("corrections", dashboardService.corrections(user.getId()));
-        model.addAttribute("applicationTypes", ApplicationType.values());
-        model.addAttribute("recentApplications", dashboardService.recent(user.getId()));
+        var desktop = workspace.desktop(user);
+        model.addAttribute("quickApps", desktop.entries().stream()
+                .filter(e -> e.url().startsWith("/applications/new/")).toList());
+        model.addAttribute("shortcuts", desktop.shortcuts(user.getRole()));
+        var recent = dashboardService.recent(user.getId());
+        model.addAttribute("recentApplications", recent);
+        model.addAttribute("fulfillment", fulfillment.summarize(recent));
         boolean globalView = user.getRole().isCompanyStats();
         model.addAttribute("canViewAll", user.getRole() == Role.ADMIN || user.getRole() == Role.HR);
         model.addAttribute("globalView", globalView);
 
-        List<ApprovalTask> pendingTasks = List.of();
-        if (model.getAttribute("pendingApprovalCount") instanceof Long count && count > 0) {
-            Page<ApprovalTask> pending = approvalService.pending(user.getId(), 0);
-            pendingTasks = pending.getContent().stream().limit(3).toList();
-        }
-        model.addAttribute("pendingTasks", pendingTasks);
+        model.addAttribute("deskQueue", todos.overview(user, PREVIEW_SIZE));
         return "dashboard";
     }
 

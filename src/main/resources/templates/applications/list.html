@@ -74,7 +74,7 @@
                             <th>申请人</th>
                             <th>金额 / 周期</th>
                             <th>审批进度</th>
-                            <th>状态</th>
+                            <th>办理进度</th>
                             <th>提交时间</th>
                             <th></th>
                         </tr>
@@ -109,12 +109,16 @@
                                 <span class="text-muted" th:if="${app.amount == null and app.startDate == null}">—</span>
                             </td>
                             <td data-label="审批进度">
+                                <span class="status-label" th:classappend="${app.status.badgeClass}" th:text="${app.status.label}">审批中</span>
                                 <span class="stage-label" th:if="${app.status.name() == 'PENDING'}"
                                       th:text="'第 ' + ${app.currentStep} + ' / ' + ${app.totalSteps} + ' 级'">第 1 / 2 级</span>
-                                <span class="text-muted" th:if="${app.status.name() != 'PENDING'}"
+                                <span class="stage-label" th:if="${app.status.name() != 'PENDING'}"
                                       th:text="'共 ' + ${app.totalSteps} + ' 级审批'">共 2 级审批</span>
                             </td>
-                            <td data-label="状态"><span class="status-label" th:classappend="${app.status.badgeClass}" th:text="${app.status.label}">审批中</span></td>
+                            <td data-label="办理进度" th:with="record=${fulfillment[app.id]}">
+                                <span th:if="${record != null}" class="fulfillment-status" th:classappend="${record.stateClass}" th:text="${record.label}"></span>
+                                <span th:unless="${record != null}" class="text-muted">—</span>
+                            </td>
                             <td data-label="提交时间" class="nowrap text-muted" th:text="${@fmt.smartTime(app.createdAt)}">今天 10:20</td>
                             <td class="record-link">
                                 <div class="table-actions">

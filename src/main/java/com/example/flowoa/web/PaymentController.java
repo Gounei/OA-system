@@ -7,21 +7,27 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.example.flowoa.security.OaUserDetails;
+import com.example.flowoa.service.FulfillmentService;
 import com.example.flowoa.service.PaymentService;
 
 @Controller
 @RequestMapping("/payments")
 public class PaymentController {
     private final PaymentService payments;
+    private final FulfillmentService fulfillment;
 
-    public PaymentController(PaymentService payments) {
+    public PaymentController(PaymentService payments, FulfillmentService fulfillment) {
         this.payments = payments;
+        this.fulfillment = fulfillment;
     }
 
     @GetMapping
     public String list(@AuthenticationPrincipal OaUserDetails user, @RequestParam(defaultValue = "false") boolean paid,
             @RequestParam(defaultValue = "") String keyword, @RequestParam(defaultValue = "0") int page, Model model) {
-        model.addAttribute("items", payments.list(user.getId(), paid, keyword, page));
+        var items = payments.list(user.getId(), paid, keyword, page);
+        model.addAttribute("items", items);
+        model.addAttribute("fulfillment", fulfillment.summarize(items.getContent()));
+        model.addAttribute("readable", fulfillment.readableExpenses(items.getContent(), user.getId()));
         model.addAttribute("paid", paid);
         model.addAttribute("keyword", keyword);
         return "payments";

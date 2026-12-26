@@ -81,8 +81,9 @@ async function checkWorkspace(owner, manager, finance) {
     await finance.click('#decision button[value=return]');
     await finance.locator('.flash-success').waitFor();
     await owner.goto('/dashboard');
-    await owner.locator('.corrections a').filter({ hasText: subject }).click();
-    await owner.click('a[href$="/revise"]');
+    const correction = owner.locator('.awaiting a[href$="/revise"]').filter({ hasText: subject });
+    assert.match(await correction.innerText(), /补正申请/);
+    await correction.click();
     assert.match(await owner.locator('.form-main').innerText(), /请补充出差日期/);
     assert.equal(await owner.inputValue('#amount'), '314.58');
     await owner.fill('#reason', '12 月 22 日杭州客户现场回访，申请报销往返交通费。');
@@ -94,7 +95,11 @@ async function checkWorkspace(owner, manager, finance) {
     assert.match(await owner.locator('.business-summary').innerText(), /查看上一版/);
     await approve(manager, revised);
     await approve(finance, revised);
-    await finance.goto('/payments');
+    await owner.goto('/dashboard');
+    assert.match(await owner.locator('.recent-row[href="' + revised + '"]').innerText(), /待登记回执/);
+    await finance.goto('/todos?kind=payment');
+    await finance.locator('.todo-entry').filter({hasText: subject}).first().click();
+    await finance.waitForURL(/payments\?keyword=/);
     const row = finance.locator('.payment-row').filter({ hasText: subject }).first();
     await row.locator('[name=receipt]').fill('PAY-' + unique);
     await row.locator('button').click();
@@ -388,6 +393,36 @@ async function checkPlanner(owner, guest, other) {
     console.log('PASS 双历节日、日程隔离、邀请与改期、会议室占用释放、上下游通讯录、外部邀请草稿与移动端');
 }
 
+async function checkWorkspaceNavigation(owner, admin) {
+    await owner.click('.sidebar a[href="/apps"]');
+    await owner.fill('#filterApps', '预订会议');
+    assert.equal(await owner.locator('.app-item:visible').count(), 1);
+    await owner.click('.app-item:visible .favorite-toggle');
+    await owner.locator('.pinned-list a').filter({hasText: '预订会议'}).waitFor();
+    await owner.click('.sidebar a[href="/dashboard"]');
+    assert.deepEqual(await owner.locator('.desk-shortcuts a').allTextContents().then(a => a.map(s => s.trim())), ['预订会议']);
+    await owner.click('.desk-apps .panel-link');
+    await owner.click('.favorite-toggle[aria-pressed=true]');
+    await owner.locator('.app-favorites p').waitFor();
+    await owner.keyboard.press('Control+k');
+    await owner.keyboard.type('OA');
+    await owner.keyboard.press('Enter');
+    await owner.waitForURL(/\/search\?q=OA/);
+    await owner.setViewportSize({width: 375, height: 812});
+    await owner.fill('#searchTerm', '请假申请');
+    await owner.press('#searchTerm', 'Enter');
+    await owner.locator('main a[href="/applications/new/leave"]').waitFor();
+    for (const url of ['/todos', '/apps', '/search?q=请假申请']) {
+        await owner.goto(url);
+        assert.equal(await owner.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    }
+    await owner.setViewportSize({width: 1440, height: 900});
+    await admin.click('.manage-link');
+    await admin.locator('.org-overview').waitFor();
+    await admin.click('.return-work');
+    await admin.locator('.awaiting').waitFor();
+}
+
 async function check(browser) {
     const [owner, manager, finance, admin] = await Promise.all([
         login(browser, 'zhangwei', '123456'), login(browser, 'manager', 'manager123'),
@@ -397,6 +432,7 @@ async function check(browser) {
     assert.equal(await manager.locator('.scope').innerText(), '仅本人');
     assert.equal(await finance.locator('.scope').innerText(), '全公司');
     assert.equal(await finance.locator('a[href="/employees"]').count(), 0);
+    await checkWorkspaceNavigation(owner, admin);
     const count = kind => manager.locator('[data-' + kind + '-count]').first().innerText().then(Number);
     const before = { unread: await count('unread'), pending: await count('pending') };
     const path = await submit(owner, title);

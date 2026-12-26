@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('管理后台')}"></head>
+<body class="catalog-page">
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('manage')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('管理概览')}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <h1 class="page-title">管理概览</h1>
+                <div class="page-actions">
+                    <a class="btn btn-secondary" th:href="@{/departments/new}">新增部门</a>
+                    <a class="btn btn-primary" th:href="@{/employees/new}">新增员工</a>
+                </div>
+            </div>
+            <section class="org-overview panel">
+                <div class="org-stats">
+                    <a th:href="@{/employees(enabled=true)}"><span>在职员工</span><strong th:text="${org.active}"></strong></a>
+                    <a th:href="@{/employees(enabled=false)}"><span>停用账号</span><strong th:text="${org.total - org.active}"></strong></a>
+                    <a th:href="@{/departments}"><span>部门数量</span><strong th:text="${org.departments}"></strong></a>
+                </div>
+                <div class="org-issues" th:unless="${org.unassigned.empty}">
+                    <span>以下部门缺少可用的负责人或代理人</span>
+                    <a th:each="d : ${org.unassigned}" th:href="@{/departments/{id}/edit(id=${d.id})}" th:text="${d.name}"></a>
+                </div>
+            </section>
+            <th:block th:replace="~{fragments/catalog :: directory}"></th:block>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+
+
+</body>
+</html>

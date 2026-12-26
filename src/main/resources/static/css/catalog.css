@@ -1,0 +1,55 @@
+.catalog-page .page-content { max-width: 1350px; }
+.catalog-page .page-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+.catalog-page .page-title { margin: 0; }
+.app-filter { position: relative; width: min(200px,50%); }
+.app-filter .icon-sm { position: absolute; top: 50%; transform: translateY(-50%); left: 12px; color: var(--muted); }
+.app-filter input[type=search] { background: #fff; border: 1px solid var(--line-strong); border-radius: 7px;
+    width: 100%; padding: 0 8px 0 35px; height: 36px; font-size: 13px; }
+.app-directory, .org-overview, .app-favorites { padding: 0 clamp(18px,2vw,32px); }
+.app-favorites, .org-overview { margin-bottom: 16px; }
+.app-favorites, .app-group { padding-block: 20px; }
+.app-group + .app-group { border-top: 1px solid var(--line); }
+.app-directory h2, .app-favorites h2 { margin: 0; font-size: 16px; font-weight: 650; }
+.app-favorites p, .filter-empty { color: var(--muted); font-size: 13px; margin: 9px 0 0; }
+.filter-empty { text-align: center; padding: 32px 0; }
+.pinned-list { display: flex; gap: 10px 24px; flex-wrap: wrap; margin-top: 12px; }
+.pinned-list a, .org-issues a { color: var(--primary); }
+.pinned-list a:hover, .org-issues a:hover { text-decoration: underline; }
+.app-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px 20px; margin: 10px -10px -6px; }
+.app-item { display: flex; align-items: center; padding: 0 6px 0 10px; border-radius: 6px; }
+.app-item:hover, .app-item:focus-within { background: var(--surface-soft); }
+.app-item a { display: flex; align-items: center; flex: 1; gap: 14px; padding: 12px 0; min-width: 0; }
+.app-item a > svg { flex: none; width: 21px; height: 21px; margin-inline: 5px; color: #526584; }
+.app-item a > .app-quick { width: 31px; height: 31px; margin-inline: 0; }
+.app-item a:hover strong { color: var(--primary); }
+.app-item strong { font-size: 14px; font-weight: 600; }
+.app-item small { display: block; margin-top: 4px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.app-item[hidden], .app-group[hidden], .filter-empty[hidden] { display: none; }
+.favorite-toggle { cursor: pointer; color: #909bae; background: none; border: none; display: grid; place-items: center; width: 34px; height: 36px; border-radius: 6px; }
+.favorite-toggle .icon { width: 17px; height: 17px; fill: none; }
+.favorite-toggle:hover { color: var(--primary); background: var(--primary-soft); }
+.favorite-toggle[aria-pressed=true] .icon { fill: #ffce62; color: #da921c; }
+.org-stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin-block: 22px; }
+.org-stats a + a { border-left: 1px solid var(--line); padding-left: clamp(12px,2vw,30px); }
+.org-stats span { font-size: 13px; color: var(--muted); }
+.org-stats strong { display: block; font-size: 26px; font-weight: 650; margin-top: 5px; }
+.org-stats a:hover strong { color: var(--primary); }
+.org-issues { padding-block: 16px; border-top: 1px solid var(--line); display: flex; gap: 8px 14px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); }
+@media (max-width: 1150px) { .app-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 690px) {
+    .catalog-page .page-head { align-items: center; flex-direction: row; }
+    .catalog-page .page-actions { width: auto; }
+    .catalog-page .page-actions .btn { padding-inline: 10px; font-size: 13px; }
+    .app-grid { grid-template-columns: minmax(0,1fr); gap: 0; }
+    .app-item a { padding-block: 11px; }
+    .org-stats span { font-size: 12px; }
+    .org-stats strong { font-size: 22px; }
+    .app-favorites, .app-group { padding-block: 15px; }
+    .favorite-toggle { width: 40px; height: 40px; }
+}
+
+.catalog-filters:not([hidden]) { display: flex; overflow-x: auto; scrollbar-width: thin; gap: 22px; margin: 0 0 10px; }
+.catalog-filters button { white-space: nowrap; background: none; cursor: pointer; font-size: 14px; border: 0; padding: 6px 0 10px; color: var(--ink-2); border-bottom: 2px solid transparent; }
+.catalog-filters button:hover { color: var(--primary); }
+.catalog-filters [aria-pressed=true] { color: var(--primary); font-weight: 600; border-color: currentColor; }
+.app-group[hidden] + .app-group { border-top: 0; }

@@ -26,11 +26,14 @@
                         <button class="btn btn-secondary">查询</button>
                     </form>
                 </div>
-                <div class="payment-row" th:each="item : ${items}">
+                <div class="payment-row" th:each="item : ${items}" th:with="record=${fulfillment[item.id]}">
                     <div class="draft-link">
-                        <span th:if="${item.businessData == null}">历史单据 · 付款情况待核实</span>
-                        <strong th:text="${item.title}"></strong>
+                        <div class="receipt-title">
+                            <strong th:text="${item.title}"></strong>
+                            <a class="panel-link" th:if="${readable.contains(item.id)}" th:href="@{/applications/{id}(id=${item.id})}">核对原单</a>
+                        </div>
                         <span th:text="|${item.applicantName} · ${item.applicationNo} · ${@fmt.dateTime(item.completedAt)} 通过|"></span>
+                        <span class="fulfillment-status" th:classappend="${record.stateClass}" th:text="${record.label}"></span>
                     </div>
                     <strong th:text="|¥${@fmt.money(item.amount)}|"></strong>
                     <div class="draft-link receipt" th:if="${paid}">

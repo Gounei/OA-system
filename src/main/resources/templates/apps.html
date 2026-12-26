@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('应用中心')}"></head>
+<body class="catalog-page">
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('apps')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('应用中心')}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <h1 class="page-title">应用中心</h1>
+                <label class="app-filter">
+                    <svg class="icon-sm"><use href="/icons.svg#search"></use></svg>
+                    <input type="search" id="filterApps" aria-label="筛选应用" placeholder="筛选应用" maxlength="60">
+                </label>
+            </div>
+            <section class="app-favorites panel">
+                <h2>工作台常用应用</h2>
+                <p th:if="${pinned.empty}">点击应用右侧的星标，可将常用应用固定到工作台，最多 8 个。</p>
+                <div class="pinned-list" th:unless="${pinned.empty}">
+                    <a th:each="app : ${pinned}" th:href="${app.url}" th:text="${app.title}"></a>
+                </div>
+            </section>
+            <nav class="catalog-filters" aria-label="分类浏览" hidden>
+                <button type="button" aria-pressed="true" data-group="">全部</button>
+                <button type="button" aria-pressed="false" th:each="group : ${groups}" th:data-group="${group.key}" th:text="${group.key}"></button>
+            </nav>
+            <th:block th:replace="~{fragments/catalog :: directory}"></th:block>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+
+<script th:src="@{/js/catalog.js}"></script>
+</body>
+</html>

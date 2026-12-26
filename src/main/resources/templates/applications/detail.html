@@ -41,6 +41,9 @@
                             <span th:text="${app.applicantName} + ' · ' + ${app.applicantDepartment}">王芳 · 产品部</span>
                             <span th:text="${@fmt.smartTime(app.createdAt)} + ' 提交'">今天 10:20 提交</span>
                             <span th:text="'共 ' + ${app.totalSteps} + ' 级审批'">共 2 级审批</span>
+                            <span th:if="${fulfillment != null}">办理进度
+                                <span class="fulfillment-status" th:classappend="${fulfillment.stateClass}" th:text="${fulfillment.label}"></span>
+                            </span>
                         </div>
                         <div class="detail-hero-amount" th:if="${app.amount != null}">
                             <span>申请金额</span>

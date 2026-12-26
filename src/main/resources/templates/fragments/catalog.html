@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<section th:fragment="directory" class="panel app-directory">
+    <section class="app-group" th:each="group : ${groups}" th:attr="data-category=${group.key}">
+        <h2 th:text="${group.key}"></h2>
+        <div class="app-grid">
+            <div class="app-item" th:each="app : ${group.value}">
+                <a th:href="${app.url}">
+                    <svg aria-hidden="true" th:class="${app.icon.startsWith('quick-') ? 'app-quick' : 'icon'}">
+                        <use th:href="${'/icons.svg#' + app.icon}"></use>
+                    </svg>
+                    <span>
+                        <strong th:text="${app.title}"></strong>
+                        <small th:text="${app.subtitle}"></small>
+                    </span>
+                </a>
+                <form th:if="${!managementPage}" th:action="@{/apps/favorites}" method="post"
+                      th:with="saved=${favoritePaths.contains(app.url)}">
+                    <input type="hidden" name="path" th:value="${app.url}">
+                    <input type="hidden" name="pinned" th:value="${!saved}">
+                    <button class="favorite-toggle" type="submit" th:attr="aria-pressed=${saved}"
+                            th:aria-label="${(saved ? '移除常用应用' : '添加常用应用') + app.title}"
+                            th:title="${saved ? '从工作台移除' : '添加到工作台'}">
+                        <svg class="icon"><use href="/icons.svg#star"></use></svg>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </section>
+    <p class="filter-empty" hidden>没有符合条件的应用</p>
+</section>
+</body>
+</html>

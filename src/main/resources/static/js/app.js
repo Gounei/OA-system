@@ -154,15 +154,20 @@
     }
 
     function initSearch() {
-        var search = document.getElementById('requestSearch');
-        if (!search) return;
+        const desktopSearch = document.getElementById('requestSearch');
+        if (!desktopSearch) return;
         if (/Mac|iPhone|iPad/.test(navigator.platform)) {
             document.getElementById('searchKey').textContent = '⌘ K';
         }
         document.addEventListener('keydown', function (event) {
-            if (!search.offsetWidth || document.body.classList.contains('sidebar-open')) return;
+            if (document.body.classList.contains('sidebar-open') || document.querySelector('dialog[open]')) return;
+            const search = desktopSearch.offsetWidth ? desktopSearch : document.getElementById('searchTerm');
             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
                 event.preventDefault();
+                if (!search) {
+                    location.assign('/search');
+                    return;
+                }
                 search.focus();
                 search.select();
             } else if (event.key === 'Escape' && document.activeElement === search) {
@@ -177,9 +182,6 @@
         const feed = document.querySelector('.activity-feed');
         const notice = document.querySelector('[data-list-changed]');
         const count = kind => Number(document.querySelector('[data-' + kind + '-count]')?.textContent);
-        let displayed = count('pending');
-        const previewIds = () => Array.from(feed.querySelectorAll('[data-task]'), a => a.dataset.task).join(',');
-
         function update(kind, value) {
             document.querySelectorAll('[data-' + kind + '-badge]').forEach(badge => {
                 badge.textContent = value > 99 ? '99+' : String(value);
@@ -195,11 +197,11 @@
             if (polling || document.hidden) return;
             polling = true;
             try {
-                const result = await fetch('/api/notifications/unread-count' + (feed ? '?preview=true' : ''), {
+                const result = await fetch('/api/notifications/unread-count' + (feed ? '?dashboard=true' : ''), {
                     headers: { Accept: 'application/json' }, cache: 'no-store'
                 });
                 if (!result.ok || result.redirected) return;
-                const { unread, pending, preview, chat } = await result.json();
+                const { unread, pending, queueVersion, chat } = await result.json();
                 if (!Number.isInteger(unread) || !Number.isInteger(pending)) return;
                 if (notice && (document.body.matches('.inbox-page')
                         ? count('pending') !== pending : count('unread') !== unread)) {
@@ -211,16 +213,18 @@
                 update('pending', pending);
                 const readAll = document.querySelector('[data-read-all]');
                 if (readAll) readAll.disabled = unread === 0;
-                if (feed && (displayed !== pending || (Array.isArray(preview) && preview.join(',') !== previewIds()))) {
+                const queue = feed?.querySelector('.awaiting');
+                if (queue && Number.isInteger(queueVersion) && Number(queue.dataset.version) !== queueVersion) {
                     const page = await fetch('/dashboard', { cache: 'no-store' });
                     if (!page.ok || page.redirected) return;
                     const doc = new DOMParser().parseFromString(await page.text(), 'text/html');
-                    if (!doc.querySelector('.activity-feed')) return;
                     const next = doc.querySelector('.awaiting');
-                    feed.querySelector('.awaiting')?.remove();
-                    if (next) feed.prepend(next);
-                    displayed = Number(doc.querySelector('[data-pending-count]').textContent);
-                    update('pending', displayed);
+                    if (!next) return;
+                    queue.replaceWith(next);
+                    for (const selector of ['.recent-wrap', '.agenda', '.figures', '.distribution']) {
+                        const updated = doc.querySelector(selector);
+                        if (updated) document.querySelector(selector)?.replaceWith(updated);
+                    }
                     document.dispatchEvent(new Event('queueupdated'));
                 }
             } catch {

@@ -31,16 +31,18 @@
         <th:block th:if="${revision != null}">
             <dt>新版申请</dt><dd><a class="text-primary" th:href="@{/applications/{id}(id=${revision.id})}" th:text="|${revision.applicationNo} · ${revision.status.label}|"></a></dd>
         </th:block>
-        <th:block th:each="bill : ${related}">
+        <th:block th:each="bill : ${related}" th:with="record=${relatedFulfillment[bill.id]}">
             <dt>关联报销</dt><dd><a class="text-primary" th:href="@{/applications/{id}(id=${bill.id})}" th:text="|${bill.title} · ${bill.status.label}|"></a></dd>
+            <dt th:if="${record != null}">付款进度</dt>
+            <dd th:if="${record != null}" class="fulfillment-status" th:classappend="${record.stateClass}" th:text="${record.label}"></dd>
         </th:block>
         <th:block th:if="${expense and app.status.name() == 'APPROVED'}">
             <dt>付款进度</dt>
-            <dd th:if="${app.paidAt == null}"><span th:text="${app.businessData == null ? '历史付款待核实' : '待登记回执'}"></span>
-                <a th:if="${loginUser.role.name() == 'FINANCE'}" class="text-primary" th:href="@{/payments(keyword=${app.applicationNo})}">进入付款台账</a>
-            </dd>
-            <dd th:if="${app.paidAt != null}">已付款
-                <span th:if="${owner or loginUser.role.name() == 'FINANCE'}" th:text="|· ${app.receiptNo} · ${@fmt.dateTime(app.paidAt)} 登记|"></span>
+            <dd>
+                <span th:text="${fulfillment.label}"></span>
+                <span th:if="${fulfillment.complete and (owner or loginUser.role.name() == 'FINANCE')}" th:text="|· ${app.receiptNo} · ${@fmt.dateTime(app.paidAt)} 登记|"></span>
+                <a th:if="${loginUser.role.name() == 'FINANCE'}" class="text-primary"
+                   th:href="@{/payments(keyword=${app.applicationNo},paid=${fulfillment.complete})}">进入付款台账</a>
             </dd>
         </th:block>
     </dl>

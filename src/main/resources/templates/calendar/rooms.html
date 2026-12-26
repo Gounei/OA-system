@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: head('我的日历')}"></head>
+<head th:replace="~{fragments/layout :: head('会议室管理')}"></head>
 <body class="planner">
 <div class="app-shell">
-    <aside th:replace="~{fragments/layout :: sidebar('calendar')}"></aside>
+    <aside th:replace="~{fragments/layout :: sidebar('rooms')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar('我的日历')}"></header>
+        <header th:replace="~{fragments/layout :: topbar('会议室管理')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
             <div class="page-head">

@@ -17,103 +17,56 @@
                 <div class="welcome-copy">
                     <h1><span th:text="${@fmt.greeting()}">你好</span>，<span th:text="${loginUser.fullName}">陈明远</span></h1>
                     <p>
-                        <a th:href="@{/approvals}">待我审批 <strong data-pending-count th:text="${pendingApprovalCount}">0</strong> 项</a>
+                        <a th:if="${loginUser.role.name() != 'EMPLOYEE' or pendingApprovalCount > 0}" th:href="@{/approvals}">待我审批 <strong data-pending-count th:text="${pendingApprovalCount}">0</strong> 项</a>
+                        <a th:if="${loginUser.role.name() == 'EMPLOYEE' and pendingApprovalCount == 0}" th:href="@{/applications(status='PENDING')}">我的申请 <strong th:text="${stats.pendingApplications}"></strong> 份审批中</a>
                         <span class="welcome-divider"></span>
                         <a th:href="@{/notifications}">未读消息 <strong data-unread-count th:text="${unreadCount}">0</strong> 条</a>
                     </p>
                 </div>
             </header>
 
-            <section class="figures panel" aria-label="数据概览">
-                <th:block th:if="${globalView}">
-                    <a class="figure" th:href="${canViewAll} ? @{/employees} : null">
-                        <span class="figure-label">在职员工</span>
-                        <span class="figure-value"><strong th:text="${stats.activeEmployees}">0</strong><small th:text="'共 ' + ${stats.totalEmployees} + ' 人 · ' + ${stats.totalDepartments} + ' 个部门'"></small></span>
-                    </a>
-                    <div class="figure">
-                        <span class="figure-label">本月新增申请</span>
-                        <span class="figure-value"><strong th:text="${stats.monthlyNew}">0</strong><small th:text="'累计 ' + ${stats.totalApplications} + ' 份'"></small></span>
-                    </div>
-                    <a class="figure" th:href="${canViewAll} ? @{/applications(scope='all',status='PENDING')} : null">
-                        <span class="figure-label">审批中申请</span>
-                        <span class="figure-value"><strong th:text="${stats.pendingApplications}">0</strong><small>全公司</small></span>
-                    </a>
-                    <div class="figure">
-                        <span class="figure-label">本月已通过</span>
-                        <span class="figure-value"><strong th:text="${stats.monthlyApproved}">0</strong><small th:text="'合计 ¥' + ${@fmt.money(stats.monthlyApprovedAmount)}"></small></span>
-                    </div>
-                </th:block>
-                <th:block th:if="${!globalView}">
-                    <a class="figure" th:href="@{/applications}">
-                        <span class="figure-label">我的申请</span>
-                        <span class="figure-value"><strong th:text="${stats.totalApplications}">0</strong><small th:text="${stats.pendingApplications} + ' 份审批中'"></small></span>
-                    </a>
-                    <a class="figure" th:href="@{/approvals}">
-                        <span class="figure-label">待我审批</span>
-                        <span class="figure-value"><strong data-pending-count th:text="${pendingApprovalCount}">0</strong><small>进入待办</small></span>
-                    </a>
-                    <a class="figure" th:href="@{/applications(status='APPROVED')}">
-                        <span class="figure-label">已通过申请</span>
-                        <span class="figure-value"><strong th:text="${stats.approvedApplications}">0</strong><small>累计通过</small></span>
-                    </a>
-                    <a class="figure" th:href="@{/notifications}">
-                        <span class="figure-label">未读消息</span>
-                        <span class="figure-value"><strong th:text="${unreadCount}" data-unread-count>0</strong><small>进入消息中心</small></span>
-                    </a>
-                </th:block>
-            </section>
-
             <div class="work-area">
                 <div class="activity-feed">
+                    <section class="awaiting panel" th:data-version="${deskQueue.hashCode()}" th:with="totals=${deskQueue.summary}">
+                        <div class="section-head">
+                            <h2>我的待办 <span class="todo-count" th:text="${totals.total}"></span></h2>
+                            <a class="panel-link" th:href="@{/todos}">待办中心 <svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg></a>
+                        </div>
+                        <div class="desk-filters" th:if="${totals.total > deskQueue.items.size()}">
+                            <a th:if="${totals.approval > 0}" th:href="@{/todos(kind='approval')}">待审批 <b th:text="${totals.approval}"></b></a>
+                            <a th:if="${totals.correction > 0}" th:href="@{/todos(kind='correction')}">待补正 <b th:text="${totals.correction}"></b></a>
+                            <a th:if="${totals.payment > 0}" th:href="@{/todos(kind='payment')}">待登记付款 <b th:text="${totals.payment}"></b></a>
+                            <a th:if="${totals.receipt > 0}" th:href="@{/todos(kind='receipt')}">待收货 <b th:text="${totals.receipt}"></b></a>
+                            <a th:if="${totals.seal > 0}" th:href="@{/todos(kind='seal')}">待用印 <b th:text="${totals.seal}"></b></a>
+                            <a th:if="${totals.invitation > 0}" th:href="@{/todos(kind='invitation')}">待回复日程 <b th:text="${totals.invitation}"></b></a>
+                        </div>
+                        <a class="pending-row" th:each="item : ${deskQueue.items}" th:href="${item.url}"
+                           th:attr="data-queue=${item.kind == 'approval'} ? @{/approvals(selected=${item.id})} : null">
+                            <span class="desk-kind" th:text="${item.label}"></span>
+                            <span class="pending-copy">
+                                <strong th:text="${item.title}"></strong>
+                                <small th:text="${item.description}"></small>
+                            </span>
+                            <span class="priority" th:if="${item.urgent}">加急</span>
+                            <time th:text="${@fmt.smartTime(item.time)}"></time>
+                            <span class="review-link" th:text="${item.action}"></span>
+                        </a>
+                        <p class="desk-clear" th:if="${totals.total == 0}">暂无待办事项</p>
+                    </section>
                     <section class="shortcuts panel">
                         <div class="section-head"><h2>快速发起</h2>
                             <a class="panel-link" th:href="@{/applications/drafts}">草稿箱 <span th:text="${drafts.totalElements}"></span></a>
                         </div>
                         <div class="quick-grid">
-                            <a class="quick-action" th:each="type : ${applicationTypes}"
-                               th:href="@{/applications/new/{slug}(slug=${type.slug})}">
-                                <svg aria-hidden="true"><use th:href="@{'/icons.svg#quick-' + ${type.icon}}"></use></svg>
-                                <span th:text="${type.label}">请假申请</span>
+                            <a class="quick-action" th:each="type : ${quickApps}" th:href="${type.url}">
+                                <svg aria-hidden="true"><use th:href="@{'/icons.svg#' + ${type.icon}}"></use></svg>
+                                <span th:text="${type.title}">请假申请</span>
                             </a>
                             <a class="quick-action" th:href="@{/applications/new}">
                                 <svg aria-hidden="true"><use href="/icons.svg#quick-dashboard"></use></svg>全部类型
                             </a>
                         </div>
                     </section>
-                    <section class="awaiting panel" th:unless="${#lists.isEmpty(pendingTasks)}">
-                        <div class="section-head">
-                            <h2>待我审批 <span class="todo-count" data-pending-count th:text="${pendingApprovalCount}">1</span></h2>
-                            <a class="panel-link" th:href="@{/approvals}">全部待办 <svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg></a>
-                        </div>
-                        <a class="pending-row" th:data-task="${task.id}" th:each="task : ${pendingTasks}" th:with="app=${task.application}"
-                           th:href="@{/applications/{id}(id=${app.id})}" th:attr="data-queue=@{/approvals(selected=${app.id})}">
-                            <span class="avatar" th:text="${@fmt.initials(app.applicantName)}">王</span>
-                            <span class="pending-copy">
-                                <strong th:text="${app.title}">申请标题</strong>
-                                <small>
-                                    <span th:text="${app.applicantName}">王芳</span> ·
-                                    <span th:text="${task.stepName}">部门经理审批</span> ·
-                                    <span th:text="${@fmt.relative(task.activatedAt ?: task.createdAt)}">刚刚</span>
-                                </small>
-                            </span>
-                            <span class="badge badge-amber" th:if="${app.priority.name() == 'URGENT'}">加急</span>
-                            <strong class="pending-value" th:if="${app.amount != null}" th:text="'¥' + ${@fmt.money(app.amount)}"></strong>
-                            <strong class="pending-value" th:if="${app.startDate != null}" th:text="${@fmt.days(app.startDate,app.endDate)} + ' 天'"></strong>
-                            <span class="review-link">去审批 <svg class="icon-sm"><use href="/icons.svg#arrow-right"></use></svg></span>
-                        </a>
-                    </section>
-
-                    <section class="panel corrections" th:unless="${corrections.empty}">
-                        <div class="section-head">
-                            <h2>待我补正</h2>
-                            <a class="panel-link" th:href="@{/applications(status='RETURNED')}">退回记录</a>
-                        </div>
-                        <a class="recent-draft" th:each="item : ${corrections}" th:href="@{/applications/{id}(id=${item.id})}">
-                            <span th:text="${item.type.label}"></span>
-                            <strong th:text="${item.title}"></strong><span class="text-primary">查看意见</span>
-                        </a>
-                    </section>
-
                     <section class="recent-wrap panel">
                         <div class="section-head">
                             <h2>最近申请</h2>
@@ -123,7 +76,7 @@
                             </a>
                         </div>
                         <div class="recent-head" th:unless="${#lists.isEmpty(recentApplications)}" aria-hidden="true">
-                            <span>申请事项</span><span>申请人</span><span>审批进度</span><span>提交时间</span><span>状态</span>
+                            <span>申请事项</span><span>申请人</span><span>办理进度</span><span>提交时间</span><span>状态</span>
                         </div>
                         <a class="recent-row" th:each="app : ${recentApplications}" th:data-tip="${app.applicationNo}" th:href="@{/applications/{id}(id=${app.id})}">
                             <span class="subject">
@@ -138,14 +91,16 @@
                                 <span th:text="${app.applicantName}">张伟</span>
                                 <small th:text="${app.applicantDepartment}">技术部</small>
                             </span>
-                            <span class="progress" th:with="pending=${app.status.name() == 'PENDING'}">
+                            <span class="progress" th:with="pending=${app.status.name() == 'PENDING'},record=${fulfillment[app.id]}">
                                 <span th:if="${pending}" th:text="'第 ' + ${app.currentStep} + ' / ' + ${app.totalSteps} + ' 级'">第 1 / 2 级</span>
-                                <span th:unless="${pending}" th:text="${app.status.name() == 'APPROVED' ? '已完成' : '已结束'}">已完成</span>
+                                <span th:if="${record != null}" class="fulfillment-status" th:classappend="${record.stateClass}" th:text="${record.label}"></span>
+                                <span th:if="${!pending and record == null}" th:text="${app.status.name() == 'RETURNED' ? '待补正' : (app.status.name() == 'APPROVED' ? '审批通过' : '已结束')}"></span>
                                 <span class="step-track" th:if="${pending}" aria-hidden="true">
                                     <i th:each="n : ${#numbers.sequence(1,app.totalSteps)}"
                                        th:classappend="${n < app.currentStep ? 'complete' : (n == app.currentStep ? 'active' : '')}"></i>
                                 </span>
                             </span>
+                            <span class="compact-stage" th:if="${fulfillment[app.id] != null}" th:text="${fulfillment[app.id].label}"></span>
                             <span class="submitted" th:text="${@fmt.smartTime(app.createdAt)}">今天 10:20</span>
                             <span class="status-label" th:classappend="${app.status.badgeClass}" th:text="${app.status.label}">审批中</span>
                         </a>
@@ -176,6 +131,22 @@
                                 <strong th:text="${event.title}"></strong><span th:text="${event.status}"></span>
                             </a>
                             <p th:if="${upcoming.empty}">未来七天暂无安排</p>
+                        </div>
+                        <div class="agenda-actions">
+                            <a th:href="@{/calendar/new}">新建日程</a>
+                            <a th:href="@{/calendar/new(meeting=true)}">预订会议</a>
+                        </div>
+                    </section>
+                    <section class="desk-apps panel">
+                        <div class="section-head">
+                            <h2>常用应用</h2>
+                            <a class="panel-link" th:href="@{/apps}">管理 <svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg></a>
+                        </div>
+                        <div class="desk-shortcuts">
+                            <a th:each="entry : ${shortcuts}" th:href="${entry.url}">
+                                <svg class="icon"><use th:href="${'/icons.svg#' + entry.icon}"></use></svg>
+                                <span th:text="${entry.title}"></span>
+                            </a>
                         </div>
                     </section>
                     <section class="distribution panel">
@@ -231,6 +202,24 @@
                     </section>
                 </aside>
             </div>
+            <section class="figures panel" th:if="${globalView}" aria-label="数据概览">
+                    <a class="figure" th:href="${canViewAll} ? @{/employees} : null">
+                        <span class="figure-label">在职员工</span>
+                        <span class="figure-value"><strong th:text="${stats.activeEmployees}">0</strong><small th:text="'共 ' + ${stats.totalEmployees} + ' 人 · ' + ${stats.totalDepartments} + ' 个部门'"></small></span>
+                    </a>
+                    <div class="figure">
+                        <span class="figure-label">本月新增申请</span>
+                        <span class="figure-value"><strong th:text="${stats.monthlyNew}">0</strong><small th:text="'累计 ' + ${stats.totalApplications} + ' 份'"></small></span>
+                    </div>
+                    <a class="figure" th:href="${canViewAll} ? @{/applications(scope='all',status='PENDING')} : null">
+                        <span class="figure-label">审批中申请</span>
+                        <span class="figure-value"><strong th:text="${stats.pendingApplications}">0</strong><small>全公司</small></span>
+                    </a>
+                    <div class="figure">
+                        <span class="figure-label">本月已通过</span>
+                        <span class="figure-value"><strong th:text="${stats.monthlyApproved}">0</strong><small th:text="'合计 ¥' + ${@fmt.money(stats.monthlyApprovedAmount)}"></small></span>
+                    </div>
+            </section>
         </main>
     </div>
 </div>

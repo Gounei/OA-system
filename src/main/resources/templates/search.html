@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('搜索')}"></head>
+<body class="search-page">
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('search')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('搜索')}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <h1 class="page-title" th:text="${searchQuery.empty ? '搜索' : '“' + searchQuery + '” 的搜索结果'}">搜索</h1>
+                <span class="page-info" th:unless="${searchQuery.empty}" th:text="|共 ${results.total()} 条|"></span>
+            </div>
+            <form class="search-mobile" role="search" method="get" th:action="@{/search}">
+                <input type="hidden" name="type" th:value="${searchType}">
+                <input type="search" name="q" id="searchTerm" maxlength="80" enterkeyhint="search"
+                       aria-label="搜索关键词" th:value="${searchQuery}" placeholder="搜索申请、同事、日程或应用">
+                <button class="btn btn-primary" type="submit">搜索</button>
+            </form>
+            <div class="panel search-results">
+                <nav class="search-categories" aria-label="搜索范围">
+                    <a th:each="scope : ${scopes}" th:text="${scope.label}"
+                       th:attr="aria-current=${scope == results.scope ? 'page' : null}"
+                       th:href="@{/search(q=${searchQuery},type=${scope.key})}"></a>
+                </nav>
+                <div class="search-empty" th:if="${searchQuery.empty}">
+                    <h2 class="panel-title">输入关键词开始搜索</h2>
+                    <p class="panel-subtitle">可以搜索申请标题或编号、同事姓名、日程地点和应用名称。</p>
+                </div>
+                <div class="search-empty" th:if="${!searchQuery.empty and results.sections.empty}">
+                    <h2 class="panel-title">没有匹配的结果</h2>
+                    <p class="panel-subtitle">请检查关键词，或尝试更简短的词。</p>
+                    <a class="panel-link" th:unless="${searchType == 'all'}"
+                       th:href="@{/search(q=${searchQuery})}">搜索全部分类</a>
+                </div>
+                <section class="search-group" th:each="section : ${results.sections}"
+                         th:with="items=${section.items},category=${section.scope}" th:attr="aria-label=${category.label}">
+                    <div class="panel-head" th:if="${searchType == 'all'}">
+                        <h2 class="panel-title">
+                            <span th:text="${category.label}"></span>
+                            <span class="page-info" th:text="${items.totalElements}"></span>
+                        </h2>
+                        <a class="panel-link" th:if="${items.hasNext()}"
+                           th:href="@{/search(q=${searchQuery},type=${category.key})}"
+                           th:text="|查看全部${category.label}|"></a>
+                    </div>
+                    <a class="search-item" th:each="item : ${items.content}" th:href="${item.url}">
+                        <svg class="icon" aria-hidden="true" th:if="${item.icon != null}">
+                            <use th:href="|/icons.svg#${item.icon}|"></use>
+                        </svg>
+                        <span class="search-summary">
+                            <strong th:text="${item.title}"></strong>
+                            <span th:text="${item.description}"></span>
+                        </span>
+                        <span class="search-action" th:text="${item.action}"></span>
+                        <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#chevron-right"></use></svg>
+                    </a>
+                    <nav class="pagination" th:if="${searchType != 'all' and items.totalPages > 1}" aria-label="结果翻页">
+                        <span class="page-info" th:text="|第 ${items.number + 1} 页，共 ${items.totalPages} 页|"></span>
+                        <div class="page-links">
+                            <a class="page-link" th:if="${items.hasPrevious()}" aria-label="上一页"
+                               th:href="@{/search(q=${searchQuery},type=${searchType},page=${items.number - 1})}">
+                                <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#chevron-left"></use></svg>
+                            </a>
+                            <a class="page-link" th:each="p : ${pages}" th:text="${p + 1}"
+                               th:classappend="${p == items.number} ? 'is-current'"
+                               th:attr="aria-current=${p == items.number ? 'page' : null}"
+                               th:href="@{/search(q=${searchQuery},type=${searchType},page=${p})}"></a>
+                            <a class="page-link" th:if="${items.hasNext()}" aria-label="下一页"
+                               th:href="@{/search(q=${searchQuery},type=${searchType},page=${items.number + 1})}">
+                                <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#chevron-right"></use></svg>
+                            </a>
+                        </div>
+                    </nav>
+                </section>
+            </div>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

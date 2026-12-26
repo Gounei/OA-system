@@ -12,8 +12,12 @@
     <link rel="stylesheet" th:if="${title == '工作台'}" th:href="@{/css/dashboard.css}">
     <link rel="stylesheet" th:if="${title == '待办审批'}" th:href="@{/css/inbox.css}">
     <link rel="stylesheet" th:href="@{/css/workspace.css}">
-    <link rel="stylesheet" th:if="${title == '我的日历' or title == '通讯录' or title == '工作台'}" th:href="@{/css/planner.css}">
+    <link rel="stylesheet" th:if="${title == '我的日历' or title == '会议室管理' or title == '通讯录' or title == '工作台'}" th:href="@{/css/planner.css}">
     <link rel="stylesheet" th:if="${title == '私聊'}" th:href="@{/css/chat.css}">
+    <link rel="stylesheet" th:href="@{/css/fulfillment.css}">
+    <link rel="stylesheet" th:if="${title == '待办中心'}" th:href="@{/css/todos.css}">
+    <link rel="stylesheet" th:if="${title == '搜索'}" th:href="@{/css/search.css}">
+    <link rel="stylesheet" th:if="${title == '应用中心' or title == '管理后台'}" th:href="@{/css/catalog.css}">
 </head>
 <body>
 
@@ -46,75 +50,82 @@
     <button type="button" class="menu-toggle sidebar-close" id="sidebarClose" aria-label="关闭导航">
         <svg class="icon"><use href="/icons.svg#x"></use></svg>
     </button>
-    <a class="new-request" th:href="@{/applications/new}">
-        <svg class="icon"><use href="/icons.svg#plus"></use></svg>
-        发起申请
-    </a>
-    <nav class="sidebar-nav" aria-label="功能菜单">
-        <div class="nav-section">我的工作</div>
-        <a class="nav-link" th:href="@{/dashboard}" th:classappend="${active == 'dashboard'} ? ' active' : ''">
+    <th:block th:unless="${managementPage}">
+        <a class="new-request" th:href="@{/applications/new}" th:classappend="${active == 'application-new'} ? 'active'">
+            <svg class="icon"><use href="/icons.svg#plus"></use></svg>发起申请
+        </a>
+        <nav class="sidebar-nav" aria-label="工作空间">
+            <a class="nav-link" th:href="@{/dashboard}" th:classappend="${active == 'dashboard'} ? ' active' : ''">
             <svg class="icon"><use href="/icons.svg#dashboard"></use></svg>
             <span>工作台</span>
         </a>
-
-        <a class="nav-link" th:href="@{/notifications}" th:classappend="${active == 'notifications'} ? ' active' : ''">
+            <a class="nav-link" th:href="@{/todos}" th:classappend="${active == 'todos'} ? 'active'">
+                <svg class="icon"><use href="/icons.svg#inbox"></use></svg>
+                <span>待办中心</span>
+            </a>
+            <a class="nav-link" th:href="@{/notifications}" th:classappend="${active == 'notifications'} ? ' active' : ''">
             <svg class="icon"><use href="/icons.svg#bell"></use></svg>
             <span>消息中心</span>
             <span class="nav-badge" data-unread-badge
                   th:classappend="${unreadCount == 0} ? ' is-hidden' : ''"
                   th:text="${unreadCount > 99 ? '99+' : unreadCount}">0</span>
         </a>
-        <a class="nav-link" th:href="@{/calendar}" th:classappend="${active == 'calendar'} ? 'active'">
+            <a class="nav-link" th:href="@{/calendar}" th:classappend="${active == 'calendar'} ? 'active'">
             <svg class="icon"><use href="/icons.svg#calendar"></use></svg>
             <span>我的日历</span>
         </a>
-        <a class="nav-link" th:href="@{/chat}" th:classappend="${active == 'chat'} ? 'active'">
+            <a class="nav-link" th:href="@{/chat}" th:classappend="${active == 'chat'} ? 'active'">
             <svg class="icon"><use href="/icons.svg#message-circle"></use></svg>
             <span>私聊</span>
             <span class="nav-badge alert" data-chat-badge th:classappend="${chatCount == 0} ? ' is-hidden'"
                   th:text="${chatCount > 99 ? '99+' : chatCount}">0</span>
         </a>
-        <a class="nav-link" th:href="@{/contacts}" th:classappend="${active == 'contacts'} ? 'active'">
+            <a class="nav-link" th:href="@{/contacts}" th:classappend="${active == 'contacts'} ? 'active'">
             <svg class="icon"><use href="/icons.svg#contacts"></use></svg>
             <span>通讯录</span>
         </a>
-        <div class="nav-section">审批中心</div>
-        <a class="nav-link" th:href="@{/approvals}" th:classappend="${active == 'approvals'} ? ' active' : ''">
+            <a class="nav-link" th:href="@{/apps}" th:classappend="${active == 'apps' or active == 'ledger' or active == 'history' or active == 'drafts'} ? 'active'">
+                <svg class="icon"><use href="/icons.svg#panel"></use></svg>
+                <span>应用中心</span>
+            </a>
+            <div class="nav-section">审批与办理</div>
+            <a class="nav-link" th:href="@{/applications}" th:classappend="${active == 'applications'} ? ' active' : ''">
+            <svg class="icon"><use href="/icons.svg#files"></use></svg>
+            <span th:text="${loginUser.role.name() == 'ADMIN' or loginUser.role.name() == 'HR' ? '申请管理' : '我的申请'}">我的申请</span>
+        </a>
+            <a class="nav-link" th:href="@{/approvals}" th:classappend="${active == 'approvals'} ? ' active' : ''">
             <svg class="icon"><use href="/icons.svg#check-square"></use></svg>
             <span>待办审批</span>
             <span class="nav-badge alert" data-pending-badge
                   th:classappend="${pendingApprovalCount == 0} ? ' is-hidden' : ''"
                   th:text="${pendingApprovalCount > 99 ? '99+' : pendingApprovalCount}">0</span>
         </a>
-        <a class="nav-link" th:href="@{/applications}" th:classappend="${active == 'applications'} ? ' active' : ''">
-            <svg class="icon"><use href="/icons.svg#files"></use></svg>
-            <span th:text="${loginUser.role.name() == 'ADMIN' or loginUser.role.name() == 'HR' ? '申请管理' : '我的申请'}">我的申请</span>
-        </a>
-        <a class="nav-link" th:href="@{/approvals/history}" th:classappend="${active == 'history'} ? 'active'">
-            <svg class="icon"><use href="/icons.svg#clock"></use></svg>
-            <span>审批记录</span>
-        </a>
-        <a class="nav-link" th:href="@{/copies}" th:classappend="${active == 'copies'} ? 'active'">
+            <a class="nav-link" th:href="@{/copies}" th:classappend="${active == 'copies'} ? 'active'">
             <svg class="icon"><use href="/icons.svg#mail"></use></svg>
             <span>抄送给我</span>
         </a>
-        <a class="nav-link" th:href="@{/applications/drafts}" th:classappend="${active == 'drafts'} ? 'active'">
-            <svg class="icon"><use href="/icons.svg#edit"></use></svg>
-            <span>草稿箱</span>
-        </a>
-        <a class="nav-link" th:href="@{/applications/ledger}" th:classappend="${active == 'ledger'} ? 'active'">
-            <svg class="icon"><use href="/icons.svg#inbox"></use></svg>
-            <span>办理台账</span>
-        </a>
-        <th:block th:if="${loginUser.role.name() == 'FINANCE'}">
-            <div class="nav-section">财务管理</div>
-        <a class="nav-link" th:href="@{/payments}" th:classappend="${active == 'payments'} ? 'active'">
+            <th:block th:if="${loginUser.role.name() == 'FINANCE'}">
+                <a class="nav-link" th:href="@{/payments}" th:classappend="${active == 'payments'} ? 'active'">
             <svg class="icon"><use href="/icons.svg#wallet"></use></svg>
             <span>付款台账</span>
         </a>
-        </th:block>
-
-        <th:block th:if="${loginUser.role.name() == 'ADMIN' or loginUser.role.name() == 'HR'}">
+            </th:block>
+        </nav>
+        <a class="nav-link manage-link" th:if="${loginUser.role.name() == 'ADMIN' or loginUser.role.name() == 'HR'}" th:href="@{/manage}">
+            <svg class="icon"><use href="/icons.svg#building"></use></svg>
+            <span>管理后台</span>
+            <svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg>
+        </a>
+    </th:block>
+    <th:block th:if="${managementPage}">
+        <a class="nav-link return-work" th:href="@{/dashboard}">
+            <svg class="icon"><use href="/icons.svg#arrow-left"></use></svg>返回工作台
+        </a>
+        <nav class="sidebar-nav" aria-label="管理后台">
+            <a class="nav-link" th:href="@{/manage}" th:classappend="${active == 'manage'} ? 'active'">
+                <svg class="icon"><use href="/icons.svg#dashboard"></use></svg>
+                <span>管理概览</span>
+            </a>
             <div class="nav-section">组织管理</div>
             <a class="nav-link" th:href="@{/employees}" th:classappend="${active == 'employees'} ? ' active' : ''">
                 <svg class="icon"><use href="/icons.svg#users"></use></svg>
@@ -124,25 +135,29 @@
                 <svg class="icon"><use href="/icons.svg#building"></use></svg>
                 <span>部门管理</span>
             </a>
-        </th:block>
-        <a class="nav-link" th:if="${loginUser.role.name() == 'ADMIN'}" th:href="@{/workflow}"
+            <th:block th:if="${loginUser.role.name() == 'ADMIN'}">
+                <div class="nav-section">业务配置</div>
+                <a class="nav-link" th:if="${loginUser.role.name() == 'ADMIN'}" th:href="@{/workflow}"
            th:classappend="${active == 'workflow'} ? ' active' : ''">
             <svg class="icon"><use href="/icons.svg#workflow"></use></svg>
             <span>审批流程</span>
         </a>
-
-        <th:block th:if="${loginUser.role.name() == 'ADMIN'}">
-            <div class="nav-section">系统管理</div>
-            <a class="nav-link" th:href="@{/audit}" th:classappend="${active == 'audit'} ? ' active' : ''">
+                <a class="nav-link" th:href="@{/calendar/rooms}" th:classappend="${active == 'rooms'} ? 'active'">
+                    <svg class="icon"><use href="/icons.svg#map-pin"></use></svg>
+                    <span>会议室管理</span>
+                </a>
+                <div class="nav-section">系统管理</div>
+                <a class="nav-link" th:href="@{/audit}" th:classappend="${active == 'audit'} ? ' active' : ''">
                 <svg class="icon"><use href="/icons.svg#shield"></use></svg>
                 <span>审计日志</span>
             </a>
-            <a class="nav-link" th:href="@{/admin/cache}" th:classappend="${active == 'cache'} ? ' active' : ''">
+                <a class="nav-link" th:href="@{/admin/cache}" th:classappend="${active == 'cache'} ? ' active' : ''">
                 <svg class="icon"><use href="/icons.svg#database"></use></svg>
                 <span>缓存管理</span>
             </a>
-        </th:block>
-    </nav>
+            </th:block>
+        </nav>
+    </th:block>
 
     <div class="sidebar-footer">
         <a class="nav-link account-link" data-tip="个人中心" aria-label="个人中心" th:href="@{/profile}" th:classappend="${active == 'profile'} ? ' active' : ''">
@@ -168,19 +183,22 @@
             <svg class="icon"><use href="/icons.svg#panel"></use></svg>
         </button>
         <div class="topbar-context">
-            <a th:href="@{/dashboard}">工作空间</a>
+            <a th:href="${managementPage} ? @{/manage} : @{/dashboard}" th:text="${managementPage ? '管理后台' : '工作空间'}">工作空间</a>
             <svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg>
             <strong th:text="${title}">工作台</strong>
         </div>
     </div>
     <div class="topbar-right">
-        <form class="request-search" th:action="@{/applications}" method="get" role="search">
-            <input type="hidden" name="scope" value="all"
-                   th:if="${loginUser.role.name() == 'ADMIN' or loginUser.role.name() == 'HR'}">
+        <form class="request-search" th:action="@{/search}" method="get" role="search">
+            <input type="hidden" name="type" th:if="${searchType != null}" th:value="${searchType}">
             <svg class="icon-sm"><use href="/icons.svg#search"></use></svg>
-            <input type="search" id="requestSearch" name="keyword" maxlength="80" placeholder="搜索申请" aria-label="搜索申请">
+            <input type="search" id="requestSearch" name="q" maxlength="80" th:value="${searchQuery}"
+                   placeholder="搜索申请、同事、日程和应用" aria-label="搜索申请、同事、日程和应用">
             <kbd aria-hidden="true" id="searchKey">Ctrl K</kbd>
         </form>
+        <a class="topbar-icon compact-search" th:href="@{/search}" aria-label="搜索">
+            <svg class="icon"><use href="/icons.svg#search"></use></svg>
+        </a>
         <span class="topbar-divider"></span>
         <span class="topbar-date">
             <svg class="icon-sm"><use href="/icons.svg#calendar"></use></svg>

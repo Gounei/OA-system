@@ -40,6 +40,7 @@ import com.example.flowoa.service.ApplicationService;
 import com.example.flowoa.service.ApprovalRouting;
 import com.example.flowoa.service.CopyService;
 import com.example.flowoa.service.ExecutionService;
+import com.example.flowoa.service.FulfillmentService;
 import com.example.flowoa.service.RequestDocuments;
 import com.example.flowoa.service.RequestRules;
 import com.example.flowoa.service.RoutePlan;
@@ -57,6 +58,7 @@ public class ApplicationController {
     private final RequestDocuments documents;
     private final RequestRules rules;
     private final ExecutionService execution;
+    private final FulfillmentService fulfillment;
     private final EmployeeRepository employees;
     private final ApprovalApplicationRepository applications;
     private final ApplicationFileRepository files;
@@ -66,7 +68,8 @@ public class ApplicationController {
     public ApplicationController(ApplicationService applicationService, WorkflowService workflowService,
             RequestDocuments documents, RequestRules rules, ApprovalApplicationRepository applications,
             ApplicationFileRepository files, ExecutionService execution, EmployeeRepository employees,
-            ApprovalRouting routing, CopyService copies) {
+            ApprovalRouting routing, CopyService copies, FulfillmentService fulfillment) {
+        this.fulfillment = fulfillment;
         this.routing = routing;
         this.copies = copies;
         this.execution = execution;
@@ -96,6 +99,7 @@ public class ApplicationController {
         Page<ApprovalApplication> applications = applicationService.search(
                 user.getId(), normalizedScope, status, type, keyword, page);
         model.addAttribute("applications", applications);
+        model.addAttribute("fulfillment", fulfillment.summarize(applications.getContent()));
         model.addAttribute("pageNumbers", PageSupport.numbers(applications));
         model.addAttribute("scope", normalizedScope);
         model.addAttribute("canViewAll", canViewAll);
@@ -199,10 +203,13 @@ public class ApplicationController {
                 model.addAttribute("people", List.of());
             }
         }
+        ExecutionService.Progress progress = null;
         if (app.getStatus() == ApplicationStatus.APPROVED && (app.getType() == ApplicationType.PROCUREMENT
                 || app.getType() == ApplicationType.SEAL)) {
-            model.addAttribute("progress", execution.progress(app, employees.findById(user.getId()).orElseThrow()));
+            progress = execution.progress(app, employees.findById(user.getId()).orElseThrow());
+            model.addAttribute("progress", progress);
         }
+        model.addAttribute("fulfillment", fulfillment.describe(app, progress));
         if ((owner && app.getType() == ApplicationType.TRIP) ||
                 ((owner || view.isCanReadFiles()) && app.getTripId() != null)) {
             model.addAttribute("tripSummary", execution.tripSummary(app));
@@ -214,7 +221,9 @@ public class ApplicationController {
         if (owner) {
             model.addAttribute("revision", applications.findByPreviousId(id).orElse(null));
             if (app.getType() == ApplicationType.TRIP) {
-                model.addAttribute("related", applications.findByTripIdOrderByCreatedAtDesc(id));
+                var related = applications.findByTripIdOrderByCreatedAtDesc(id);
+                model.addAttribute("related", related);
+                model.addAttribute("relatedFulfillment", fulfillment.summarize(related));
             }
             view.getTasks().stream().filter(task -> task.getStatus() == TaskStatus.PENDING)
                     .findFirst().ifPresent(task -> {
@@ -323,10 +332,8 @@ public class ApplicationController {
                          @RequestParam(defaultValue = "0") int page, Model model) {
         var actor = employees.findById(user.getId()).orElseThrow();
         var items = execution.ledger(user.getId(), seal, page);
-        Map<Long, ExecutionService.Progress> progress = new java.util.HashMap<>();
-        items.forEach(app -> progress.put(app.getId(), execution.progress(app, actor)));
         model.addAttribute("items", items);
-        model.addAttribute("progress", progress);
+        model.addAttribute("fulfillment", fulfillment.summarize(items.getContent()));
         model.addAttribute("seal", seal);
         model.addAttribute("custodian", execution.isCustodian(actor.getUsername()));
         return "applications/ledger";

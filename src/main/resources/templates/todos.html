@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('待办中心')}"></head>
+<body>
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('todos')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('待办中心')}"></header>
+        <main class="page-content todos">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <h1 class="page-title">待办中心</h1>
+                <span class="page-subtitle" th:if="${items.totalElements > 1}"
+                      th:text="${selected.kind == 'invitation' ? '按日程开始时间排序' : '加急优先，时间从早到晚'}"></span>
+            </div>
+            <section class="panel" aria-label="我的待办">
+                <nav class="todo-tabs" aria-label="按待办类型筛选">
+                    <a th:each="tab : ${filters}" th:href="@{/todos(kind=${tab.kind})}"
+                       th:attr="aria-current=${tab.kind == selected.kind ? 'page' : null}">
+                        <span th:text="${tab.label}"></span><span th:text="${tab.count}"></span>
+                    </a>
+                </nav>
+                <ul class="todo-list" th:unless="${items.empty}">
+                    <li th:each="item : ${items}">
+                        <a class="todo-entry" th:href="@{${item.url}}">
+                            <span class="todo-kind" th:text="${item.label}"></span>
+                            <span class="todo-main">
+                                <span class="todo-heading">
+                                    <strong th:text="${item.title}" th:title="${item.title}"></strong>
+                                    <span th:if="${item.urgent}" class="todo-urgent">加急</span>
+                                </span>
+                                <span class="todo-caption" th:text="${item.description}"></span>
+                            </span>
+                            <time th:datetime="${item.time}" th:title="${@fmt.dateTime(item.time)}">
+                                <span th:text="${@fmt.smartTime(item.time)}"></span>
+                                <span th:switch="${item.kind}">
+                                    <span th:case="'invitation'">开始</span>
+                                    <span th:case="'approval'">转入</span>
+                                    <span th:case="'correction'">退回</span>
+                                    <span th:case="*">通过</span>
+                                </span>
+                            </time>
+                            <span class="todo-action" th:text="${item.action}"></span>
+                        </a>
+                    </li>
+                </ul>
+                <div class="empty-state" th:if="${items.empty}">
+                    <h3 th:text="${selected.kind == 'all' ? '暂无待办事项' : '该分类暂无待办'}"></h3>
+                    <a class="panel-link" th:if="${todoCount > 0}" th:href="@{/todos}">查看全部待办</a>
+                </div>
+                <nav class="pagination" aria-label="待办分页" th:if="${items.totalPages > 1}">
+                    <span class="page-info" th:text="|第 ${items.number + 1} / ${items.totalPages} 页 · 共 ${items.totalElements} 项|"></span>
+                    <div class="page-links">
+                        <a class="page-link" th:if="${items.hasPrevious()}"
+                           th:href="@{/todos(kind=${selected.kind},page=${items.number - 1})}" aria-label="上一页">
+                            <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-left"></use></svg>
+                        </a>
+                        <a class="page-link" th:each="i : ${pages}" th:text="${i + 1}"
+                           th:attr="aria-current=${i == items.number ? 'page' : null}"
+                           th:classappend="${i == items.number} ? 'is-current'"
+                           th:href="@{/todos(kind=${selected.kind},page=${i})}"></a>
+                        <a class="page-link" th:if="${items.hasNext()}"
+                           th:href="@{/todos(kind=${selected.kind},page=${items.number + 1})}" aria-label="下一页">
+                            <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-right"></use></svg>
+                        </a>
+                    </div>
+                </nav>
+            </section>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+</body>
+</html>

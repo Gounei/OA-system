@@ -1,0 +1,52 @@
+.search-page .page-title { min-width: 0; overflow-wrap: anywhere; }
+.search-page .page-head .page-info { flex: none; }
+.search-mobile { display: none; }
+.search-results { --inset: 22px; overflow: hidden; }
+.search-categories {
+    display: flex;
+    gap: clamp(18px, 2.4vw, 32px);
+    padding: 0 var(--inset);
+    overflow-x: auto;
+    border-bottom: 1px solid var(--line);
+}
+.search-categories a {
+    padding: 15px 0 13px;
+    border-bottom: 2px solid transparent;
+    white-space: nowrap;
+    color: var(--muted);
+    font-weight: 600;
+}
+.search-categories a:hover, .search-categories [aria-current] { color: var(--primary); }
+.search-categories [aria-current] { border-bottom-color: currentColor; }
+.search-categories a:focus-visible, .search-item:focus-visible { outline-offset: -3px; }
+.search-empty { padding: 64px var(--inset); text-align: center; }
+.search-empty .panel-link { margin-top: 14px; }
+.search-group { padding: 5px 0; }
+.search-group + .search-group { border-top: 1px solid var(--line); }
+.search-group .panel-head { padding: 11px var(--inset) 4px; }
+.search-group .page-info { margin-left: 4px; font-weight: 500; }
+.search-item {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 12px var(--inset);
+    color: var(--muted);
+}
+.search-item:hover, .search-item:focus-visible { background: var(--surface-soft); color: var(--primary); }
+.search-summary { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.search-summary strong { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.search-item:hover strong, .search-item:focus-visible strong { color: var(--primary); }
+.search-summary > span { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.search-action { font-size: 13px; }
+.search-item .icon-sm { color: var(--muted-2); margin-left: -7px; }
+@media (max-width: 720px) {
+    .search-page .page-head { gap: 5px; margin-bottom: 12px; }
+    .search-mobile { display: flex; gap: 8px; margin-bottom: 14px; }
+    .search-mobile input { min-width: 0; flex: 1; }
+    .search-results { --inset: 16px; }
+    .search-categories { gap: 16px; font-size: 13px; }
+    .search-item { gap: 8px; }
+    .search-item .icon-sm { display: none; }
+    .search-summary > span, .search-action { font-size: 12px; }
+    .search-group .page-link { min-width: 29px; padding: 0 5px; }
+}

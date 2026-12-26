@@ -377,3 +377,11 @@ CREATE TABLE IF NOT EXISTS direct_messages (
     CONSTRAINT fk_chat_sender FOREIGN KEY (sender_id) REFERENCES employees(id),
     CONSTRAINT fk_chat_recipient FOREIGN KEY (recipient_id) REFERENCES employees(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS workspace_favorites (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    owner_id BIGINT NOT NULL,
+    path VARCHAR(120) NOT NULL,
+    UNIQUE KEY uk_favorite_owner_path (owner_id, path),
+    CONSTRAINT fk_favorite_employee FOREIGN KEY (owner_id) REFERENCES employees(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

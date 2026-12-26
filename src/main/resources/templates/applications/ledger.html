@@ -19,13 +19,13 @@
                 </div>
             </div>
             <section class="panel desk-list">
-                <div class="draft-row" th:each="item : ${items}" th:with="record=${progress.get(item.id)}">
-                    <a class="draft-link" th:href="@{/applications/{id}(id=${item.id})} + '#execution'">
+                <div class="draft-row" th:each="item : ${items}" th:with="record=${fulfillment[item.id]},url=@{/applications/{id}(id=${item.id})}">
+                    <a class="draft-link" th:href="${record.unknown ? url : url + '#execution'}">
                         <strong th:text="${item.title}"></strong>
                         <span th:text="|${item.applicantName} · ${item.applicationNo} · ${@fmt.dateTime(item.completedAt)} 通过|"></span>
                     </a>
-                    <span class="text-muted" th:text="${record?.state ?: '缺少办理明细'}"></span>
-                    <a class="panel-link" th:href="@{/applications/{id}(id=${item.id})} + '#execution'">查看详情</a>
+                    <span class="fulfillment-status" th:classappend="${record.stateClass}" th:text="${record.label}"></span>
+                    <a class="panel-link" th:href="${record.unknown ? url : url + '#execution'}">查看详情</a>
                 </div>
                 <div class="empty-state" th:if="${items.empty}">
                     <h3 th:text="${seal ? '暂无已批准的用印申请' : '暂无已批准的采购申请'}"></h3>
