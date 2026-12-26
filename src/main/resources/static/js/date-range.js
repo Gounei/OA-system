@@ -5,6 +5,7 @@
     if (!period) return;
 
     const hint = period.querySelector('#duration');
+    const maxDays = Number(period.dataset.maxDays);
     const defaultHint = hint.textContent;
     const [start, end] = Array.from(period.querySelectorAll('.date-control'), control => ({
         input: control.querySelector('input[name]'),
@@ -22,16 +23,17 @@
     function update() {
         const from = readDate(start.input);
         const to = readDate(end.input);
+        const days = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
         const reversed = from && to && from > to;
         if (end.input.type === 'date') end.input.min = from;
         for (const { input } of [start, end]) {
             const date = input === start.input ? from : to;
             const message = input === end.input && reversed ? '结束日期不能早于开始日期'
+                : input === end.input && days > maxDays ? '单次申请不能超过 ' + maxDays + ' 天'
                 : input.value && !date ? '请输入有效日期，例如 2027-01-05' : '';
             input.setCustomValidity(message);
             input.dispatchEvent(new Event('validitychange', { bubbles: true }));
         }
-        const days = (Date.parse(to) - Date.parse(from)) / 86400000 + 1;
         const typing = [start.input, end.input].includes(document.activeElement) && start.input.type === 'text';
         const text = days > 0 ? '共 ' + days + ' 天（含起止当天）'
             : typing ? '可直接输入 8 位数字，如 20270105。' : defaultHint;

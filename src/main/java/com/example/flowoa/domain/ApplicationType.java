@@ -43,6 +43,14 @@ public enum ApplicationType {
         return this == EXPENSE || this == PROCUREMENT;
     }
 
+    public int getMaxDays() {
+        return switch (this) {
+            case LEAVE -> 365;
+            case TRIP -> 180;
+            default -> 0;
+        };
+    }
+
     public boolean requiresPeriod() {
         return this == LEAVE || this == TRIP;
     }

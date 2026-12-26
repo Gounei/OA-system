@@ -290,6 +290,23 @@ class FlowOaIntegrationTests {
         // 该账号的操作已写入审计日志，测试中保留记录以验证审计外键完整，不再物理删除。
     }
 
+    @Test
+    void inclusiveDayLimitsAcrossMonthsYearsAndLeapDay() {
+        Long id = user("zhangwei").getId();
+        for (ApplicationType type : List.of(ApplicationType.LEAVE, ApplicationType.TRIP)) {
+            int limit = type == ApplicationType.LEAVE ? 365 : 180;
+            for (LocalDate start : List.of(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 12, 31))) {
+                ApplicationForm form = baseForm(type, "自然日边界");
+                form.setStartDate(start);
+                form.setEndDate(start.plusDays(limit));
+                assertTrue(assertThrows(BusinessException.class, () -> applicationService.submit(id, form))
+                        .getMessage().contains(limit + " 天"));
+                form.setEndDate(start.plusDays(limit - 1));
+                assertNotNull(applicationService.submit(id, form));
+            }
+        }
+    }
+
     private Employee user(String username) {
         return employeeRepository.findByUsername(username).orElseThrow();
     }

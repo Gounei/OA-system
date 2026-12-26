@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -277,12 +278,9 @@ public class ApplicationService {
             if (end.isBefore(start)) {
                 throw new BusinessException("结束日期不能早于开始日期");
             }
-            long days = start.until(end).getDays() + 1;
-            if (type == ApplicationType.LEAVE && days > 365) {
-                throw new BusinessException("单次请假不能超过 365 天");
-            }
-            if (type == ApplicationType.TRIP && days > 180) {
-                throw new BusinessException("单次出差不能超过 180 天");
+            long days = ChronoUnit.DAYS.between(start, end) + 1;
+            if (days > type.getMaxDays()) {
+                throw new BusinessException("单次" + type.getLabel() + "不能超过 " + type.getMaxDays() + " 天");
             }
             form.setAmount(null);
         } else {

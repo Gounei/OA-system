@@ -30,7 +30,7 @@
     <p class="field-error" th:errors="*{__${key}__}"></p>
 </div>
 
-<div th:fragment="period(startLabel, endLabel)" class="form-grid request-period">
+<div th:fragment="period(startLabel, endLabel)" class="form-grid request-period" th:attr="data-max-days=${form.type.maxDays}">
     <div th:replace="~{:: dateField('startDate', ${startLabel})}"></div>
     <div th:replace="~{:: dateField('endDate', ${endLabel})}"></div>
     <p class="field-hint span-3" id="duration" aria-live="polite">按自然日计算，包含起止当天。</p>
