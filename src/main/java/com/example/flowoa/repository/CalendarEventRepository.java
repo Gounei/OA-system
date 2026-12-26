@@ -48,6 +48,22 @@ public interface CalendarEventRepository extends JpaRepository<CalendarEvent, Lo
             """)
     List<Long> occupied(LocalDateTime since, LocalDateTime until, Long exclude);
 
+    interface BusyPeriod {
+        LocalDateTime getStartsAt();
+        LocalDateTime getEndsAt();
+    }
+
+    // 查一周的共同占用区间，避免逐人、逐时段执行查询。
+    @Query("""
+            select e.startsAt as startsAt, e.endsAt as endsAt from CalendarEvent e
+            where e.id <> :exclude and e.cancelled = false and e.startsAt < :until and e.endsAt > :since
+              and (e.organizer.id in :people or e.room.id = :roomId or exists (
+                  select i.id from MeetingInvite i where i.event = e and i.employee.id in :people
+                  and i.response <> 'DECLINED'))
+            order by e.startsAt
+            """)
+    List<BusyPeriod> busyPeriods(List<Long> people, Long roomId, LocalDateTime since, LocalDateTime until, Long exclude);
+
     interface Booking {
         LocalDateTime getStartsAt();
         LocalDateTime getEndsAt();

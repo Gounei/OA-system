@@ -73,6 +73,43 @@ class PlannerTests {
         assertThatThrownBy(() -> events.editRoom(user("manager"), id, 1, "新名称", 5)).isInstanceOf(BusinessException.class);
     }
 
+    @Test
+    void meetingOptionsRespectTheOrganiserGuestsRoomAndExistingMeeting() {
+        var host = user("zhangwei");
+        var guest = user("manager");
+        var other = user("finance");
+        var room = room(4);
+        var requested = form(true);
+        var target = day;
+        while (target.getDayOfWeek().getValue() > 5 || ChineseCalendar.of(target).workMark().equals("休"))
+            target = target.plusDays(1);
+        requested.setStartDate(target);
+        requested.setEndDate(target);
+        requested.setRoomId(room);
+        var booking = form(true);
+        booking.setStartDate(target);
+        booking.setEndDate(target);
+        booking.setGuestIds(List.of());
+        booking.setRoomId(room);
+        var id = events.save(other, null, booking);
+        var privateEvent = form(false);
+        privateEvent.setStartDate(target);
+        privateEvent.setEndDate(target);
+        privateEvent.setStartTime("10:00");
+        privateEvent.setEndTime("10:40");
+        events.save(guest, null, privateEvent);
+        var slots = events.suggestions(host, null, requested);
+        assertThat(slots).hasSize(3);
+        assertThat(slots.getFirst().date()).isEqualTo(target);
+        assertThat(slots.getFirst().start().toString()).isEqualTo("11:00");
+        assertThat(slots.getFirst().end().toString()).isEqualTo("12:00");
+        assertThat(slots.get(1).start().toString()).isEqualTo("13:30");
+        assertThat(events.suggestions(other, id, booking).getFirst().start().toString()).isEqualTo("09:00");
+        assertThatThrownBy(() -> events.suggestions(host, id, requested)).isInstanceOf(BusinessException.class);
+        requested.setEndTime("15:30");
+        assertThatThrownBy(() -> events.suggestions(host, null, requested)).hasMessageContaining("手动");
+    }
+
     private Long room(int size) {
         var room = new MeetingRoom();
         room.setName("测试会议室");

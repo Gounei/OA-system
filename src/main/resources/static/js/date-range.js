@@ -136,6 +136,7 @@
         }
 
         const openCalendar = calendar(input, picker, mask);
+        input.addEventListener('datechosen', event => { mask.value = event.detail; });
         mask.on('accept', update);
         input.addEventListener('focus', update);
         input.addEventListener('blur', () => {

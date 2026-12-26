@@ -39,6 +39,19 @@ public interface MeetingInviteRepository extends JpaRepository<MeetingInvite, Lo
             """)
     List<Long> travelling(List<Long> ids, java.time.LocalDate first, java.time.LocalDate last);
 
+    interface Absence {
+        java.time.LocalDate getFirstDay();
+        java.time.LocalDate getLastDay();
+    }
+
+    @Query("""
+            select a.startDate as firstDay, a.endDate as lastDay from ApprovalApplication a
+            where a.applicant.id in :ids and a.startDate <= :last and a.endDate >= :first
+              and a.status in (com.example.flowoa.domain.ApplicationStatus.PENDING,
+                               com.example.flowoa.domain.ApplicationStatus.APPROVED)
+            """)
+    List<Absence> absences(List<Long> ids, java.time.LocalDate first, java.time.LocalDate last);
+
     long countByEmployeeIdAndEventCancelledFalseAndEventEndsAtAfter(Long employeeId, LocalDateTime now);
 
     long countByEmployeeIdAndResponseAndEventCancelledFalseAndEventEndsAtAfter(

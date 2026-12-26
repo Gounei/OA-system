@@ -100,6 +100,18 @@ public class EventController {
         }
     }
 
+    @PostMapping("/suggestions")
+    @ResponseBody
+    public ResponseEntity<?> suggestions(@AuthenticationPrincipal OaUserDetails user,
+            @RequestParam(required = false) Long editing, @ModelAttribute EventForm form, BindingResult binding) {
+        try {
+            if (binding.hasErrors()) throw new BusinessException("请检查会议时间和人员选择");
+            return ResponseEntity.ok(Map.of("actor", user.getId(), "options", service.suggestions(user.getId(), editing, form)));
+        } catch (BusinessException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     @PostMapping({"/events", "/events/{id}"})
     public String save(@AuthenticationPrincipal OaUserDetails user, @PathVariable(required = false) Long id,
             @ModelAttribute("form") EventForm form, BindingResult binding, Model model, RedirectAttributes flash) {

@@ -41,6 +41,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, JpaSp
     List<Employee> findByRoleAndEnabledTrueAndIdNotOrderByIdAsc(Role role, Long id);
 
     long countByEnabledTrue();
+    long countByEnabledTrueAndIdIn(List<Long> ids);
 
     interface DepartmentCount {
         Long getDepartmentId();

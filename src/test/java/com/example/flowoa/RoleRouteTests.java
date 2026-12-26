@@ -230,6 +230,8 @@ class RoleRouteTests {
 
     private void events() throws Exception {
         expect(meeting("/calendar/availability"), 200, "CHECK");
+        var proposed = expect(meeting("/calendar/suggestions"), 200, "CHECK");
+        assertThat(proposed.getResponse().getContentAsString()).contains("options").doesNotContain("title", "guestIds");
         var url = save(meeting("/calendar/events"));
         getPage(url);
         getPage(url + "/edit");

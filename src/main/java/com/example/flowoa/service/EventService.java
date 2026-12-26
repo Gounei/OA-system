@@ -135,6 +135,33 @@ public class EventService {
         return new Availability(busy, events.occupied(slot.start(), slot.end(), exclude));
     }
 
+    @Transactional(readOnly = true)
+    public List<MeetingSuggestions.Option> suggestions(Long actor, Long editing, EventForm form) {
+        if (!form.isMeeting() || form.isAllDay()) throw new BusinessException("请先设置会议时间");
+        var requested = slot(form);
+        var duration = java.time.Duration.between(requested.start(), requested.end());
+        if (duration.toMinutes() > 270) throw new BusinessException("超过半天的会议请手动选择时间");
+        if (editing != null) {
+            var view = detail(editing, actor);
+            if (!view.owner() || !view.event().isMeeting() || view.event().isCancelled()) throw denied();
+        }
+        var ids = new ArrayList<>(guests(form, actor));
+        ids.add(actor);
+        if (employees.countByEnabledTrueAndIdIn(ids) != ids.size())
+            throw new BusinessException("参与人已变更，请重新选择");
+        if (form.getRoomId() != null) {
+            var room = rooms.findById(form.getRoomId()).filter(MeetingRoom::isEnabled)
+                    .orElseThrow(() -> new BusinessException("会议室已停用或不存在"));
+            if (room.getCapacity() < ids.size()) throw new BusinessException("请先选择容量足够的会议室");
+        }
+        var now = LocalDateTime.now();
+        var from = requested.start().isAfter(now) ? requested.start() : now;
+        var first = from.toLocalDate();
+        var busy = events.busyPeriods(ids, form.getRoomId(), from, first.plusWeeks(1).atStartOfDay(),
+                editing == null ? -1L : editing);
+        return MeetingSuggestions.find(from, duration, busy, invites.absences(ids, first, first.plusDays(6)));
+    }
+
     private CalendarEvent lock(Long id, Long revision) {
         var event = events.lockById(id).orElseThrow(this::denied);
         if (event.isCancelled() || !Objects.equals(event.getRevision(), revision)) {

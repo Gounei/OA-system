@@ -84,6 +84,13 @@
                     <p id="slotSummary"></p>
                     <p id="slotHint" role="status"></p>
                     <th:block th:if="*{meeting}">
+                        <div id="meetingOptions" hidden>
+                            <button type="button" id="suggestTimes" class="panel-link" aria-controls="suggestedTimes"
+                                    aria-expanded="false">查找共同空闲时间
+                                <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#chevron-down"></use></svg>
+                            </button>
+                            <div id="suggestedTimes" aria-live="polite" hidden></div>
+                        </div>
                         <h3>会议室</h3>
                         <div id="roomList">
                             <button type="button" th:each="r : ${rooms}" th:attr="data-room=${r.id}">

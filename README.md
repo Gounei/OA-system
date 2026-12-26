@@ -45,7 +45,7 @@ FlowOA 是一套企业协同办公系统，把审批、日历、任务、消息�
 
 ## 会开完了，谁在跟进？
 
-在[日历](docs/screenshots/calendar.png)里选好时间，从通讯录添加参会人，查看同事忙闲和[可用会议室](docs/screenshots/meeting-booking.png)。发出邀请后，组织者可以在[会议详情](docs/screenshots/meeting-detail.png)里查看谁已接受、谁还没回复。
+在[日历](docs/screenshots/calendar.png)里选好时间，从通讯录添加参会人，查看同事忙闲和[可用会议室](docs/screenshots/meeting-booking.png)。时间有冲突时，点[查找共同空闲时间](docs/screenshots/meeting-suggestions.png)，保留参会人、会议室和会议时长，直接换到合适的时段。发出邀请后，组织者可以在[会议详情](docs/screenshots/meeting-detail.png)里查看谁已接受、谁还没回复。
 
 客户交付评审会上定了三件事。张伟直接在纪要里为每一项指定负责人和截止时间。再打开纪要，王芳已核对完验收清单，周启航正在确认现场联调环境，张伟还要汇总联调记录。**下次开会，直接从未完成的两项接着谈。**
 

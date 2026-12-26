@@ -309,6 +309,45 @@ async function rooms(owner, admin, hr) {
     await owner.waitForURL(/\/calendar\/events\/\d+$/);
     assert.equal(await owner.locator('.guest-row').count(), 2);
     await layouts(owner, '会议详情');
+
+    // 保留冲突的原会议。重选同一会议室时，查找晚于冲突的可用时段，不发送第二次邀请。
+    const suggest = await owner.context().newPage();
+    suggest.setDefaultTimeout(7500);
+    await suggest.setViewportSize(mobile);
+    await suggest.goto('/calendar/new?meeting=true&date=' + day);
+    await suggest.fill('#title', '下一次复盘');
+    await suggest.locator('#roomId').evaluate((el, name) => {
+        el.tomselect.setValue([...el.options].find(o => o.textContent.includes(name)).value);
+    }, updated);
+    await suggest.locator('#slotHint.conflicting').waitFor();
+    // 日期失焦时按钮不能在按下和松开之间消失。只发一次真实鼠标点击，避免自动重试掩盖首击丢失。
+    await suggest.focus('#endDate');
+    const findTimes = suggest.locator('#suggestTimes');
+    await findTimes.waitFor();
+    await findTimes.scrollIntoViewIfNeeded();
+    const events = await findTimes.evaluateHandle(button => {
+        const log = [];
+        button.addEventListener('pointerdown', () => log.push('按下时焦点在 ' + document.activeElement.id), {once: true});
+        button.addEventListener('click', () => log.push('点击'), {once: true});
+        return log;
+    });
+    const bounds = await findTimes.boundingBox();
+    await suggest.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    assert.deepEqual(await events.jsonValue(), ['按下时焦点在 endDate', '点击'], '日期失焦后首次点击应打开时段建议');
+    await events.dispose();
+    const slot = suggest.locator('#suggestedTimes button').first();
+    await slot.waitFor();
+    await layouts(suggest, '共同空闲时间');
+    const chosen = await slot.textContent();
+    await slot.click();
+    await suggest.locator('#slotHint:not(.conflicting)').waitFor();
+    const start = await suggest.inputValue('#startTime');
+    assert.ok(chosen.includes(start) && chosen.includes(await suggest.inputValue('#endTime')));
+    assert.notEqual((await suggest.inputValue('#startDate')) + start, day + '09:00');
+    assert.equal(await suggest.inputValue('#title'), '下一次复盘');
+    assert.equal(await suggest.inputValue('#startDate'), await suggest.inputValue('#endDate'));
+    await suggest.close();
+    console.log('PASS 冲突会议避让、共同空闲时段、手机选用建议与重新核对忙闲');
     await admin.setViewportSize(mobile);
     await row(updated).getByText('编辑').click();
     await admin.fill('#capacity', '2');

@@ -53,6 +53,21 @@
 .slot-check .field-hint, #slotSummary, #slotHint { font-size: 13px; margin: 12px 0 0; line-height: 1.65; }
 #slotHint, .guest-row .positive { color: var(--green); }
 #slotHint.conflicting { color: var(--amber); }
+#suggestTimes {
+    cursor: pointer; font-family: inherit; padding: 5px 0; margin-top: 8px;
+    background: none; border: 0; gap: 6px;
+}
+#suggestTimes[aria-expanded=true] .icon-sm { transform: rotate(180deg); }
+#suggestedTimes { margin-top: 4px; font-size: 13px; color: var(--ink-2); }
+#suggestedTimes button {
+    display: grid; grid-template-columns: minmax(80px, 1fr) auto minmax(38px, .6fr); align-items: center;
+    width: 100%; min-height: 42px; padding: 8px 0; text-align: left; color: var(--ink);
+    font: inherit; font-variant-numeric: tabular-nums; border: 0; background: transparent; cursor: pointer;
+}
+#suggestedTimes button span:first-child { color: var(--ink-2); }
+#suggestedTimes button span:last-child { text-align: right; color: var(--primary); }
+#suggestedTimes button + button { border-top: 1px solid var(--line); }
+#suggestedTimes button:hover, #suggestedTimes button:focus-visible { color: var(--primary); }
 #roomList button, .guest-row {
     display: flex; justify-content: space-between; align-items: center; gap: 12px;
     width: 100%; padding: 12px 0; font-size: 13px; border: 0; background: none; color: var(--ink-2); text-align: left;
@@ -110,6 +125,10 @@
 @media (max-width: 900px) {
     .event-layout { grid-template-columns: minmax(0,1fr); }
     .slot-check { position: static; }
+    #eventForm .entry-sheet .slot-check {
+        padding: 18px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none;
+    }
+    #eventForm .slot-check + .form-actions { margin-top: 0; }
     .calendar-head { flex-wrap: wrap; align-items: center; }
 }
 @media (min-width: 621px) and (max-width: 700px) {
