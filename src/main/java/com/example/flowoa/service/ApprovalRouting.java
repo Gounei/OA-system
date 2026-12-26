@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 import com.example.flowoa.domain.ApprovalFlowStep;
 import com.example.flowoa.domain.ApprovalTask;
 import com.example.flowoa.domain.Employee;
-import com.example.flowoa.domain.NotificationType;
 import com.example.flowoa.domain.Role;
 import com.example.flowoa.domain.TaskStatus;
 import com.example.flowoa.exception.BusinessException;
@@ -151,7 +150,7 @@ public class ApprovalRouting {
         for (ApprovalTask task : tasks.findByStatusAndApproverRoleOrderById(TaskStatus.PENDING, previousRole)) {
             if (task.getApprover() != null && !employee.getId().equals(task.getApprover().getId())) continue;
             var app = task.getApplication();
-            var notified = notifications.closeTodos(app, employee.getId(), "已转交");
+            var notified = notifications.closeTodos(app, task.getId(), employee.getId(), "已转交");
             var recipients = assign(task).stream().filter(e -> !notified.contains(e.getId())).toList();
             if (!recipients.isEmpty()) notifyTransfer(task, recipients);
         }
@@ -187,7 +186,7 @@ public class ApprovalRouting {
             Long oldId = task.getApprover() == null ? null : task.getApprover().getId();
             var recipients = assign(task);
             if (!task.getApprover().getId().equals(oldId)) {
-                notifications.closeTodos(app, null, "已转交");
+                notifications.closeTodos(app, task.getId(), null, "已转交");
                 notifyTransfer(task, recipients);
             }
         }
@@ -195,9 +194,8 @@ public class ApprovalRouting {
 
     private void notifyTransfer(ApprovalTask task, List<Employee> recipients) {
         var app = task.getApplication();
-        notifications.notifyTaskCandidates(recipients, "待办审批：" + app.getApplicantName() + "的" + app.getType().getLabel(),
-                "「" + app.getTitle() + "」已转交给您，请处理「" + task.getStepName() + "」。",
-                NotificationType.TODO, "/applications/" + app.getId());
+        notifications.notifyTaskCandidates(task, recipients, "待办审批：" + app.getApplicantName() + "的" + app.getType().getLabel(),
+                "「" + app.getTitle() + "」已转交给您，请处理「" + task.getStepName() + "」。");
     }
 
     /** 首次激活会签时冻结名单，每人生成一个可独立锁定、留痕和查询的任务。 */

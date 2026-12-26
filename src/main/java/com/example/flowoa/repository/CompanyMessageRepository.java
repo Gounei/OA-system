@@ -48,7 +48,9 @@ public interface CompanyMessageRepository extends JpaRepository<CompanyMessage, 
 
     @Query("""
             select count(m) as total, min(m.id) as firstId from CompanyMessage m
-            where m.sender.id <> :actor and (:since is null or m.sentAt > :since
+            where m.sender.id <> :actor
+                and m.sentAt >= (select e.createdAt from Employee e where e.id = :actor)
+                and (:since is null or m.sentAt > :since
                 or (m.sentAt = :since and m.id > :through))
             """)
     Unread unread(Long actor, LocalDateTime since, long through);

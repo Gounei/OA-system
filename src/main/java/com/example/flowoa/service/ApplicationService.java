@@ -29,7 +29,6 @@ import com.example.flowoa.domain.ApprovalApplication;
 import com.example.flowoa.domain.ApprovalFlowStep;
 import com.example.flowoa.domain.ApprovalTask;
 import com.example.flowoa.domain.Employee;
-import com.example.flowoa.domain.NotificationType;
 import com.example.flowoa.domain.Priority;
 import com.example.flowoa.domain.Role;
 import com.example.flowoa.domain.TaskStatus;
@@ -175,8 +174,7 @@ public class ApplicationService {
         String title = "待办审批：" + applicant.getFullName() + "的" + application.getType().getLabel();
         String content = applicant.getFullName() + "（" + applicant.getDepartment().getName() + "）提交了「"
                 + application.getTitle() + "」，当前节点：" + firstTask.getStepName() + "，请及时处理。";
-        notificationService.notifyTaskCandidates(recipients, title, content, NotificationType.TODO,
-                "/applications/" + application.getId());
+        notificationService.notifyTaskCandidates(firstTask, recipients, title, content);
 
         auditService.record(applicant, "提交申请", "申请", application.getId(),
                 "提交「" + application.getTitle() + "」，类型：" + application.getType().getLabel()
@@ -310,7 +308,7 @@ public class ApplicationService {
                 task.setHandledAt(LocalDateTime.now());
             }
         }
-        notificationService.closeTodos(application, null, "已撤回");
+        notificationService.closeTodos(application, null, null, "已撤回");
         rules.releaseInvoices(applicationId);
         application.setStatus(ApplicationStatus.WITHDRAWN);
         application.setCompletedAt(LocalDateTime.now());
@@ -425,9 +423,8 @@ public class ApplicationService {
                 pending.setRemindedAt(now);
             }
         }
-        notificationService.notifyTaskCandidates(recipients, "催办提醒：" + app.getTitle(),
-                app.getApplicantName() + " 提醒您处理「" + task.getStepName() + "」。",
-                NotificationType.TODO, "/applications/" + id);
+        notificationService.notifyTaskCandidates(task, recipients, "催办提醒：" + app.getTitle(),
+                app.getApplicantName() + " 提醒您处理「" + task.getStepName() + "」。");
         auditService.record(app.getApplicant(), "催办", "申请", id, "提醒处理「" + task.getStepName() + "」");
     }
 }

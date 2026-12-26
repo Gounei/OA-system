@@ -32,6 +32,7 @@ import com.example.flowoa.domain.TaskStatus;
 import com.example.flowoa.dto.ApplicationForm;
 import com.example.flowoa.dto.ApprovalDecisionResult;
 import com.example.flowoa.dto.EmployeeForm;
+import com.example.flowoa.dto.EmployeeEdit;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.ApprovalApplicationRepository;
 import com.example.flowoa.repository.ApprovalTaskRepository;
@@ -242,10 +243,9 @@ class FlowOaIntegrationTests {
         Employee admin = user("admin");
         Employee hr = user("hr");
 
-        EmployeeForm form = employeeService.toForm(admin);
-        form.setFullName("被越权修改的名字");
+        var form = new EmployeeEdit.Profile("被越权修改的名字", admin.getEmail(), admin.getPhone(), admin.getRevision());
         BusinessException updateError = assertThrows(BusinessException.class,
-                () -> employeeService.update(admin.getId(), form, hr.getId()));
+                () -> employeeService.updateProfile(admin.getId(), form, hr.getId()));
         assertTrue(updateError.getMessage().contains("系统管理员"));
 
         assertThrows(BusinessException.class, () -> employeeService.toggleEnabled(admin.getId(), hr.getId()));
@@ -381,7 +381,15 @@ class FlowOaIntegrationTests {
         long before = notificationService.unreadCount(manager);
         try {
             employeeService.toggleEnabled(hr, admin);
-            employeeService.toggleEnabled(backup, admin);
+            var preview = employeeService.approvalPreview(backup, admin);
+            assertTrue(preview.blocked() > 0);
+            assertTrue(preview.message().contains("人事"));
+            assertThrows(BusinessException.class, () -> employeeService.toggleEnabled(backup, admin));
+            assertTrue(user("hr2").isEnabled());
+            // 模拟绕过 OA 的外部停用，仍须在审批时拦截且保留原待办。
+            var disabled = user("hr2");
+            disabled.setEnabled(false);
+            employeeRepository.saveAndFlush(disabled);
             assertThrows(BusinessException.class, () -> approvalService.decide(first.getId(), manager, "approve", ""));
             assertEquals(before, notificationService.unreadCount(manager));
             assertEquals(TaskStatus.PENDING, taskRepository.findById(first.getId()).orElseThrow().getStatus());
@@ -470,10 +478,11 @@ class FlowOaIntegrationTests {
         approvalService.decide(first, user("manager").getId(), "approve", "");
         Long admin = user("admin").getId();
         Employee joining = user("lina");
-        var form = employeeService.toForm(joining);
-        form.setRole(Role.FINANCE);
-        employeeService.update(joining.getId(), form, admin);
-        employeeService.update(joining.getId(), form, admin);
+        var form = new EmployeeEdit.Assignment(joining.getPosition(), joining.getDepartment().getId(),
+                Role.FINANCE, joining.getRevision());
+        employeeService.updateAssignment(joining.getId(), form, admin);
+        employeeRepository.flush();
+        employeeService.updateAssignment(joining.getId(), EmployeeEdit.Assignment.of(joining), admin);
         employeeService.toggleEnabled(user("finance").getId(), admin);
         assertEquals(1, notificationService.page(joining.getId(), true, 0).stream()
                 .filter(n -> ("/applications/" + id).equals(n.getLink())).count());

@@ -25,13 +25,15 @@ public class MailApiController {
     private final MailAccounts accounts;
     private final MailService service;
     private final MailEdits edits;
+    private final MailDirectory directory;
     // 同一员工在多端更新草稿时串行提交，跨实例冲突由 JMAP ifInState 检查。
     private final Object[] locks = Stream.generate(Object::new).limit(64).toArray();
 
-    MailApiController(MailAccounts accounts, MailService service, MailEdits edits) {
+    MailApiController(MailAccounts accounts, MailService service, MailEdits edits, MailDirectory directory) {
         this.accounts = accounts;
         this.service = service;
         this.edits = edits;
+        this.directory = directory;
     }
 
     private Object lock(OaUserDetails user) { return locks[Math.floorMod(user.getId(), locks.length)]; }
@@ -41,8 +43,25 @@ public class MailApiController {
     @GetMapping("/session")
     public Map<String, Object> session(@AuthenticationPrincipal OaUserDetails user) {
         var current = accounts.current(user);
-        return Map.of("mode", service.status().mode(), "self", new Address(current.name(), current.address()),
-                "contacts", accounts.contacts());
+        return Map.of("mode", service.status().mode(), "self", new Address(current.name(), current.address()));
+    }
+
+    @PostMapping("/contacts/search")
+    public DirectoryPage search(@AuthenticationPrincipal OaUserDetails user, @RequestBody DirectoryQuery query) {
+        accounts.current(user);
+        return directory.search(query);
+    }
+
+    @PostMapping("/contacts/resolve")
+    public List<Contact> resolve(@AuthenticationPrincipal OaUserDetails user, @RequestBody List<String> terms) {
+        accounts.current(user);
+        return directory.resolve(terms);
+    }
+
+    @GetMapping("/contacts/{id}")
+    public Contact contact(@AuthenticationPrincipal OaUserDetails user, @PathVariable long id) {
+        accounts.current(user);
+        return directory.recipient(id);
     }
 
     @GetMapping("/messages")
@@ -77,7 +96,7 @@ public class MailApiController {
     private MailEdits.Receipt write(OaUserDetails user, MailEdits.Input input, boolean send) {
         synchronized (lock(user)) {
             var client = connect(user);
-            return edits.write(client.sender().email(), new JmapMailbox(client), accounts.contacts(), input, send);
+            return edits.write(client.sender().email(), new JmapMailbox(client), directory.forWrite(input), input, send);
         }
     }
 

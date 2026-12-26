@@ -126,7 +126,7 @@ mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
 
 **先停止应用并备份数据库。** MySQL 的 DDL 会自动提交。若之前通过 Hibernate 改动了结构，或曾中断迁移，先对照表结构核实已执行的部分。每份增量脚本只执行一次。
 
-找到当前库对应的起始版本，从该行开始依次执行到末尾。若已经完成 `eb02759` 的增量迁移，或正在使用 `1a058ce` 的邮箱版本，只需执行最后一行。原有单聊消息和回执会保留。
+找到当前库对应的起始版本，从该行开始依次执行到末尾。若正在使用 `9680743` 的全员群版本，请执行表格最后两行。原有单聊消息和回执会保留。
 
 | 起始版本与脚本 | 主要变更 |
 | --- | --- |
@@ -139,6 +139,8 @@ mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
 | [aa1aecc](upgrade-aa1aecc-mysql.sql) | 多级部门和审批代理 |
 | [eb02759](upgrade-eb02759-mysql.sql) | 任务、进展、会议纪要、公告及收件人共 5 张表 |
 | [1a058ce](upgrade-1a058ce-mysql.sql) | 全员群、群消息和每位员工的已读进度共 3 张表 |
+| [9680743 员工](upgrade-9680743-employees-mysql.sql) | 员工档案与授权变更的并发版本 |
+| [9680743 通知与办理](upgrade-9680743-notifications-mysql.sql) | 业务来源、审批任务编号、会议室版本、采购和用印待办索引 |
 
 ```bash
 # 仅从 53c837f 升级时需要执行首行，其他版本从对应文件名所在行开始
@@ -151,7 +153,11 @@ mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-24c1a40-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-aa1aecc-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-eb02759-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-1a058ce-mysql.sql
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-9680743-employees-mysql.sql
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-9680743-notifications-mysql.sql
 ```
+
+升级后首次启动时，应用以每批 100 条补录可识别的通知来源与办理状态。无法还原具体审批任务的旧提醒按申请和接收人处理。缺少或损坏的历史明细仍可查阅，需先核实才能办理。建议升级前先用备份在隔离环境试跑。
 
 从 `53c837f` 升级时，系统按升级时可用的姓名、工号、部门和岗位补录一次申请人档案，无法还原更早的人员变更。旧记录缺失的凭证、办理结果和节点激活时间保留为空。请核对部门负责人和代理经理，特别是原来依赖跨部门代审的部门。存量演示账号不会自动删除，正式启用前请核对并停用。
 
@@ -215,14 +221,17 @@ docker run -d --name flowoa-redis -p 127.0.0.1:6379:6379 redis:7-alpine
 sh ./mvnw test
 ```
 
+[角色路由测试](../src/test/java/com/example/flowoa/RoleRouteTests.java) 会从当前 Spring MVC 映射获取基线，逐一检查管理员、HR、部门经理、财务专员和普通员工。运行 `mvn -Dtest=RoleRouteTests test` 后查看 `target/role-routes.tsv`。每行记录角色、路由、HTTP 状态和预期行为。会话登录过滤器、独立门户、单点登录专用接口和实际投递不在此内存库中运行，使用下方的浏览器及协议测试独立验证。
+
 ### 扩展回归
 
 | 测试 | 依赖与触发方式 | 重点检查 |
 | --- | --- | --- |
 | [Redis 恢复](../src/test/java/com/example/flowoa/RedisRecoveryTests.java) | `-Doa.redis.test=true`，PATH 中需有 `redis-server` | 启动临时实例，检查缓存隔离、断线降级与恢复 |
-| [浏览器业务回归](../src/test/browser/approval.cjs) | `-Doa.browser.test=true`，需 Node.js、Chrome 和 `playwright-core` | 多角色审批、工作台、移动端、通讯录、日程、任务及公告 |
+| [浏览器业务回归](../src/test/browser/approval.cjs) | `-Doa.browser.test=true`，需 Node.js、Chrome 和 `playwright-core` | 多角色审批、工作台、移动端、通讯录、日程、任务及公告。另运行审批导航、员工生命周期、消息与邮箱交互、跨页面回归四个脚本，每个脚本重建内存库 |
 | [单点登录浏览器验证](../src/test/browser/sso.cjs) | 另行启动 OA 并执行脚本，见 [SSO 验证步骤](SSO.md#自动化验证) | 密码登录、跨应用免登、双向退出、未绑定账号与停用拦截 |
 | [邮箱网页验收](../src/test/browser/mail.cjs) | OA 和本地邮件服务就绪，使用浏览器回归依赖 | 选人、自动存稿、跨账号收发、手机回复和附件校验 |
+| [五角色邮箱回归](../src/test/browser/mail-roles.cjs) | 仅在单独的本机测试环境运行，临时邮箱需与日常环境隔离。设好上述浏览器依赖后执行 `OA_E2E_URL=http://127.0.0.1:18971 node src/test/browser/mail-roles.cjs`，按实际端口调整 | 五个角色之间真实投递，核对抄送、附件、草稿、转发与阅读状态 |
 | [邮件服务验收](../src/test/mail/roundtrip.py) | 本机邮件服务就绪后执行，见 [收发与复验](MAIL.md#启动和验收) | 双向收发、JMAP、外域拒绝、附件完整性与重启后已读状态 |
 
 前两组测试默认跳过。要同时启用这两组，在 macOS 或 Linux 运行以下命令。临时安装的浏览器依赖不会写入仓库。如果 Chrome 不在默认位置，可通过 `CHROME_PATH` 指定其可执行文件。
@@ -233,7 +242,7 @@ npm install --prefix "$deps" playwright-core@1.66.1
 NODE_PATH="$deps/node_modules" sh ./mvnw clean package -Doa.redis.test=true -Doa.browser.test=true
 ```
 
-业务回归涵盖以下操作。失败时检查 `target/browser-test.log` 与 `target/surefire-reports/`。
+业务回归涵盖以下操作。失败时检查 `target/browser-*.log` 与 `target/surefire-reports/`。
 
 - **组织与工作台**　部门树和角色筛选、代理与撤销、员工停用和日程交接、管理导航、应用收藏、选日、轮询、统计范围、全局搜索、待办快捷处理与手机导航。
 - **申请与办理**　日期输入、草稿与附件、筛选后返回列表、审批条件试算、前后加签、会签、抄送与回执、催办、退回重提、报销审批、付款登记和撤回。

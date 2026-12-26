@@ -2,7 +2,7 @@ package com.example.flowoa.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -76,40 +76,21 @@ public class ExecutionService {
                 && !app.getApplicant().getId().equals(actor.getId());
     }
 
-    public record Item(int index, String label, int approved, int used) {
-        public int remaining() { return approved - used; }
-    }
-
-    public record Progress(boolean seal, boolean authorized, String version, String state, List<Item> items,
+    public record Progress(boolean seal, boolean authorized, String version, String state, List<ExecutionPlan.Item> items,
                            List<ExecutionEntry> records) {}
 
     public Progress progress(ApprovalApplication app, Employee actor) {
         boolean seal = app.getType() == ApplicationType.SEAL;
         if ((!seal && app.getType() != ApplicationType.PROCUREMENT)
                 || app.getStatus() != ApplicationStatus.APPROVED) return null;
-        var data = documents.decode(app.getBusinessData());
         var history = entries.findByApplicationIdOrderByIdDesc(app.getId());
-        List<Item> items = new ArrayList<>();
-        if (seal) {
-            if (data.getCopies() == null || data.getDocument() == null || data.getCategory() == null) return null;
-            items.add(new Item(0, data.getCategory(), Integer.parseInt(data.getCopies()), used(history, 0)));
-        } else {
-            for (var line : data.getLines()) {
-                int index = items.size();
-                items.add(new Item(index, line.getItem(), Integer.parseInt(line.getQuantity()), used(history, index)));
-            }
-            if (items.isEmpty()) return null;
-        }
+        var totals = new HashMap<Integer, Long>();
+        for (var entry : history) totals.merge(entry.getLineIndex(), (long) entry.getQuantity(), Long::sum);
+        var plan = ExecutionPlan.read(app, documents, totals).orElse(null);
+        if (plan == null) return null;
         boolean authorized = seal ? canStamp(app, actor)
                 : actor.isEnabled() && actor.getId().equals(app.getApplicant().getId());
-        boolean done = items.stream().allMatch(i -> i.remaining() == 0);
-        String state = done ? (seal ? "已用印" : "全部到货")
-                : history.isEmpty() ? (seal ? "待用印" : "待收货") : (seal ? "部分用印" : "部分到货");
-        return new Progress(seal, authorized, data.getDocument(), state, items, history);
-    }
-
-    private int used(List<ExecutionEntry> history, int index) {
-        return history.stream().filter(e -> e.getLineIndex() == index).mapToInt(ExecutionEntry::getQuantity).sum();
+        return new Progress(seal, authorized, plan.version(), plan.state(), plan.items(), history);
     }
 
     @Transactional(readOnly = true)
@@ -149,6 +130,9 @@ public class ExecutionService {
         entry.setQuantity(quantity);
         entry.setRecordedAt(LocalDateTime.now());
         entries.saveAndFlush(entry);
+        // 申请行已加锁，库存余量与办理记录在同一事务内改变。按品项逐行计算，不能跨行抵扣。
+        app.setExecutionOpen(progress.items().stream()
+                .anyMatch(item -> item.remaining() > (item.index() == index ? quantity : 0)));
         String action = progress.seal() ? "用印登记" : "采购收货";
         audit.record(actor, action, "申请", id, app.getApplicationNo() + " · " + code + " · 数量 " + quantity);
         if (progress.seal()) {

@@ -57,14 +57,22 @@
                             </nav>
                         </div>
                         <th:block th:if="${internal}">
-                            <div class="staff-line dir-head"><span>同事</span><span>部门与岗位</span><span>工作邮箱</span><span></span></div>
+                            <div class="staff-line dir-head"><span>同事</span><span>部门与岗位</span><span>联系邮箱</span><span></span></div>
                             <article class="staff-line" th:each="person : ${items}">
                                 <div class="staff-name">
                                     <span class="avatar avatar-sm" th:text="${@fmt.initials(person.fullName)}"></span>
                                     <div><strong th:text="${person.fullName}"></strong><small th:text="${person.employeeNo}"></small></div>
                                 </div>
                                 <div class="staff-job"><span th:text="${person.department.name}"></span><small th:text="${person.position}"></small></div>
-                                <a class="staff-mail" th:href="|mailto:${person.email}|" th:text="${person.email}"></a>
+                                <div class="staff-mail">
+                                    <a th:href="|mailto:${person.email}|" th:text="${person.email}" th:title="|联系邮箱 · ${person.email}|"></a>
+                                    <small th:if="${mailAddresses.containsKey(person.id)}">
+                                        <a class="panel-link" th:href="@{/mail(composeTo=${person.id})}"
+                                           th:title="|站内邮箱 · ${mailAddresses[person.id]}|"
+                                           th:attr="aria-label=|给${person.fullName}写邮件（${mailAddresses[person.id]}）|">写邮件</a>
+                                        <span th:text="${mailAddresses[person.id]}"></span>
+                                    </small>
+                                </div>
                                 <a class="panel-link" th:if="${person.id != loginUser.id}" th:href="@{/chat/{id}(id=${person.id})}">发消息</a>
                                 <span th:if="${person.id == loginUser.id}" class="text-muted">我</span>
                             </article>

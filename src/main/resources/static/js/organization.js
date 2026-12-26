@@ -40,3 +40,44 @@
         });
     }
 })();
+
+(() => {
+    const preview = document.querySelector('[data-approval-preview]');
+    if (!preview) return;
+    const manager = document.getElementById('managerId');
+    const delegate = document.getElementById('delegateId');
+    const initial = [manager.value, delegate.value].join('/');
+    const message = preview.querySelector('[role=status]');
+    const submit = manager.form.querySelector('button[type=submit]');
+    let pending;
+
+    async function check() {
+        pending?.abort();
+        preview.hidden = true;
+        submit.disabled = false;
+        if ([manager.value, delegate.value].join('/') === initial) return;
+        const request = new AbortController();
+        pending = request;
+        const params = new URLSearchParams({managerId: manager.value, delegateId: delegate.value});
+        try {
+            const response = await fetch(preview.dataset.approvalPreview + '?' + params, {
+                signal: request.signal, headers: {Accept: 'application/json'}
+            });
+            const result = await response.json();
+            if (request.signal.aborted) return;
+            const blocked = result.blocked > 0 || response.status === 400;
+            message.classList.toggle('danger', blocked);
+            message.textContent = result.message;
+            preview.hidden = !result.message;
+            submit.disabled = blocked;
+        } catch (error) {
+            if (request.signal.aborted) return;
+            message.classList.remove('danger');
+            message.textContent = '审批影响预览暂时不可用，保存时将重新检查。';
+            preview.hidden = false;
+        }
+    }
+
+    manager.addEventListener('change', check);
+    delegate.addEventListener('change', check);
+})();

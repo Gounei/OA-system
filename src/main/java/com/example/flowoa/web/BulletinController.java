@@ -25,7 +25,7 @@ public class BulletinController {
         this.service = service;
     }
 
-    // 旧收藏、邮件和书签都定位到消息中心内的原分类，只保留已知的筛选项。
+    // 旧收藏、邮件和书签都定位到通知中心内的原分类，只保留已知的筛选项。
     @GetMapping
     public String list(@RequestParam(defaultValue = "received") String scope,
                        @RequestParam(defaultValue = "all") String kind, @RequestParam(defaultValue = "all") String state,
@@ -75,9 +75,6 @@ public class BulletinController {
                          @RequestParam(defaultValue = "all") String state,
                          @RequestParam(defaultValue = "0") int page, Model model) {
         var detail = service.detail(user.getId(), id, state, page);
-        if (detail.noticesRead() > 0 && model.getAttribute("unreadCount") instanceof Number unread) {
-            model.addAttribute("unreadCount", Math.max(0, unread.longValue() - detail.noticesRead()));
-        }
         model.addAttribute("detail", detail);
         model.addAttribute("b", detail.bulletin());
         model.addAttribute("recipient", detail.recipient());

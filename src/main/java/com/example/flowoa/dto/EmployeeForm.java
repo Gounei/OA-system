@@ -42,18 +42,6 @@ public class EmployeeForm {
 
     private String confirmPassword;
 
-    private Boolean expectedEnabled;
-    private String calendarAction;
-    private Long successorId;
-
-    public Boolean getExpectedEnabled() { return expectedEnabled; }
-    public void setExpectedEnabled(Boolean expectedEnabled) { this.expectedEnabled = expectedEnabled; }
-    public String getCalendarAction() { return calendarAction; }
-    public void setCalendarAction(String calendarAction) { this.calendarAction = calendarAction; }
-
-    public Long getSuccessorId() { return successorId; }
-    public void setSuccessorId(Long successorId) { this.successorId = successorId; }
-
     public String getUsername() {
         return username;
     }

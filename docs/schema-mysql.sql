@@ -45,6 +45,7 @@ SET SESSION foreign_key_checks = @oa_previous_checks;
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `employees` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    `revision` BIGINT NOT NULL DEFAULT 0 COMMENT '员工编辑版本',
     `employee_no` VARCHAR(20) NULL COMMENT '员工编号，如 EMP0001',
     `username` VARCHAR(40) NOT NULL COMMENT '登录账号',
     `session_version` VARCHAR(36) NULL,
@@ -109,6 +110,8 @@ CREATE TABLE IF NOT EXISTS `applications` (
     `applicant_department` VARCHAR(80),
     `applicant_department_id` BIGINT,
     `business_data` LONGTEXT NULL,
+    execution_open BIT(1) NULL,
+    KEY idx_execution_open (execution_open, type, applicant_id),
     `previous_id` BIGINT NULL,
     `trip_id` BIGINT NULL,
     `file_fingerprint` VARCHAR(64) NULL,
@@ -190,6 +193,10 @@ CREATE TABLE IF NOT EXISTS `notifications` (
     `content` VARCHAR(1000) NOT NULL COMMENT '消息内容',
     `type` VARCHAR(20) NOT NULL COMMENT '类型：APPROVAL/TODO/SYSTEM',
     `link` VARCHAR(200) NULL COMMENT '站内跳转链接',
+    source_type VARCHAR(24) NULL,
+    source_id BIGINT NULL,
+    approval_task_id BIGINT NULL,
+    KEY idx_notice_source (source_type, source_id, approval_task_id),
     `is_read` BIT(1) NOT NULL DEFAULT b'0' COMMENT '是否已读',
     `created_at` DATETIME(6) NOT NULL COMMENT '创建时间',
     PRIMARY KEY (`id`),
@@ -309,6 +316,7 @@ CREATE TABLE IF NOT EXISTS meeting_rooms (
     id BIGINT NOT NULL AUTO_INCREMENT,
     name VARCHAR(60) NOT NULL,
     capacity INT NOT NULL,
+    revision BIGINT NOT NULL DEFAULT 0,
     enabled BIT(1) NOT NULL,
     PRIMARY KEY (id),
     UNIQUE KEY uk_room_name (name)

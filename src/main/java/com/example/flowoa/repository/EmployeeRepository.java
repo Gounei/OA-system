@@ -75,6 +75,22 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, JpaSp
     @Query(DIRECTORY + " and e.department.id in :departments" + DIRECTORY_ORDER)
     Page<Employee> colleaguesIn(List<Long> departments, String term, Pageable page);
 
+    @EntityGraph(attributePaths = "department")
+    @Query(DIRECTORY + " and (:dept is null or e.department.id = :dept) and e.id not in :exclude" + DIRECTORY_ORDER)
+    org.springframework.data.domain.Slice<Employee> candidates(Long dept, String term, List<Long> exclude, Pageable page);
+
+    @EntityGraph(attributePaths = "department")
+    List<Employee> findByEnabledTrueAndIdInAndIdNot(List<Long> ids, Long actor);
+
+    interface Unit {
+        Long getId();
+        String getName();
+    }
+
+    @Query("select distinct e.department.id as id, e.department.name as name from Employee e " +
+            "where e.enabled = true and e.id <> :actor order by e.department.id")
+    List<Unit> activeUnits(Long actor);
+
     interface RoleCount {
         Role getRole();
         long getTotal();

@@ -127,6 +127,7 @@ a.mail-attachment:hover { color: var(--primary); background: var(--primary-soft)
 .mail-directory aside { padding: 12px 16px; border-left: 1px solid var(--line); }
 #mailChosen { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 #mailOptions { padding: 0 10px 14px; }
+#mailMoreContacts { display: block; margin: 10px auto 0; }
 #mailOptions h3 { padding: 12px 12px 5px; }
 #mailApp .contact-option { display: flex; gap: 12px; align-items: center; padding: 7px 12px; cursor: pointer; border-radius: 6px; margin: 0; font-size: 14px; font-weight: 500; }
 .contact-option:hover { background: var(--surface-soft); }

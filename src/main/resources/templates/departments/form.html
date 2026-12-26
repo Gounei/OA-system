@@ -78,6 +78,10 @@
                                 </select>
                                 <p class="field-hint">须与负责人不同。负责人缺位或需回避时，由代理经理审批。</p>
                             </div>
+                            <div class="span-2" th:if="${editingId != null}" hidden
+                                 th:attr="data-approval-preview=@{/departments/{id}/impact(id=${editingId})}">
+                                <div class="section-note" role="status" aria-live="polite"></div>
+                            </div>
                             <div class="form-field span-2">
                                 <label for="description">部门简介</label>
                                 <textarea id="description" th:field="*{description}" th:errorclass="is-invalid"

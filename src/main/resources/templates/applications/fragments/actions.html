@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<form th:fragment="decision" th:action="@{/approvals/tasks/{id}/decide(id=${view.actionableTaskId})}" method="post" data-decision-form>
+    <input type="hidden" name="applicationId" th:value="${app.id}">
+    <th:block th:replace="~{:: context}"></th:block>
+    <label for="comment">审批意见</label>
+    <div class="decision-note">
+        <textarea id="comment" name="comment" maxlength="500"
+                  placeholder="通过时选填，退回或驳回时必填"></textarea>
+    </div>
+    <div class="decision-actions">
+        <button type="submit" name="decision" value="approve" class="btn btn-success">
+            <svg class="icon"><use href="/icons.svg#check"></use></svg>
+            通过
+        </button>
+        <button type="submit" name="decision" value="return" data-comment-required="请说明需要补正的内容" class="btn btn-secondary">退回补正</button>
+        <button type="submit" name="decision" value="reject" data-comment-required="请填写驳回原因" class="btn btn-danger">
+            <svg class="icon"><use href="/icons.svg#x"></use></svg>
+            驳回
+        </button>
+    </div>
+</form>
+
+<th:block th:fragment="context" th:if="${origin != null}">
+    <input type="hidden" th:each="entry : ${origin.params}" th:name="${entry.key}" th:value="${entry.value}">
+</th:block>
+</body>
+</html>

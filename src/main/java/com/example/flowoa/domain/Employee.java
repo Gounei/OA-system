@@ -2,6 +2,10 @@ package com.example.flowoa.domain;
 
 import java.time.LocalDateTime;
 
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.OptimisticLock;
+
+import jakarta.persistence.Version;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -17,6 +21,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 @Entity
+@DynamicUpdate
 @Table(name = "employees", uniqueConstraints = {
         @UniqueConstraint(name = "uk_employee_username", columnNames = "username"),
         @UniqueConstraint(name = "uk_employee_email", columnNames = "email"),
@@ -27,6 +32,12 @@ public class Employee {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Version
+    @Column(nullable = false, columnDefinition = "bigint default 0")
+    private long revision;
+
+    public long getRevision() { return revision; }
 
     @Column(name = "employee_no", length = 20)
     private String employeeNo;
@@ -76,6 +87,8 @@ public class Employee {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    // 登录只更新最近访问时间，不应使管理员正在填写的档案过期。
+    @OptimisticLock(excluded = true)
     private LocalDateTime lastLoginAt;
 
     @PrePersist

@@ -2,6 +2,46 @@
 const FlowUI = (() => {
     'use strict';
 
+    async function people(url, signal) {
+        const response = await fetch(url, {signal, cache: 'no-store', headers: {Accept: 'application/json'}});
+        if (!response.ok || response.redirected) throw new Error('通讯录暂不可用');
+        const page = await response.json();
+        if (String(page.actor) !== document.getElementById('sidebar')?.dataset.actor) throw new Error('账号已切换');
+        return page;
+    }
+
+    function directoryOptions(select) {
+        let failed = false;
+        return {
+            plugins: {remove_button: {title: '移除'}, virtual_scroll: {}},
+            preload: 'focus', maxOptions: null, searchField: [], shouldLoad: () => true,
+            firstUrl: q => '/api/people?' + new URLSearchParams({
+                q, page: '0', ...(select.dataset.exclude && {exclude: select.dataset.exclude})
+            }),
+            async load(query, done) {
+                const url = new URL(this.getUrl(query), location.href);
+                try {
+                    const page = await people(url);
+                    failed = false;
+                    if (page.more) {
+                        url.searchParams.set('page', Number(url.searchParams.get('page')) + 1);
+                        this.setNextUrl(query, url.href);
+                    }
+                    done(page.items.map(p => ({value: String(p.id), text: [p.name, p.unit, p.code].filter(Boolean).join(' · ')})));
+                } catch {
+                    failed = true;
+                    this.setNextUrl(query, url.href);
+                    done();
+                }
+            },
+            render: {
+                loading_more: () => '<div>继续滚动加载更多</div>',
+                no_more_results: () => '<div></div>',
+                no_results: () => failed ? '<div>查询失败，请重试</div>' : '<div>没有匹配的员工</div>'
+            }
+        };
+    }
+
     function enhanceSelect(select) {
         if (!window.TomSelect || select.tomselect || select.hasAttribute('data-native')) return;
         const label = select.labels[0]?.textContent.replace('*', '').trim() || select.getAttribute('aria-label');
@@ -10,7 +50,8 @@ const FlowUI = (() => {
                 plugins: { remove_button: { title: '移除' } },
                 maxItems: Number(select.dataset.limit || 20), maxOptions: 80, closeAfterSelect: false, hideSelected: true,
                 placeholder: '搜索姓名、部门或工号',
-                render: { no_results: () => '<div class="no-results">没有匹配的员工</div>' }
+                render: { no_results: () => '<div class="no-results">没有匹配的员工</div>' },
+                ...(select.hasAttribute('data-directory') && directoryOptions(select))
             });
             control.control_input.setAttribute('aria-label', label);
             return;
@@ -222,5 +263,5 @@ const FlowUI = (() => {
     document.querySelectorAll('[data-flash]').forEach(mountToast);
     confirmations();
     tooltips();
-    return { enhanceSelect, notify, moneyValue };
+    return { enhanceSelect, notify, moneyValue, people };
 })();

@@ -81,7 +81,10 @@ public class EventController {
         model.addAttribute("form", form);
         model.addAttribute("editing", id);
         if (form.isMeeting()) model.addAttribute("rooms", rooms.findByEnabledTrueOrderByName());
-        model.addAttribute("people", employees.directory().stream().filter(p -> !actor.equals(p.getId())).toList());
+        var ids = form.getGuestIds();
+        model.addAttribute("people", ids == null || ids.isEmpty() ? java.util.List.of() :
+                employees.findByEnabledTrueAndIdInAndIdNot(ids.stream().limit(50).toList(), actor));
+        model.addAttribute("units", employees.activeUnits(actor));
         return "calendar/form";
     }
 
@@ -190,9 +193,27 @@ public class EventController {
 
     @GetMapping("/rooms")
     @PreAuthorize("hasRole('ADMIN')")
-    public String rooms(Model model) {
+    public String rooms(@RequestParam(required = false) Long edit, Model model) {
+        if (edit != null) model.addAttribute("editing", rooms.findById(edit)
+                .orElseThrow(() -> new BusinessException("会议室不存在")));
         model.addAttribute("rooms", rooms.findAllByOrderByName());
         return "calendar/rooms";
+    }
+
+    @PostMapping("/rooms/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public String editRoom(@AuthenticationPrincipal OaUserDetails user, @PathVariable Long id, @RequestParam long revision,
+                           @RequestParam String name, @RequestParam int capacity, Model model, RedirectAttributes flash) {
+        try {
+            service.editRoom(user.getId(), id, revision, name, capacity);
+        } catch (BusinessException ex) {
+            model.addAttribute("roomError", ex.getMessage());
+            model.addAttribute("attemptName", name);
+            model.addAttribute("attemptCapacity", capacity);
+            return rooms(id, model);
+        }
+        flash.addFlashAttribute("success", "会议室已更新");
+        return "redirect:/calendar/rooms";
     }
 
     @PostMapping("/rooms")

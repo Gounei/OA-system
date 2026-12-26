@@ -1,5 +1,6 @@
 package com.example.flowoa.web;
 
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -73,6 +74,16 @@ public class DepartmentController {
         model.addAttribute("form", departmentService.toForm(department));
         prepareForm(model, id);
         return "departments/form";
+    }
+
+    @GetMapping("/{id}/impact")
+    public ResponseEntity<?> impact(@PathVariable Long id, @RequestParam(required = false) Long managerId,
+                                    @RequestParam(required = false) Long delegateId) {
+        try {
+            return ResponseEntity.ok(departmentService.approvalPreview(id, managerId, delegateId));
+        } catch (BusinessException error) {
+            return ResponseEntity.badRequest().body(java.util.Map.of("message", error.getMessage()));
+        }
     }
 
     @PostMapping("/{id}")

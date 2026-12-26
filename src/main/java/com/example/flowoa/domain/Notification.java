@@ -16,7 +16,8 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "notifications")
+@Table(name = "notifications", indexes = @jakarta.persistence.Index(name = "idx_notice_source",
+        columnList = "source_type,source_id,approval_task_id"))
 public class Notification {
 
     @Id
@@ -36,6 +37,25 @@ public class Notification {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private NotificationType type;
+
+    @Column(name = "source_type", length = 24)
+    private String sourceType;
+
+    @Column(name = "source_id")
+    private Long sourceId;
+
+    @Column(name = "approval_task_id")
+    private Long approvalTaskId;
+
+    public String getSourceType() { return sourceType; }
+    public Long getSourceId() { return sourceId; }
+    public Long getApprovalTaskId() { return approvalTaskId; }
+
+    public void source(String type, Long id, Long taskId) {
+        sourceType = type;
+        sourceId = id;
+        approvalTaskId = taskId;
+    }
 
     @Column(length = 200)
     private String link;

@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -37,11 +38,8 @@ public class RequestRules {
         return value.strip();
     }
 
-    private static String number(String value, String label) {
-        if (value == null || !value.matches("[1-9][0-9]{0,4}")) {
-            throw new BusinessException(label + "应为 1 至 99999 的整数");
-        }
-        return value;
+    boolean needsExecution(ApprovalApplication app) {
+        return ExecutionPlan.read(app, documents, Map.of()).isPresent();
     }
 
     String normalize(ApplicationForm form) {
@@ -68,7 +66,7 @@ public class RequestRules {
                 data.setDocument(field(input.getDocument(), 120));
                 data.setRecipient(field(input.getRecipient(), 120));
                 String copies = field(input.getCopies(), 5);
-                if (copies != null) data.setCopies(number(copies, "份数"));
+                if (copies != null) data.setCopies(ExecutionPlan.quantity(copies, "份数"));
             }
             case EXPENSE, PROCUREMENT -> {
                 if (form.getType() == ApplicationType.PROCUREMENT) data.setContact(field(input.getContact(), 80));
@@ -90,7 +88,7 @@ public class RequestRules {
             if (source == null) throw new BusinessException("明细不能为空");
             line.setItem(field(source.getItem(), 100));
             if (line.getItem() == null) throw new BusinessException("请填写明细项目名称");
-            line.setQuantity(expense ? "1" : number(source.getQuantity(), "采购数量"));
+            line.setQuantity(expense ? "1" : ExecutionPlan.quantity(source.getQuantity(), "采购数量"));
             String price = field(source.getPrice(), 13);
             if (price == null || !price.matches("[0-9]{1,10}(\\.[0-9]{1,2})?") || new BigDecimal(price).signum() <= 0) {
                 throw new BusinessException("明细金额须大于 0，最多保留两位小数");

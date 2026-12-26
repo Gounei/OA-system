@@ -15,34 +15,50 @@
             </a>
             <div class="page-head">
                 <div>
-                    <h1 class="page-title" th:text="${editingId == null ? '新增员工' : '编辑员工'}">新增员工</h1>
+                    <h1 class="page-title" th:text="${editingId == null ? '新增员工' : person.fullName}">新增员工</h1>
+                    <p th:if="${editingId != null}" class="page-subtitle"
+                       th:text="|${person.employeeNo} · ${person.department.name} · ${person.role.label} · ${person.enabled ? '启用' : '已停用'}|"></p>
                 </div>
+                <nav class="tabs" th:if="${editingId != null}" aria-label="员工档案">
+                    <a class="tab" th:classappend="${!assignment} ? 'active'" th:aria-current="${!assignment} ? 'page'"
+                       th:href="@{/employees/{id}/edit(id=${editingId})}">基本资料</a>
+                    <a class="tab" th:classappend="${assignment} ? 'active'" th:aria-current="${assignment} ? 'page'"
+                       th:href="@{/employees/{id}/edit(id=${editingId},section='assignment')}">任职与权限</a>
+                </nav>
             </div>
 
-            <form th:action="${editingId == null} ? @{/employees/new} : @{/employees/{id}(id=${editingId})}"
-                  method="post" th:object="${form}">
-                <input type="hidden" th:if="${editingId != null}" th:field="*{expectedEnabled}">
+            <form th:action="${editingId == null} ? @{/employees/new} : (${assignment} ?
+                        @{/employees/{id}/assignment(id=${editingId})} : @{/employees/{id}(id=${editingId})})"
+                  method="post" th:object="${form}" th:with="stale=${editingId != null and person.revision != form.revision}">
+                <input type="hidden" th:if="${editingId != null}" name="revision" th:value="${person.revision}">
                 <section class="panel form-main">
-                    <div class="section-note danger" th:if="${formError != null}" style="margin-bottom: 18px;">
-                        <svg class="icon"><use href="/icons.svg#alert-triangle"></use></svg>
-                        <span th:text="${formError}">保存失败</span>
+                    <div class="section-note danger" th:if="${formError != null or stale}" role="alert">
+                        <div>
+                            <strong th:text="${formError ?: '表单版本无效，请核对最新信息。'}">保存失败</strong>
+                            <p th:if="${stale and assignment}" th:text="|当前任职为 ${person.department.name} · ${person.position} · ${person.role.label}|"></p>
+                            <p th:if="${stale and !assignment}" th:text="|当前资料为 ${person.fullName} · ${person.email} · ${person.phone ?: '未填写手机号'}|"></p>
+                        </div>
                     </div>
 
-                    <div class="form-section">
+                    <div class="form-section" th:if="${editingId == null or !assignment}">
                         <div class="form-section-head">
                             <div>
                                 <h3>账号与基本信息</h3>
                             </div>
                         </div>
                         <div class="form-grid">
-                            <div class="form-field">
+                            <div class="form-field" th:if="${editingId != null}">
+                                <label for="account">登录账号</label>
+                                <input type="text" id="account" th:value="${person.username}" readonly>
+                            </div>
+                            <div class="form-field" th:if="${editingId == null}">
                                 <label for="username">登录账号 <span class="required-mark">*</span></label>
                                 <input type="text" id="username" th:field="*{username}" th:errorclass="is-invalid"
-                                       th:readonly="${editingId != null}" maxlength="30" required
+                                       maxlength="30" required
                                        pattern="[A-Za-z0-9_.\-]{3,30}" autocomplete="off"
                                        placeholder="3-30 位字母、数字、点、下划线或短横线">
                                 <p class="field-error" th:if="${#fields.hasErrors('username')}" th:errors="*{username}">账号有误</p>
-                                <p class="field-hint" th:if="${editingId == null}">账号创建后不可修改。</p>
+                                <p class="field-hint">账号创建后不可修改。</p>
                             </div>
                             <div class="form-field">
                                 <label for="fullName">员工姓名 <span class="required-mark">*</span></label>
@@ -62,35 +78,28 @@
                                        maxlength="30" placeholder="选填" autocomplete="off">
                                 <p class="field-error" th:if="${#fields.hasErrors('phone')}" th:errors="*{phone}">手机号有误</p>
                             </div>
-                            <div class="form-field span-2">
-                                <label for="position">岗位 <span class="required-mark">*</span></label>
-                                <input type="text" id="position" th:field="*{position}" th:errorclass="is-invalid"
-                                       maxlength="60" required placeholder="例如：Java 开发工程师、市场策划专员">
-                                <p class="field-error" th:if="${#fields.hasErrors('position')}" th:errors="*{position}">岗位有误</p>
-                            </div>
                         </div>
                     </div>
 
-                    <div class="form-section" th:if="${editingId == null or editingId != loginUser.id}">
+                    <div class="form-section" th:if="${editingId == null}">
                         <div class="form-section-head">
                             <div>
-                                <h3 th:text="${editingId == null ? '设置登录密码' : '重置登录密码'}">设置登录密码</h3>
+                                <h3>设置登录密码</h3>
                             </div>
                         </div>
                         <div class="form-grid">
                             <div class="form-field">
-                                <label for="password">登录密码 <span class="required-mark" th:if="${editingId == null}">*</span></label>
+                                <label for="password">登录密码 <span class="required-mark">*</span></label>
                                 <input type="password" id="password" name="password" autocomplete="new-password"
-                                       minlength="6" maxlength="64" th:required="${editingId == null}"
+                                       minlength="6" maxlength="64" required
                                        th:errorclass="${#fields.hasErrors('password')} ? 'is-invalid' : ''"
-                                       th:placeholder="${editingId == null ? '6-64 位密码' : '6-64 位，留空则不修改'}">
+                                       placeholder="6-64 位密码">
                                 <p class="field-error" th:if="${#fields.hasErrors('password')}" th:errors="*{password}">密码有误</p>
-                                <p th:if="${editingId != null}" class="field-hint" data-password-impact hidden>重置后员工需重新登录并修改密码。</p>
                             </div>
                             <div class="form-field">
-                                <label for="confirmPassword">确认密码 <span class="required-mark" th:if="${editingId == null}">*</span></label>
+                                <label for="confirmPassword">确认密码 <span class="required-mark">*</span></label>
                                 <input type="password" id="confirmPassword" name="confirmPassword" autocomplete="new-password"
-                                       minlength="6" maxlength="64" th:required="${editingId == null}"
+                                       minlength="6" maxlength="64" required
                                        th:errorclass="${#fields.hasErrors('confirmPassword')} ? 'is-invalid' : ''"
                                        placeholder="请再次输入密码">
                                 <p class="field-error" th:if="${#fields.hasErrors('confirmPassword')}" th:errors="*{confirmPassword}">确认密码有误</p>
@@ -98,13 +107,19 @@
                         </div>
                     </div>
 
-                    <div class="form-section">
+                    <div class="form-section" th:if="${editingId == null or assignment}">
                         <div class="form-section-head">
                             <div>
-                                <h3>组织与权限</h3>
+                                <h3>任职与权限</h3>
                             </div>
                         </div>
                         <div class="form-grid">
+                            <div class="form-field span-2">
+                                <label for="position">岗位 <span class="required-mark">*</span></label>
+                                <input type="text" id="position" th:field="*{position}" th:errorclass="is-invalid"
+                                       maxlength="60" required placeholder="例如：Java 开发工程师、市场策划专员">
+                                <p class="field-error" th:if="${#fields.hasErrors('position')}" th:errors="*{position}">岗位有误</p>
+                            </div>
                             <div class="form-field">
                                 <label for="departmentId">所属部门 <span class="required-mark">*</span></label>
                                 <select id="departmentId" th:field="*{departmentId}" th:errorclass="is-invalid" required>
@@ -115,35 +130,36 @@
                             </div>
                             <div class="form-field">
                                 <label for="role">系统角色 <span class="required-mark">*</span></label>
-                                <select id="role" th:field="*{role}" th:errorclass="is-invalid" required>
+                                <input type="hidden" th:if="${editingSelf}" name="role" th:value="${person.role}">
+                                <select id="role" th:disabled="${editingSelf}" th:field="*{role}" th:errorclass="is-invalid" required>
                                     <option th:each="r : ${roles}" th:value="${r.name()}" th:text="${r.label}"
                                             th:attr="data-scope=${r.managementScope + (r.companyApplications ? '，可查看全公司申请' : (r.companyStats ? '，可查看全公司汇总' : ''))}">普通员工</option>
                                 </select>
                                 <p class="field-error" th:if="${#fields.hasErrors('role')}" th:errors="*{role}">角色有误</p>
-                                <p class="field-hint" th:unless="${editingSelf}" data-role-impact aria-live="polite" hidden></p>
+                                <p class="field-hint" th:unless="${editingSelf}" data-role-impact aria-live="polite" hidden
+                                   th:attr="data-original=${person?.role},data-enabled=${person?.enabled}"></p>
                             </div>
-                            <div class="form-field span-2">
+                            <div th:if="${impact != null and impact.affected > 0}" class="span-2" data-approval-impact hidden>
+                                <div class="section-note" th:classappend="${impact.blocked > 0} ? 'danger'" role="status"
+                                     th:attr="data-blocked=${impact.blocked}" th:text="${impact.message}"></div>
+                            </div>
+                            <div class="form-field span-2" th:if="${editingId == null}">
                                 <label>账号状态</label>
                                 <label class="switch">
                                     <input type="checkbox" th:field="*{enabled}">
                                     <span class="switch-track"></span>
                                     <span data-employee-state th:text="${form.enabled ? '启用账号' : '停用账号'}">启用账号</span>
                                 </label>
-                                <p class="field-hint" th:if="${editingSelf}">不能停用自己的账号或修改自己的角色。</p>
-                                <p class="field-hint" th:if="${handover != null}" data-disable-impact hidden>停用后员工将退出登录，系统会检查能否交接待办审批。</p>
                             </div>
-                            <th:block th:if="${handover != null}">
-                                <th:block th:replace="~{employees/disable :: calendar}"></th:block>
-                            </th:block>
                         </div>
+                    </div>
 
-                        <div class="form-actions">
-                            <button type="submit" class="btn btn-primary btn-lg">
-                                <svg class="icon"><use href="/icons.svg#check"></use></svg>
-                                <span th:text="${editingId == null ? '创建员工账号' : '保存修改'}">保存</span>
-                            </button>
-                            <a class="btn btn-ghost" th:href="@{/employees}">取消</a>
-                        </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary btn-lg">
+                            <svg class="icon"><use href="/icons.svg#check"></use></svg>
+                            <span th:text="${editingId == null ? '创建员工账号' : (stale ? '核对后保存' : (assignment ? '保存任职与权限' : '保存基本资料'))}">保存</span>
+                        </button>
+                        <a class="btn btn-ghost" th:href="@{/employees}">取消</a>
                     </div>
                 </section>
             </form>

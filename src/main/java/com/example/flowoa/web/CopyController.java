@@ -1,6 +1,7 @@
 package com.example.flowoa.web;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -22,10 +23,11 @@ public class CopyController {
 
     @PostMapping("/applications/{id}/copies")
     public String share(@PathVariable Long id, @AuthenticationPrincipal OaUserDetails user,
-                        @RequestParam(required = false) List<Long> ccIds, RedirectAttributes flash) {
+                        @RequestParam(required = false) List<Long> ccIds, @RequestParam Map<String, String> params,
+                        RedirectAttributes flash) {
         copies.share(id, user.getId(), ccIds);
         flash.addFlashAttribute("success", "已发送抄送摘要");
-        return "redirect:/applications/" + id;
+        return ApplicationOrigin.redirect(id, params);
     }
 
     @GetMapping("/copies")

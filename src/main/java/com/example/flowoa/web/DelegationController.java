@@ -48,6 +48,15 @@ public class DelegationController {
         return "delegations";
     }
 
+    @GetMapping(params = "partial=history")
+    public String history(@AuthenticationPrincipal OaUserDetails user,
+                          @RequestParam(defaultValue = "0") int page, Model model) {
+        var history = service.history(user.getId(), page);
+        model.addAttribute("history", history.items());
+        model.addAttribute("now", history.now());
+        return "delegations :: history";
+    }
+
     private LocalDateTime time(LocalDate date, String time) {
         if (date == null || time == null || time.length() != 5)
             throw new BusinessException("请填写完整的日期和时间");
@@ -73,13 +82,20 @@ public class DelegationController {
     }
 
     @PostMapping("/{id}/revoke")
-    public String revoke(@AuthenticationPrincipal OaUserDetails user, @PathVariable Long id, RedirectAttributes flash) {
+    public String revoke(@AuthenticationPrincipal OaUserDetails user, @PathVariable Long id,
+                         @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "") String partial,
+                         Model model, RedirectAttributes flash) {
+        boolean historyOnly = "history".equals(partial);
         try {
             service.revoke(user.getId(), id);
-            flash.addFlashAttribute("success", "代理安排已撤销，已分配的待办保持不变");
+            String message = "代理安排已撤销，已分配的待办保持不变";
+            if (historyOnly) model.addAttribute("revoked", message);
+            else flash.addFlashAttribute("success", message);
         } catch (BusinessException e) {
-            flash.addFlashAttribute("error", e.getMessage());
+            if (historyOnly) model.addAttribute("revokeError", e.getMessage());
+            else flash.addFlashAttribute("error", e.getMessage());
         }
-        return "redirect:/delegations";
+        if (historyOnly) return history(user, page, model);
+        return page > 0 ? "redirect:/delegations?page=" + page : "redirect:/delegations";
     }
 }

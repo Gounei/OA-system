@@ -9,24 +9,24 @@
     <link rel="stylesheet" th:href="@{/css/app.css}">
     <link rel="stylesheet" th:href="@{/css/pages.css}">
     <link rel="stylesheet" th:href="@{/css/components.css}">
-    <link rel="stylesheet" th:if="${title == '工作台'}" th:href="@{/css/dashboard.css}">
-    <link rel="stylesheet" th:if="${title == '待办审批'}" th:href="@{/css/inbox.css}">
+    <link rel="stylesheet" th:if="${pageKey == 'dashboard'}" th:href="@{/css/dashboard.css}">
+    <link rel="stylesheet" th:if="${pageKey == 'approvals/list'}" th:href="@{/css/inbox.css}">
     <link rel="stylesheet" th:href="@{/css/workspace.css}">
-    <link rel="stylesheet" th:if="${title == '我的日历' or title == '会议室管理' or title == '通讯录' or title == '工作台'}" th:href="@{/css/planner.css}">
-    <link rel="stylesheet" th:if="${title == '任务中心'}" th:href="@{/css/tasks.css}">
-    <link rel="stylesheet" th:if="${title == '会议纪要'}" th:href="@{/css/minutes.css}">
-    <link rel="stylesheet" th:if="${title == '消息中心' or noticeReader == true}" th:href="@{/css/bulletins.css}">
-    <link rel="stylesheet" th:if="${title == '消息'}" th:href="@{/css/chat.css}">
-    <link rel="stylesheet" th:if="${title == '邮箱'}" th:href="@{/css/mail.css}">
+    <link rel="stylesheet" th:if="${pageSection == 'calendar' or pageSection == 'contacts' or pageKey == 'dashboard'}" th:href="@{/css/planner.css}">
+    <link rel="stylesheet" th:if="${pageSection == 'tasks'}" th:href="@{/css/tasks.css}">
+    <link rel="stylesheet" th:if="${pageKey == 'calendar/minutes'}" th:href="@{/css/minutes.css}">
+    <link rel="stylesheet" th:if="${(pageSection == 'notifications' or pageSection == 'bulletins') or noticeReader == true}" th:href="@{/css/bulletins.css}">
+    <link rel="stylesheet" th:if="${pageKey == 'chat'}" th:href="@{/css/chat.css}">
+    <link rel="stylesheet" th:if="${pageKey == 'mail'}" th:href="@{/css/mail.css}">
     <link rel="stylesheet" th:href="@{/css/fulfillment.css}">
     <link rel="stylesheet" th:href="@{/css/organization.css}">
-    <link rel="stylesheet" th:if="${title == '审批代理'}" th:href="@{/css/delegations.css}">
-    <link rel="stylesheet" th:if="${title == '待办中心'}" th:href="@{/css/todos.css}">
-    <link rel="stylesheet" th:if="${title == '消息中心'}" th:href="@{/css/notifications.css}">
+    <link rel="stylesheet" th:if="${pageKey == 'delegations'}" th:href="@{/css/delegations.css}">
+    <link rel="stylesheet" th:if="${pageKey == 'todos'}" th:href="@{/css/todos.css}">
+    <link rel="stylesheet" th:if="${(pageSection == 'notifications' or pageSection == 'bulletins')}" th:href="@{/css/notifications.css}">
     <link rel="stylesheet" th:if="${noticeReader}" th:href="@{/css/notice-reader.css}">
-    <link rel="stylesheet" th:if="${title == '申请管理'}" th:href="@{/css/application-list.css}">
-    <link rel="stylesheet" th:if="${title == '搜索'}" th:href="@{/css/search.css}">
-    <link rel="stylesheet" th:if="${title == '应用中心' or title == '管理后台' or title == '角色权限'}" th:href="@{/css/catalog.css}">
+    <link rel="stylesheet" th:if="${pageKey == 'applications/list'}" th:href="@{/css/application-list.css}">
+    <link rel="stylesheet" th:if="${pageKey == 'search'}" th:href="@{/css/search.css}">
+    <link rel="stylesheet" th:if="${pageKey == 'apps' or pageKey == 'manage' or pageKey == 'roles'}" th:href="@{/css/catalog.css}">
 </head>
 <body>
 
@@ -251,8 +251,8 @@
         <a class="topbar-icon mobile-new" th:href="@{/applications/new}" data-tip="发起申请" aria-label="发起申请">
             <svg class="icon"><use href="/icons.svg#plus"></use></svg>
         </a>
-        <a class="topbar-icon" th:href="@{/notifications}" data-tip="消息中心" aria-label="消息中心"
-           th:attr="aria-current=${title == '消息中心' ? 'page' : null}">
+        <a class="topbar-icon" th:href="@{/notifications}" data-tip="通知中心" aria-label="通知中心"
+           th:attr="aria-current=${(pageSection == 'notifications' or pageSection == 'bulletins') ? 'page' : null}">
             <svg class="icon"><use href="/icons.svg#bell"></use></svg>
             <span class="topbar-badge" data-unread-badge
                   th:classappend="${unreadCount == 0} ? ' is-hidden' : ''"

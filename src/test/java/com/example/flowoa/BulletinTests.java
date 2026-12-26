@@ -201,7 +201,7 @@ class BulletinTests {
         mvc.perform(get("/notifications").param("scope", "sent").with(reader)).andExpect(status().isForbidden());
         String list = mvc.perform(get("/notifications").param("scope", "received").with(reader)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(list).contains("搬迁通知", path, "待签收", "阅读并签收", "消息中心", "noticeReader")
+        assertThat(list).contains("搬迁通知", path, "待签收", "阅读并签收", "通知中心", "noticeReader")
                 .doesNotContain("我发布的", "id=\"mailBatch\"", "/bulletins/new", "全部标为已读");
         var sent = mvc.perform(get("/notifications").param("scope", "sent").with(hr))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -248,7 +248,7 @@ class BulletinTests {
         var id = service.publish(id("hr"), form());
         var home = mvc.perform(get("/dashboard").with(reader)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(home).contains("待签收", "aria-label=\"消息中心\"")
+        assertThat(home).contains("待签收", "aria-label=\"通知中心\"")
                 .doesNotContain("desk-bulletins", "href=\"/bulletins\"", "公告与制度</span>");
         var inbox = mvc.perform(get("/notifications").with(reader).param("keyword", "差旅费用"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();

@@ -1,19 +1,19 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: head('消息中心')}"></head>
+<head th:replace="~{fragments/layout :: head('通知中心')}"></head>
 <body>
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('notifications')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar('消息中心')}"></header>
+        <header th:replace="~{fragments/layout :: topbar('通知中心')}"></header>
         <main class="page-content mail-center">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
             <div class="section-note is-hidden" role="status" data-list-changed>
                 消息有更新，<a class="panel-link" href="">刷新查看</a>
             </div>
             <div class="page-head">
-                <h1 class="page-title" aria-label="消息中心">
-                    <span class="mail-heading">消息中心</span>
+                <h1 class="page-title" aria-label="通知中心">
+                    <span class="mail-heading">通知中心</span>
                     <span class="mail-summary" th:if="${!archive and filter.state != 'read'}"><span data-unread-count th:text="${unreadCount}">0</span> 条未读</span>
                     <span class="mail-summary" th:if="${archive or filter.state == 'read'}" th:text="|共 ${notifications.totalElements} 条|"></span>
                 </h1>
@@ -38,28 +38,28 @@
             </div>
 
             <section class="panel notification-panel" aria-label="消息列表">
-                <nav class="mail-tabs" aria-label="消息分类">
-                    <a th:href="${archive} ? @{/notifications} : @{/notifications(type=${filter.type},keyword=${filter.keyword})}"
-                       th:attr="aria-current=${!archive and filter.state == 'all' ? 'page' : null}">全部<span class="mail-full">消息</span></a>
-                    <a th:href="${archive} ? @{/notifications(state=unread)} : @{/notifications(state=unread,type=${filter.type},keyword=${filter.keyword})}"
-                       th:attr="aria-current=${!archive and filter.state == 'unread' ? 'page' : null}">未读</a>
-                    <a th:href="${archive} ? @{/notifications(state=read)} : @{/notifications(state=read,type=${filter.type},keyword=${filter.keyword})}"
-                       th:attr="aria-current=${!archive and filter.state == 'read' ? 'page' : null}">已读</a>
+                <nav class="mail-tabs" aria-label="通知分类">
+                    <a th:href="@{/notifications}" th:attr="aria-current=${!archive ? 'page' : null}">业务通知</a>
                     <a th:href="@{/notifications(scope=received)}"
                        th:attr="aria-current=${scope == 'received' ? 'page' : null}">公告与制度</a>
                     <a th:if="${loginUser.role.bulletinPublisher}" th:href="@{/notifications(scope=sent)}"
                        th:attr="aria-current=${scope == 'sent' ? 'page' : null}">我发布的</a>
-                    <span class="mail-total">共 <span data-unread-count th:text="${unreadCount}">0</span> 条未读</span>
+                    <span th:unless="${archive}" class="mail-total">共 <span data-unread-count th:text="${unreadCount}">0</span> 条未读</span>
                 </nav>
-                <form class="mail-filters" th:action="@{/notifications}" method="get" role="search" aria-label="筛选消息"
-                      th:classappend="${archive} ? 'publication-filters'">
+                <form class="mail-filters publication-filters" th:action="@{/notifications}" method="get" role="search" aria-label="筛选通知">
                     <th:block th:unless="${archive}">
-                        <input type="hidden" name="state" th:value="${filter.state}">
                         <div class="filter-field">
                             <select name="type" aria-label="消息类型">
                                 <option value="">全部类型</option>
                                 <option th:each="type : ${types}" th:value="${type.name()}" th:text="${type.label}"
                                         th:selected="${type == filter.type}"></option>
+                            </select>
+                        </div>
+                        <div class="filter-field">
+                            <select name="state" aria-label="阅读状态">
+                                <option value="all">全部状态</option>
+                                <option value="unread" th:selected="${filter.state == 'unread'}">未读</option>
+                                <option value="read" th:selected="${filter.state == 'read'}">已读</option>
                             </select>
                         </div>
                     </th:block>
@@ -90,7 +90,7 @@
                     <input type="search" name="keyword" maxlength="80" th:with="hint=${archive ? '搜索标题或发布人' : '搜索消息标题或正文'}"
                            th:aria-label="${hint}" th:placeholder="${hint}" th:value="${filter.keyword}">
                     <button class="btn btn-secondary btn-sm" type="submit">查询</button>
-                    <a class="panel-link" th:if="${filtered}" th:href="${archive} ? @{/notifications(scope=${scope})} : @{/notifications(state=${filter.state})}">重置</a>
+                    <a class="panel-link" th:if="${filtered}" th:href="${archive} ? @{/notifications(scope=${scope})} : @{/notifications}">重置</a>
                 </form>
 
                 <th:block th:if="${hasUnread}">

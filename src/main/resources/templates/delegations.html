@@ -52,7 +52,10 @@
                         <button type="submit" class="btn btn-primary">保存安排</button>
                     </form>
                 </section>
-                <section class="panel delegation-log">
+                <section class="panel delegation-log" th:fragment="history" data-delegation-history
+                         th:data-revoked="${revoked}" tabindex="-1" aria-label="代理记录">
+                    <p class="section-note danger" role="alert" data-history-error th:if="${revokeError}"
+                       th:text="${revokeError}"></p>
                     <div class="panel-head">
                         <h2>代理记录</h2><span class="page-subtitle" th:text="|共 ${history.totalElements} 条|"></span>
                     </div>
@@ -69,6 +72,7 @@
                             <span th:text="${r.status(now)}" th:classappend="${r.open(now)} ? 'open'"></span>
                             <form th:if="${r.open(now)}" method="post" th:action="@{/delegations/{id}/revoke(id=${r.id})}"
                                   data-action="撤销代理" th:attr="data-confirm=|撤销${r.departmentName}的代理安排？已分配的待办保持不变。|">
+                                <input type="hidden" name="page" th:value="${history.number}">
                                 <button class="btn btn-ghost btn-sm" type="submit">撤销</button>
                             </form>
                         </div>
@@ -88,6 +92,7 @@
 <link rel="stylesheet" th:href="@{/webjars/air-datepicker/3.6.0/air-datepicker.css}">
 <script th:src="@{/webjars/air-datepicker/3.6.0/air-datepicker.js}"></script>
 <script th:src="@{/js/date-range.js}"></script>
+<script th:src="@{/js/delegations.js}"></script>
 <script>
     for (const field of document.querySelectorAll('[data-delegation-time]')) {
         if (window.IMask) IMask(field, { mask: '00:00', overwrite: true, prepare: v => v.normalize('NFKC') });

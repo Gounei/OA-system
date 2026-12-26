@@ -69,7 +69,7 @@ public class CompanyChatService {
     }
 
     public List<Readers> readers(Long actor) {
-        return cursors.readers(actor).stream().map(r -> new Readers(r.getThrough(), r.getTotal())).toList();
+        return cursors.readers(actor).stream().map(r -> new Readers(r.getFirstId(), r.getThrough(), r.getTotal())).toList();
     }
 
     public Batch history(Long actor, long before) {
@@ -131,7 +131,9 @@ public class CompanyChatService {
         var reader = employees.findByIdForUpdate(actor).filter(Employee::isEnabled)
                 .orElseThrow(() -> new BusinessException("账号已停用或不存在"));
         var target = messages.findById(through);
-        if (target.isEmpty() || actor.equals(target.get().getSender().getId())) return;
+        // 全员群以账号创建时间为入群边界。此前的记录可检索，但不产生未读或回执。
+        if (target.isEmpty() || actor.equals(target.get().getSender().getId())
+                || target.get().getSentAt().isBefore(reader.getCreatedAt())) return;
         var cursor = cursors.findById(actor).orElseGet(() -> new CompanyReadCursor(reader));
         cursor.advance(target.get(), LocalDateTime.now().truncatedTo(ChronoUnit.MICROS));
         cursors.save(cursor);

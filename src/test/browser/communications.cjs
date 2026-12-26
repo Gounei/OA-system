@@ -1,0 +1,238 @@
+// 仅用于隔离演示库。在本机创建 125 条历史消息和五组会话，邮件接口使用浏览器模拟数据，绝不投递。
+// OA_E2E_URL=http://127.0.0.1:18971 node src/test/browser/communications.cjs
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright-core');
+const { randomUUID } = require('node:crypto');
+
+const baseURL = process.env.OA_E2E_URL;
+assert.match(baseURL || '', /^http:\/\/127\.0\.0\.1:\d+$/);
+assert.notEqual(new URL(baseURL).port, '8090', '请指定隔离测试实例');
+const errors = [];
+const mobile = {width: 390, height: 844};
+
+async function login(browser, username, password) {
+    const page = await browser.newPage({baseURL, viewport: {width: 1440, height: 900}});
+    page.setDefaultTimeout(8000);
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto('/login');
+    assert.equal(new URL(page.url()).origin, baseURL);
+    await page.fill('#username', username);
+    await page.fill('#password', password);
+    await page.click('.login-submit');
+    await page.waitForURL(baseURL + '/dashboard');
+    return page;
+}
+
+async function chat(browser) {
+    const sender = await login(browser, 'manager', 'manager123');
+    await sender.goto('/chat/company');
+    const _csrf = await sender.getAttribute('#chat', 'data-token');
+    await sender.goto('/dashboard');
+    const ids = [];
+    for (let i = 1; i <= 125; i++) {
+        const response = await sender.request.post('/api/chat/0/send', {
+            form: {_csrf, clientId: randomUUID(), body: '分页回归 ' + i}
+        });
+        assert.equal(response.status(), 200);
+        ids.push((await response.json()).id);
+    }
+    const page = await login(browser, 'lina', '123456');
+    await page.setViewportSize(mobile);
+    const pages = [], reads = [];
+    page.on('request', request => {
+        const url = new URL(request.url());
+        if (url.pathname === '/api/chat' && url.searchParams.has('peer')) pages.push(url.search);
+        if (url.pathname === '/api/chat/0/read') reads.push(Number(new URLSearchParams(request.postData()).get('through')));
+    });
+    await page.goto('/chat');
+    await page.waitForSelector('#recent b');
+    assert.equal(pages.length, 0);
+    assert.equal(reads.length, 0);
+
+    await page.click('a.chat-person[href="/chat/company"]');
+    await page.waitForSelector('#newer');
+    await page.waitForResponse(r => r.url().endsWith('/api/chat/0/read'));
+    // 在一次完整轮询后仍应保持首屏窗口。阅读首屏时能推进个人进度。
+    await page.waitForTimeout(2700);
+    const rows = page.locator('#messages .chat-line');
+    assert.equal(pages.length, 1);
+    assert.equal(await rows.count(), 40);
+    const first = Number(await rows.first().getAttribute('data-message-id'));
+    assert.ok(reads[0] >= first && reads[0] < first + 40);
+    await page.click('#newer');
+    await rows.nth(79).waitFor();
+    assert.equal(pages.length, 2);
+    await page.click('#jump');
+    await page.locator('#jump').filter({hasText: '首条未读'}).waitFor();
+    assert.equal(await rows.count(), 40);
+    assert.equal(Number(await rows.last().getAttribute('data-message-id')), ids.at(-1));
+    const atLatest = reads.length;
+    await page.waitForTimeout(500);
+    assert.equal(reads.length, atLatest, '跳到最新不能确认未浏览的历史');
+    await page.click('#jump');
+    await page.waitForSelector('#newer');
+    assert.ok(Number(await rows.first().getAttribute('data-message-id')) < ids.at(-40));
+    await page.click('#openFinder');
+    await page.fill('#findTerm', '分页回归');
+    await page.click('#findForm button');
+    await page.locator('.chat-match').first().click();
+    await page.waitForSelector('#contextLines .is-located');
+    const beforeSearchScroll = reads.length;
+    await page.evaluate(() => { document.getElementById('contextScroll').scrollTop = 1000; });
+    await page.waitForTimeout(500);
+    assert.equal(reads.length, beforeSearchScroll);
+    await page.click('#backLive');
+    await page.waitForSelector('#messages .chat-line');
+    await page.close();
+    await sender.close();
+    console.log('PASS 全员群 125 条消息按需加载、可见回执、移动端列表与检索隔离');
+}
+
+async function conversations(browser) {
+    const roles = [
+        ['admin', 'admin123', '陈明远'], ['hr', 'hr123', '林晓雯'], ['manager', 'manager123', '周启航'],
+        ['finance', 'finance123', '沈静怡'], ['zhangwei', '123456', '张伟']
+    ];
+    for (const [i, current] of roles.entries()) {
+        const next = roles[(i + 1) % roles.length];
+        const sender = await login(browser, current[0], current[1]);
+        const reader = await login(browser, next[0], next[1]);
+        await reader.setViewportSize(mobile);
+        const enter = async (page, name) => {
+            await page.goto('/contacts?keyword=' + encodeURIComponent(name));
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+            await page.click('.staff-line a[href^="/chat/"]');
+            await page.waitForSelector('#chatBody');
+        };
+        const text = '跟进事项 ' + randomUUID().slice(0, 8);
+        await enter(sender, next[2]);
+        await sender.fill('#chatBody', text);
+        await sender.press('#chatBody', 'Enter');
+        const sent = sender.locator('#messages .chat-line.mine').filter({hasText: text});
+        await sent.locator('small.unread').waitFor();
+        await enter(reader, current[2]);
+        const received = reader.locator('#messages .chat-line').filter({hasText: text});
+        await received.waitFor();
+        await sent.locator('small').filter({hasText: '已读'}).waitFor();
+        await received.locator('.line-task').click();
+        await reader.waitForSelector('#title');
+        assert.equal(await reader.inputValue('#title'), text);
+        await reader.close();
+        await sender.goto('/chat/company');
+        await sender.waitForSelector('#messages .chat-line');
+        await sender.fill('#chatBody', text);
+        await sender.click('#compose button');
+        await sender.locator('#messages .chat-line.mine').filter({hasText: text}).waitFor();
+        await sender.close();
+        console.log('PASS', current[0], '群聊发言及私聊 →', next[0], '手机接收、阅读回执与转任务');
+    }
+}
+
+async function mail(browser) {
+    const page = await login(browser, 'zhangwei', '123456');
+    const me = {name: '张伟', email: 'zhangwei@flowoa.test'};
+    const contacts = Array.from({length: 23}, (_, i) => ({
+        id: i + 1, name: i === 10 ? '王芳' : '同事' + (i + 1), email: 'user' + (i + 1) + '@flowoa.test', department: '产品部'
+    }));
+    const lists = [], saves = [], searches = [];
+    const row = (id, folder) => ({
+        id, folder, from: folder === 'inbox' ? [contacts[0]] : [me], to: folder === 'inbox' ? [me] : [contacts[0]],
+        cc: [], date: new Date().toISOString(), subject: '测试邮件 ' + id, preview: '归档清单', seen: folder !== 'inbox',
+        body: '资料清单 ' + id, attachments: []
+    });
+    await page.route('**/api/mail/**', async route => {
+        const request = route.request(), url = new URL(request.url());
+        const path = url.pathname.slice('/api/mail/'.length);
+        if (request.method() !== 'GET') assert.ok(request.headers()['x-csrf-token']);
+        let data;
+        if (path === 'session') data = {mode: 'local', self: me};
+        else if (path === 'messages') {
+            const folder = url.searchParams.get('folder'), offset = Number(url.searchParams.get('offset'));
+            lists.push([folder, offset]);
+            const total = folder === 'drafts' ? 0 : 36;
+            data = {messages: Array.from({length: Math.min(30, total - offset)}, (_, i) => row(folder + (i + offset + 1), folder)),
+                total, drafts: saves.length ? 1 : 0, unread: 0};
+        } else if (path.startsWith('messages/')) {
+            const id = path.split('/')[1];
+            data = row(id, id.startsWith('inbox') ? 'inbox' : 'sent');
+        } else if (path === 'drafts') {
+            saves.push(request.postDataJSON());
+            data = {id: 'draft' + saves.length, attachments: []};
+        } else if (path === 'contacts/search') {
+            const {page, q} = request.postDataJSON();
+            searches.push(page);
+            const matches = contacts.filter(c => c.name.includes(q));
+            data = {contacts: matches.slice(page * 20, (page + 1) * 20), more: matches.length > (page + 1) * 20};
+        } else if (path === 'contacts/resolve') {
+            data = request.postDataJSON().map(term => contacts.find(c => c.name === term || c.email === term));
+        } else if (path === 'contacts/11') data = contacts[10];
+        else throw new Error('未预期的邮件请求 ' + path);
+        await route.fulfill({json: data});
+    });
+
+    await page.goto('/mail');
+    await page.waitForSelector('.mail-row');
+    assert.equal(searches.length, 0);
+    await page.click('[data-folder=sent]');
+    await page.waitForSelector('[data-id=sent1]');
+    await page.reload();
+    await page.waitForSelector('[data-id=sent1]');
+    assert.equal(await page.innerText('#mailTitle'), '已发送');
+    await page.click('#mailMore');
+    await page.click('[data-id=sent36]');
+    await page.locator('#mailContent').filter({hasText: 'sent36'}).waitFor();
+    const top = () => page.locator('.mail-scroll').evaluate(node => node.scrollTop);
+    const before = await top(), requests = lists.length;
+    await page.click('#mailCompose');
+    await page.click('#mailPickTo');
+    await page.locator('.contact-option').first().click();
+    await page.click('#mailMoreContacts');
+    await page.locator('.contact-option').nth(22).click();
+    await page.fill('#mailContactQuery', '王芳');
+    await page.locator('.contact-option').filter({hasText: '王芳'}).click();
+    assert.equal(await page.innerText('#mailSelectedCount'), '3');
+    await page.click('#mailPickDone');
+    await page.fill('#mailSubject', '不应出现在浏览器地址中');
+    await page.fill('#mailBody', '测试长列表存稿');
+    await page.locator('#mailSaveState').filter({hasText: '已保存'}).waitFor();
+    assert.equal(await page.locator('.mail-row').count(), 36);
+    assert.equal(await page.getAttribute('.mail-row[aria-current]', 'data-id'), 'sent36');
+    assert.equal(await top(), before);
+    assert.equal(lists.length, requests);
+    assert.deepEqual(saves.at(-1).to, [contacts[0].email, contacts[22].email, contacts[10].email]);
+    assert.deepEqual(searches.slice(0, 2), [0, 1]);
+    assert.equal(new URL(page.url()).search, '?folder=sent&message=sent36');
+    await page.click('#mailSave');
+    await page.waitForSelector('#mailComposer', {state: 'hidden'});
+    assert.equal(lists.length, requests);
+    await page.reload();
+    await page.locator('#mailContent').filter({hasText: 'sent36'}).waitFor();
+    console.log('PASS 跨页选人、保存草稿、滚动位置与已选邮件、刷新恢复文件夹和阅读区');
+
+    await page.setViewportSize(mobile);
+    await page.goto('/mail?composeTo=11');
+    await page.locator('.mail-tag').filter({hasText: '王芳'}).waitFor();
+    assert.equal(new URL(page.url()).search, '');
+    await page.click('#mailClose');
+    await page.click('[data-id=inbox2]');
+    await page.waitForSelector('.mail-workspace.reading');
+    await page.goBack();
+    await page.waitForSelector('.mail-workspace:not(.reading)');
+    assert.equal(new URL(page.url()).pathname, '/mail');
+    await page.click('[data-id=inbox3]');
+    await page.click('#mailBack');
+    await page.waitForSelector('.mail-workspace:not(.reading)');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.close();
+    console.log('PASS 通讯录写信、手机系统后退与工具栏返回（模拟邮件接口）');
+}
+
+(async () => {
+    const browser = await chromium.launch({channel: 'chrome'});
+    try {
+        await mail(browser);
+        await chat(browser);
+        await conversations(browser);
+        assert.deepEqual(errors, []);
+    } finally { await browser.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1; });

@@ -30,7 +30,7 @@
                     <div class="draft-link">
                         <div class="receipt-title">
                             <strong th:text="${item.title}"></strong>
-                            <a class="panel-link" th:if="${readable.contains(item.id)}" th:href="@{/applications/{id}(id=${item.id})}">核对原单</a>
+                            <a class="panel-link" th:if="${readable.contains(item.id)}" th:href="@{/applications/{id}(id=${item.id},source='payments',paid=${paid},keyword=${keyword},page=${items.number})}">核对原单</a>
                         </div>
                         <span th:text="|${item.applicantName} · ${item.applicationNo} · ${@fmt.dateTime(item.completedAt)} 通过|"></span>
                         <span class="fulfillment-status" th:classappend="${record.stateClass}" th:text="${record.label}"></span>

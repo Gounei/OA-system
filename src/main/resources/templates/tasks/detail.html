@@ -74,10 +74,13 @@
                     </section>
                     <section class="work-history">
                         <h2 class="panel-title">任务进展</h2>
-                        <form th:action="${path}" method="post" th:if="${task.active}">
+                        <form th:action="${path}" method="post" th:if="${task.active or progressError != null}">
                             <input type="hidden" name="revision" th:value="${task.revision}">
-                            <textarea name="note" rows="2" maxlength="1000" required aria-label="进展内容" placeholder="记录进度、问题或结果"></textarea>
-                            <button class="btn btn-secondary btn-sm" type="submit" name="operation" value="comment">更新进展</button>
+                            <p th:if="${progressError}" id="progressError" class="field-error" role="alert" th:text="${progressError}"></p>
+                            <textarea name="note" rows="2" maxlength="1000" required aria-label="进展内容" placeholder="记录进度、问题或结果"
+                                      th:readonly="${!task.active}" th:autofocus="${progressError != null}"
+                                      th:attr="aria-describedby=${progressError != null ? 'progressError' : null}" th:text="${progressDraft}"></textarea>
+                            <button th:if="${task.active}" class="btn btn-secondary btn-sm" type="submit" name="operation" value="comment">更新进展</button>
                         </form>
                         <article th:each="log : ${detail.history}">
                             <header><b th:text="${log.actorName}"></b><span th:text="${log.action}"></span><time th:text="${@fmt.smartTime(log.createdAt)}"></time></header>

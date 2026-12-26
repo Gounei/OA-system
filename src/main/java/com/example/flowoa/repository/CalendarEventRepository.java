@@ -48,6 +48,23 @@ public interface CalendarEventRepository extends JpaRepository<CalendarEvent, Lo
             """)
     List<Long> occupied(LocalDateTime since, LocalDateTime until, Long exclude);
 
+    interface Booking {
+        LocalDateTime getStartsAt();
+        LocalDateTime getEndsAt();
+        long getSeats();
+    }
+
+    // 资源管理员只能核对时段和占用人数，不返回会议标题、议程或参与名单。
+    @Query("""
+            select e.startsAt as startsAt, e.endsAt as endsAt, count(i.id) + 1 as seats
+            from CalendarEvent e left join MeetingInvite i on i.event = e
+            where e.room.id = :room and e.cancelled = false and e.endsAt > :now
+            group by e.id, e.startsAt, e.endsAt
+            having count(i.id) + 1 > :capacity
+            order by e.startsAt
+            """)
+    List<Booking> overCapacity(Long room, LocalDateTime now, int capacity, org.springframework.data.domain.Pageable page);
+
     boolean existsByRoomIdAndCancelledFalseAndEndsAtAfter(Long roomId, LocalDateTime after);
 
     @Query("""

@@ -88,7 +88,7 @@ class WorkspaceHomeTests {
         var desktop = service.desktop(user);
         assertThat(desktop.paths()).containsExactlyElementsOf(seven);
         assertThat(desktop.shortcuts(user.getRole())).extracting(e -> e.title())
-                .containsOnlyOnce("消息中心").doesNotContain("公告与制度");
+                .containsOnlyOnce("通知中心").doesNotContain("公告与制度");
         assertThat(desktop.entries()).extracting(e -> e.url()).containsOnlyOnce("/notifications")
                 .doesNotContain("/bulletins");
 

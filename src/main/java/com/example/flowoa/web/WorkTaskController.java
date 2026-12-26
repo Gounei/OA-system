@@ -161,8 +161,16 @@ public class WorkTaskController {
         try {
             tasks.change(user.getId(), id, revision, operation, note, form);
         } catch (BusinessException ex) {
-            if (!"edit".equals(operation)) throw ex;
+            if (!"edit".equals(operation) && !"comment".equals(operation)) throw ex;
+            // 重新查询会校验最新的参与人，转交后不能沿用旧页面的可见范围。
             var detail = tasks.detail(user.getId(), id, 0);
+            if ("comment".equals(operation)) {
+                model.addAttribute("progressDraft", note);
+                model.addAttribute("progressError", detail.task().isActive()
+                        ? revision != detail.task().getRevision() ? "任务有更新，请核对最新进展后重新提交。" : ex.getMessage()
+                        : "任务已结束，以下内容未提交，可复制保存。");
+                return renderDetail(detail, model);
+            }
             if (!detail.creator() || !detail.task().isActive()) throw ex;
             model.addAttribute("editForm", form);
             model.addAttribute("stale", revision != detail.task().getRevision());

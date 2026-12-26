@@ -215,7 +215,7 @@
                     notice.classList.remove('is-hidden');
                 }
                 if (Number.isInteger(chat) && !document.querySelector('#chat')) update('chat', chat);
-                if (feed && (count('unread') !== unread || document.querySelector('.week-strip [data-date]')?.dataset.date !== today)) {
+                if (feed && document.querySelector('.week-strip [data-date]')?.dataset.date !== today) {
                     refreshDesk = true;
                 }
                 update('unread', unread);
@@ -224,7 +224,9 @@
                 if (readAll) readAll.disabled = unread === 0;
                 if (queue?.isConnected && !queue.hasAttribute('aria-busy') && Number.isInteger(queueVersion)
                         && (refreshDesk || Number(queue.dataset.version) !== queueVersion)) {
-                    const page = await fetch('/dashboard?queueKind=' + encodeURIComponent(kind), { cache: 'no-store' });
+                    const full = refreshDesk;
+                    const path = full ? '/dashboard' : '/dashboard/queue';
+                    const page = await fetch(path + '?queueKind=' + encodeURIComponent(kind), { cache: 'no-store' });
                     if (!page.ok || page.redirected) return;
                     const doc = new DOMParser().parseFromString(await page.text(), 'text/html');
                     const next = doc.querySelector('.awaiting');
@@ -234,11 +236,12 @@
                     const queuedLink = queue.contains(active) ? active.getAttribute('href') : null;
                     const agenda = document.querySelector('.agenda');
                     const selected = agenda?.dataset.selected;
-                    if (selected) doc.querySelector('.agenda').dataset.selected = selected;
+                    if (selected && full) doc.querySelector('.agenda').dataset.selected = selected;
                     queue.replaceWith(next);
                     for (const selector of ['.welcome-copy', '.recent-wrap', '.agenda', '.figures', '.distribution']) {
                         const updated = doc.querySelector(selector);
-                        if (updated) document.querySelector(selector)?.replaceWith(updated);
+                        const old = document.querySelector(selector);
+                        if (updated && old && !old.isEqualNode(updated)) old.replaceWith(updated);
                     }
                     refreshDesk = false;
                     document.dispatchEvent(new Event('queueupdated'));

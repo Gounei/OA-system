@@ -34,6 +34,16 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     List<Notification> findByLinkAndType(String link, NotificationType type);
 
+    @Query("""
+            select n from Notification n
+            where n.type = com.example.flowoa.domain.NotificationType.TODO
+              and n.sourceType = 'APPLICATION' and n.sourceId = :appId
+              and (:taskId is null or n.approvalTaskId is null or n.approvalTaskId = :taskId)
+            """)
+    List<Notification> approvalReminders(Long appId, Long taskId);
+
+    List<Notification> findFirst100BySourceTypeIsNullAndLinkIsNotNullOrderById();
+
     long countByRecipientIdAndReadFalse(Long recipientId);
 
     Optional<Notification> findByIdAndRecipientId(Long id, Long recipientId);
@@ -47,6 +57,6 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     int deleteAllRead(@Param("recipientId") Long recipientId);
 
     @Modifying
-    @Query("update Notification n set n.read = true, n.link = null where n.recipient.id = :employeeId and n.link = :link")
-    void closeTaskLinks(Long employeeId, String link);
+    @Query("update Notification n set n.read = true, n.link = null where n.recipient.id = :employeeId and n.sourceType = 'TASK' and n.sourceId = :taskId")
+    void closeTaskLinks(Long employeeId, Long taskId);
 }

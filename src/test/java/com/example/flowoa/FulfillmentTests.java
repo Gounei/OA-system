@@ -143,11 +143,11 @@ class FulfillmentTests {
         tasks.saveAndFlush(task);
         var queue = "/payments?keyword=" + bill.getApplicationNo();
         var detail = "/applications/" + bill.getId();
-        assertThat(page(queue)).contains("历史付款待核实").doesNotContain("核对原单", detail + "\"");
+        assertThat(page(queue)).contains("历史付款待核实").doesNotContain("核对原单", "href=\"" + detail + "?source=payments");
         assertThatThrownBy(() -> service.detail(bill.getId(), finance.getId())).isInstanceOf(BusinessException.class);
         task.setStatus(TaskStatus.APPROVED);
         task.setHandledAt(LocalDateTime.now());
-        assertThat(page(queue)).contains("核对原单", "href=\"" + detail + "\"");
+        assertThat(page(queue)).contains("核对原单", "href=\"" + detail + "?source=payments");
         assertThat(service.detail(bill.getId(), finance.getId()).isCanReadFiles()).isFalse();
         payments.register(finance.getId(), bill.getId(), "FUL-PAY-02");
         assertThat(page(queue + "&paid=true")).contains("核对原单", "FUL-PAY-02").doesNotContain("历史付款待核实");

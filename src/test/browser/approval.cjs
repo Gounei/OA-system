@@ -233,7 +233,9 @@ async function checkCollaboration(browser, owner, manager, finance, admin) {
     const second = await submit(owner, '前加签与抄送回归');
     await manager.goto(second);
     await manager.click('#collaboration details:last-child summary');
-    await pick(manager, '#ccIds', '李娜');
+    await manager.locator('#copyForm .ts-control input').fill('李娜');
+    await manager.locator('#copyForm .option').filter({hasText: '李娜'}).click();
+    await manager.locator('#copyForm label').first().click();
     await manager.click('#copyForm button[type=submit]');
     await manager.locator('.flash-success').waitFor();
     await manager.click('#collaboration details:first-child summary');
@@ -741,6 +743,47 @@ async function checkDailyWork(owner, manager, admin) {
     console.log('PASS 日程选日、跨端任务与待办、筛选返回、消息批量已读、手机导航');
 }
 
+async function checkEmployeeIsolation(browser, admin) {
+    const other = await login(browser, 'admin2', 'admin123');
+    const save = '.form-main button[type=submit]';
+    const open = async page => {
+        await page.goto('/employees?keyword=finance2');
+        await page.locator('tbody tr').filter({hasText: '@finance2'}).locator('a[href$="/edit"]').click();
+    };
+    const assign = async value => {
+        await open(admin);
+        await admin.getByRole('link', {name: '任职与权限'}).click();
+        await admin.locator('select#role').evaluate((field, value) => field.tomselect.setValue(value), value);
+        await admin.click(save);
+        await admin.locator('.flash-success').waitFor();
+    };
+    try {
+        await other.setViewportSize({width: 390, height: 844});
+        await open(other);
+        assert.equal(await other.locator('main [name=role],main [name=password],main [name=enabled]').count(), 0);
+        assert.ok(await other.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        const phone = await other.inputValue('#phone');
+        await other.fill('#phone', '13900001111');
+        await assign('EMPLOYEE');
+        await other.click(save);
+        await other.locator('main [role=alert]').filter({hasText: '本次修改未保存'}).waitFor();
+        assert.equal(await other.inputValue('#phone'), '13900001111');
+        assert.match(await other.innerText('main .page-subtitle'), /普通员工/);
+        await other.click(save);
+        await other.locator('.flash-success').waitFor();
+        await open(other);
+        assert.match(await other.innerText('main .page-subtitle'), /普通员工/);
+        assert.equal(await other.inputValue('#phone'), '13900001111');
+        await other.fill('#phone', phone);
+        await other.click(save);
+        await other.locator('.flash-success').waitFor();
+        await assign('FINANCE');
+        console.log('PASS 员工档案分离、手机端过期表单保留输入、二次核对不恢复已撤销角色');
+    } finally {
+        await other.context().close();
+    }
+}
+
 async function checkOrganization(admin, owner, manager) {
     const pick = (selector, text) => admin.locator(selector).evaluate((field, text) => {
         const option = [...field.options].find(o => o.text.includes(text));
@@ -983,6 +1026,7 @@ async function check(browser) {
     assert.equal(await manager.locator('.pending-row').filter({hasText: oldTitle}).count(), 0);
     assert.equal(await count('pending'), sameCount);
     await checkWorkspace(owner, manager, finance);
+    await checkEmployeeIsolation(browser, admin);
     await checkCollaboration(browser, owner, manager, finance, admin);
     await checkChat(owner, manager, finance);
     await checkPlanner(owner, manager, finance);

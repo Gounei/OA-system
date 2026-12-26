@@ -8,6 +8,8 @@ final class MailModels {
 
     public record Address(String name, String email) {}
     public record Contact(long id, String name, String email, String department, String position) {}
+    public record DirectoryQuery(String q, int page) {}
+    public record DirectoryPage(List<Contact> contacts, boolean more) {}
     public record Attachment(String blobId, String name, String type, long size) implements java.io.Serializable {}
     public record Message(String id, String folder, List<Address> from, List<Address> to, List<Address> cc,
                           String subject, String preview, String date, boolean seen, boolean hasAttachment,

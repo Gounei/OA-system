@@ -5,8 +5,8 @@
     const workspace = app.querySelector('.mail-workspace');
     const narrow = matchMedia('(max-width: 760px)');
     const folders = {inbox: '收件箱', drafts: '草稿箱', sent: '已发送'};
-    const state = {folder: 'inbox', query: '', rows: [], current: null, unread: 0, contacts: []};
-    let composer, listRequest = 0, readRequest = 0, refreshTimer, searchTimer, toastTimer;
+    const state = {folder: 'inbox', query: '', rows: [], current: null, unread: 0, drafts: 0, total: 0};
+    let composer, edits = 0, listRequest = 0, readRequest = 0, refreshTimer, searchTimer, toastTimer;
 
     function element(tag, className, text) {
         const e = document.createElement(tag);
@@ -72,26 +72,28 @@
         return d.getFullYear() === today.getFullYear() ? formatDate.format(d) : d.toLocaleDateString('zh-CN');
     }
 
-    const name = person => state.contacts.find(c => c.email === person.email)?.name || person.name || person.email;
+    const name = person => person.name || person.email;
     const names = people => people.map(name).join('、');
     const fullNames = people => people.map(p => name(p) === p.email ? p.email : name(p) + ' <' + p.email + '>').join('，');
 
+    function buildRow(message) {
+        const row = element('button', 'mail-row');
+        row.dataset.id = message.id;
+        row.classList.toggle('unread', !message.seen && state.folder === 'inbox');
+        if (state.current?.id === message.id) row.setAttribute('aria-current', 'true');
+        const line = element('span', 'mail-line');
+        const title = names(state.folder === 'inbox' ? message.from : message.to);
+        line.append(element('strong', '', title || (state.folder === 'inbox' ? '未知发件人' : '未填写收件人')));
+        if (message.hasAttachment) line.append(icon('clip'));
+        line.append(element('time', '', date(message.date)));
+        row.append(line, element('span', 'mail-subject', message.subject || '（无主题）'),
+            element('span', 'mail-preview', message.preview || (message.hasAttachment ? '[附件]' : '')));
+        row.onclick = () => openMail(message);
+        return row;
+    }
+
     function renderRows() {
-        const rows = state.rows.map(message => {
-            const row = element('button', 'mail-row');
-            row.dataset.id = message.id;
-            row.classList.toggle('unread', !message.seen && state.folder === 'inbox');
-            if (state.current?.id === message.id) row.setAttribute('aria-current', 'true');
-            const line = element('span', 'mail-line');
-            const title = names(state.folder === 'inbox' ? message.from : message.to);
-            line.append(element('strong', '', title || (state.folder === 'inbox' ? '未知发件人' : '未填写收件人')));
-            if (message.hasAttachment) line.append(icon('clip'));
-            line.append(element('time', '', date(message.date)));
-            row.append(line, element('span', 'mail-subject', message.subject || '（无主题）'),
-                element('span', 'mail-preview', message.preview || (message.hasAttachment ? '[附件]' : '')));
-            row.onclick = () => openMail(message);
-            return row;
-        });
+        const rows = state.rows.map(buildRow);
         const active = document.activeElement?.dataset.id;
         $('mailList').replaceChildren(...rows);
         if (active) rows.find(row => row.dataset.id === active)?.focus({preventScroll: true});
@@ -111,8 +113,41 @@
         $('mailList').querySelector('[aria-current]')?.removeAttribute('aria-current');
     }
 
-    function selectFolder(folder) {
+    // 浏览器只记录文件夹和不透明的邮件编号。搜索词、收件地址和草稿内容不进入历史。
+    function setRoute(message, replace = false) {
+        const params = new URLSearchParams();
+        if (state.folder !== 'inbox') params.set('folder', state.folder);
+        if (message) params.set('message', message);
+        const url = location.pathname + (params.size ? '?' + params : '');
+        if (url === location.pathname + location.search) return;
+        history[replace ? 'replaceState' : 'pushState']({mailReader: !!message}, '', url);
+    }
+
+    function restoreRoute(initial = false) {
+        const params = new URLSearchParams(location.search);
+        const folder = Object.hasOwn(folders, params.get('folder')) ? params.get('folder') : 'inbox';
+        const id = params.get('message');
+        const message = folder !== 'drafts' && /^[A-Za-z0-9_-]{1,255}$/.test(id || '') ? id : null;
+        if (!initial && folder === state.folder) {
+            if (message) openMail({id: message}, false, true);
+            else closeReader();
+            return;
+        }
+        // 用户在手机直接打开一封邮件时也应能通过系统返回键回到列表。
+        const addList = initial && message && narrow.matches && !history.state?.mailReader;
+        selectFolder(folder, message, true, addList);
+        const contact = params.get('composeTo');
+        if (initial && /^[1-9]\d{0,18}$/.test(contact || '')) {
+            request('contacts/' + contact).then(person => {
+                if (!composer.isEditing()) composer.edit({to: [person]});
+            }).catch(e => toast(e.message));
+        }
+    }
+
+    function selectFolder(folder, message = null, restore = false, addList = false) {
         state.folder = folder;
+        if (addList) setRoute(null, true);
+        setRoute(message, restore && !addList);
         state.query = $('mailSearch').value = '';
         clearTimeout(searchTimer);
         app.querySelectorAll('[data-folder]').forEach(button => {
@@ -121,7 +156,7 @@
         });
         $('mailTitle').textContent = folders[folder];
         closeReader();
-        load(true);
+        load(true, false, false, message);
     }
 
     function listStatus(text) {
@@ -129,11 +164,53 @@
         $('mailListStatus').hidden = !text;
     }
 
-    async function load(reset = false, more = false, background = false) {
-        const requestId = ++listRequest;
+    function updateListStatus() {
+        $('mailTotal').textContent = state.total || '';
+        $('mailMore').hidden = state.rows.length >= state.total;
+        const empty = state.query ? '没有找到相关邮件' : {inbox: '收件箱为空', drafts: '暂无草稿', sent: '暂无已发送邮件'}[state.folder];
+        listStatus(state.rows.length ? '' : empty);
+    }
+
+    // 邮件服务器每次存稿都会分配新编号。只替换对应行，保留已加载范围和滚动锚点。
+    function onEdit({action, previous, message}) {
+        edits++;
+        const save = action === 'save';
+        state.drafts = Math.max(0, state.drafts + Number(save) - Number(!!previous));
+        badge('mailDrafts', state.drafts);
+        if (state.folder !== 'drafts' && !(state.folder === 'sent' && action === 'send')) return;
+        const pane = app.querySelector('.mail-scroll');
+        const list = $('mailList');
+        const top = pane.scrollTop;
+        const anchor = top && Array.from(list.children).find(row =>
+            row.dataset.id !== previous && row.getBoundingClientRect().bottom > pane.getBoundingClientRect().top);
+        const before = anchor && anchor.getBoundingClientRect().top;
+        const term = state.query.toLowerCase();
+        const include = message && message.folder === state.folder && (!term ||
+            [message.subject, message.preview, ...[...message.from, ...message.to, ...message.cc].flatMap(p => [p.name, p.email])]
+                .some(field => field?.toLowerCase().includes(term)));
+        const index = state.rows.findIndex(m => m.id === previous || m.id === message?.id);
+        if (index !== -1) {
+            list.children[index].remove();
+            state.rows.splice(index, 1);
+            state.total--;
+        }
+        if (include) {
+            list.prepend(buildRow(message));
+            state.rows.unshift(message);
+            state.total++;
+        }
+        if (state.folder === 'drafts' && !term) state.total = state.drafts;
+        updateListStatus();
+        if (anchor) pane.scrollTop += anchor.getBoundingClientRect().top - before;
+    }
+
+    async function load(reset = false, more = false, background = false, message = null) {
+        const requestId = ++listRequest, revision = edits;
         const offset = more ? state.rows.length : 0;
         if (reset) {
+            $('mailList').inert = false;
             state.rows = [];
+            state.total = 0;
             $('mailTotal').textContent = '';
             $('mailList').replaceChildren();
             $('mailMore').hidden = true;
@@ -146,17 +223,23 @@
         try {
             const page = await request('messages?' + query);
             if (listRequest !== requestId) return;
+            if (revision !== edits && state.folder !== 'inbox') {
+                // 与存稿并发的查询可能仍返回旧草稿。重读同一页，不覆盖本地已确认的修改。
+                return load(reset, more, background, message);
+            }
             const unique = new Map((more ? state.rows : []).concat(page.messages).map(m => [m.id, m]));
             state.rows = Array.from(unique.values());
             state.unread = page.unread;
             badge('mailUnread', page.unread);
-            badge('mailDrafts', page.drafts);
-            $('mailTotal').textContent = page.total || '';
-            $('mailMore').hidden = state.rows.length >= page.total;
+            if (revision === edits) {
+                state.drafts = page.drafts;
+                badge('mailDrafts', state.drafts);
+            }
+            state.total = page.total;
             renderRows();
-            const empty = state.query ? '没有找到相关邮件' : {inbox: '收件箱为空', drafts: '暂无草稿', sent: '暂无已发送邮件'}[state.folder];
-            listStatus(state.rows.length ? '' : empty);
-            if (reset && !narrow.matches && state.folder !== 'drafts' && state.rows[0]?.seen) openMail(state.rows[0], true);
+            updateListStatus();
+            if (message) openMail({id: message}, false, true);
+            else if (reset && !narrow.matches && state.folder !== 'drafts' && state.rows[0]?.seen) openMail(state.rows[0], true);
         } catch (error) {
             if (listRequest !== requestId) return;
             if (!state.rows.length) listStatus(error.message);
@@ -169,16 +252,18 @@
         }
     }
 
-    async function openMail(row, preview = false) {
+    async function openMail(row, preview = false, restoring = false) {
         if (row.folder === 'drafts' && composer.active(row.id)) return;
         const serial = ++readRequest;
         try {
             const m = await request('messages/' + encodeURIComponent(row.id));
             if (serial !== readRequest) return;
+            if (m.folder !== state.folder) throw new Error('邮件已移动，请刷新列表');
             if (m.folder === 'drafts') {
                 composer.edit(m);
                 return;
             }
+            if (!preview && !restoring) setRoute(m.id, !!history.state?.mailReader);
             state.current = m;
             if (!preview) workspace.classList.add('reading');
             $('mailReader').hidden = false;
@@ -214,7 +299,12 @@
             renderRows();
             if (!preview && !m.seen && m.folder === 'inbox') await mark(m, true);
         } catch (error) {
-            if (serial === readRequest) toast(error.message);
+            if (serial !== readRequest) return;
+            if (restoring) {
+                closeReader();
+                setRoute(null, true);
+            }
+            toast(error.message);
         }
     }
 
@@ -244,33 +334,41 @@
         try {
             const session = await request('session');
             state.self = session.self;
-            state.contacts = session.contacts;
             app.dataset.mode = session.mode;
             app.dataset.address = session.self.email;
             $('mailOwner').textContent = session.self.name;
             $('mailAddress').textContent = session.self.email;
             $('mailOffline').hidden = true;
             workspace.hidden = false;
-            composer = createMailComposer({$, state, request, toast, icon, element, size, fullNames, date,
-                refresh: () => load(false, false, true)});
+            composer = createMailComposer({$, state, request, toast, icon, element, size, fullNames, date, onEdit});
             $('mailCompose').onclick = () => composer.edit();
             $('mailReply').onclick = () => composer.respond(state.current, 'reply');
             $('mailReplyAll').onclick = () => composer.respond(state.current, 'all');
             $('mailForward').onclick = () => composer.respond(state.current, 'forward');
-            $('mailBack').onclick = closeReader;
+            $('mailBack').onclick = () => {
+                if (history.state?.mailReader) history.back();
+                else {
+                    closeReader();
+                    setRoute(null, true);
+                }
+            };
             $('mailMark').onclick = () => mark(state.current, !state.current.seen);
             $('mailMore').onclick = () => load(false, true);
             $('mailRefresh').onclick = () => load();
             app.querySelectorAll('[data-folder]').forEach(button => button.onclick = () => selectFolder(button.dataset.folder));
             $('mailSearch').oninput = () => {
+                // 不让用户在防抖间隔内点开马上会被旧查询覆盖的邮件。
                 clearTimeout(searchTimer);
-                searchTimer = setTimeout(() => {
-                    state.query = $('mailSearch').value.trim();
-                    closeReader();
-                    load(true);
-                }, 280);
+                listRequest++;
+                $('mailList').inert = true;
+                $('mailMore').disabled = true;
+                state.query = $('mailSearch').value.trim();
+                closeReader();
+                setRoute(null, true);
+                searchTimer = setTimeout(() => load(true), 280);
             };
-            selectFolder('inbox');
+            window.addEventListener('popstate', () => restoreRoute());
+            restoreRoute(true);
             setInterval(() => {
                 if (!document.hidden && !state.query && state.rows.length <= 30 && !composer.isEditing()) load(false, false, true);
             }, 30000);

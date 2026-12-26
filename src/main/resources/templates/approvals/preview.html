@@ -1,0 +1,5 @@
+<section xmlns:th="http://www.thymeleaf.org" data-approval-preview th:with="app=${view.application}"
+         th:data-actor="${loginUser.id}" th:data-id="${app.id}" th:data-task="${view.actionableTaskId}" th:data-signer="${canAddSigner}">
+    <th:block th:replace="~{applications/fragments/document :: body}"></th:block>
+    <th:block th:replace="~{applications/fragments/actions :: decision}"></th:block>
+</section>

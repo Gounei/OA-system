@@ -1,11 +1,13 @@
 'use strict';
-function createMailComposer({$, state, request, toast, icon, element, size, fullNames, date, refresh}) {
+function createMailComposer({$, state, request, toast, icon, element, size, fullNames, date, onEdit}) {
     const box = $('mailComposer'), picker = $('mailPicker'), suggestions = $('mailSuggestions');
     const inputs = {to: $('mailTo'), cc: $('mailCc')};
     let draft, timer, busy = false, picking, chosen, matches = [], highlight = 0;
     const address = p => p.email.toLowerCase();
-    const find = email => state.contacts.find(person => address(person) === email.toLowerCase());
-    const personName = p => find(p.email)?.name || p.name || p.email;
+    const personName = p => p.name || p.email;
+    let directoryRows = [], nextPage = 0, directoryVersion = 0, searchTimer, suggestionTimer, suggestionVersion = 0;
+    const resolving = {};
+    let validating = false;
     const uid = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16)).join('-');
     function error(message = '') {
         $('mailEditError').textContent = message;
@@ -25,6 +27,11 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
             body: $('mailBody').value, to: draft.to.map(address), cc: draft.cc.map(address),
             blobs: draft.files.map(file => file.blobId)};
     }
+    function summary(folder) {
+        return {folder, to: [...draft.to], cc: [...draft.cc], from: [state.self], subject: $('mailSubject').value,
+            preview: $('mailBody').value.slice(0, 250), seen: true, date: new Date().toISOString(),
+            hasAttachment: draft.files.length > 0};
+    }
     function empty() {
         const m = payload();
         return !m.draftId && !m.subject && !m.body && !m.to.length && !m.cc.length && !m.blobs.length;
@@ -36,7 +43,7 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
         if (!draft || draft.uploading) return;
         while (draft?.saving) await draft.saving;
         if (!draft || draft.saved === draft.revision || empty()) return;
-        const version = draft.revision;
+        const version = draft.revision, previous = draft.id, message = summary('drafts');
         const files = [...draft.files];
         $('mailSaveState').textContent = '正在保存…';
         draft.saving = request('drafts', 'POST', payload()).then(result => {
@@ -46,7 +53,7 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
                 if (result.attachments[index]) Object.assign(file, result.attachments[index]);
             });
             $('mailSaveState').textContent = version === draft.revision && !pendingText() ? '已保存' : '';
-            refresh();
+            onEdit({action: 'save', previous, message: {...message, id: result.id}});
         }).catch(e => {
             $('mailSaveState').textContent = '保存失败';
             throw e;
@@ -65,7 +72,8 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
         suggestions.hidden = true;
         draft = null;
         setBusy(false);
-        refresh();
+        clearTimeout(suggestionTimer);
+        suggestionVersion++;
     }
     function confirmAction(title, action) {
         const dialog = $('mailConfirm');
@@ -82,18 +90,21 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
     }
 
     async function complete(action) {
-        if (!draft || busy) return false;
+        if (!draft || busy || validating) return false;
         if (draft.uploading) { error('附件正在上传，请稍候'); return false; }
         const discard = action === 'discard', send = action === 'send';
         error();
         if (!discard) {
-            for (const key of ['to', 'cc']) {
-                if (!acceptText(key)) {
-                    inputs[key].focus();
-                    error('请核对收件人，从通讯录选择已开通邮箱的同事');
-                    return false;
+            validating = true;
+            try {
+                for (const key of ['to', 'cc']) {
+                    if (!await acceptText(key)) {
+                        inputs[key].focus();
+                        error('请核对收件人，从通讯录选择已开通邮箱的同事');
+                        return false;
+                    }
                 }
-            }
+            } finally { validating = false; }
         }
         if (send && !draft.to.length) {
             inputs.to.focus();
@@ -111,10 +122,14 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
         try {
             while (draft?.saving) await draft.saving;
             if (discard) {
-                if (draft.id) await request('drafts/' + encodeURIComponent(draft.id), 'DELETE');
+                if (draft.id) {
+                    await request('drafts/' + encodeURIComponent(draft.id), 'DELETE');
+                    onEdit({action: 'discard', previous: draft.id});
+                }
             } else if (send) {
                 $('mailSaveState').textContent = '正在发送…';
-                await request('send', 'POST', payload());
+                const result = await request('send', 'POST', payload());
+                onEdit({action: 'send', previous: draft.id, message: {...summary('sent'), id: result.id}});
                 toast('邮件已发送');
             } else {
                 await save();
@@ -147,7 +162,7 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
         return true;
     }
     async function edit(message) {
-        if (busy) return;
+        if (busy || validating) return;
         if (draft) {
             if (!message || (message.id && message.id === draft.id)) return restore();
             if (!await complete('save')) return;
@@ -239,28 +254,42 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
         renderTags();
         changed();
     }
+    // 失焦与点击发送通常会连续触发。复用同一份解析请求，避免重复写入或串到下一封草稿。
     function acceptText(kind) {
-        const value = inputs[kind].value.trim();
+        const input = inputs[kind], value = input.value.trim(), editing = draft;
         if (!value) return true;
-        const selected = [];
-        for (const text of value.split(/[,;，；、\s]+/).filter(Boolean)) {
-            const people = state.contacts.filter(p => p.name === text || address(p) === text.toLowerCase());
-            if (people.length !== 1) return false;
-            selected.push(people[0]);
-        }
-        add(kind, selected);
-        return true;
-    }
-    function filtered(query) {
-        const term = query.toLowerCase().trim();
-        return state.contacts.filter(p => [p.name, p.email, p.department, p.position].some(s => s?.toLowerCase().includes(term)));
+        const pending = resolving[kind];
+        if (pending?.editing === editing && pending.value === value) return pending.task;
+        const terms = value.split(/[,;，；、\s]+/).filter(Boolean);
+        const task = request('contacts/resolve', 'POST', terms).then(people => {
+            if (draft !== editing || value !== input.value.trim()) return false;
+            add(kind, people);
+            return true;
+        }).catch(() => false).finally(() => {
+            if (resolving[kind]?.task === task) delete resolving[kind];
+        });
+        resolving[kind] = {task, value, editing};
+        return task;
     }
 
     function suggest(kind) {
-        const input = inputs[kind];
-        const q = input.value.trim();
-        if (!q) { suggestions.hidden = true; return; }
-        matches = filtered(q).slice(0, 8);
+        const input = inputs[kind], q = input.value.trim(), version = ++suggestionVersion;
+        suggestions.hidden = true;
+        clearTimeout(suggestionTimer);
+        if (!q) return;
+        suggestionTimer = setTimeout(async () => {
+            try {
+                const result = await request('contacts/search', 'POST', {q, page: 0});
+                if (version !== suggestionVersion || document.activeElement !== input || q !== input.value.trim()) return;
+                matches = result.contacts.slice(0, 8);
+                renderSuggestions(kind, input);
+            } catch (e) {
+                if (version === suggestionVersion && document.activeElement === input) error(e.message);
+            }
+        }, 160);
+    }
+
+    function renderSuggestions(kind, input) {
         highlight = 0;
         suggestions.replaceChildren();
         matches.forEach((p, index) => {
@@ -280,7 +309,11 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
         input.oninput = e => {
             if (e.isComposing) return;
             $('mailSaveState').textContent = '';
-            if (/[,;，；、\s]$/.test(input.value) && acceptText(kind)) return;
+            if (/[,;，；、\s]$/.test(input.value)) {
+                suggestions.hidden = true;
+                acceptText(kind);
+                return;
+            }
             suggest(kind);
         };
         input.onblur = () => {
@@ -301,7 +334,9 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
             } else if (e.key === 'Enter') {
                 e.preventDefault();
                 if (!suggestions.hidden && matches.length) add(kind, [matches[highlight]]);
-                else if (!acceptText(kind)) error('请从通讯录选择同事');
+                else Promise.resolve(acceptText(kind)).then(valid => {
+                    if (!valid && document.activeElement === input) error('请从通讯录选择同事');
+                });
             } else if (e.key === 'Backspace' && !input.value && draft[kind].length) {
                 draft[kind].pop();
                 renderTags();
@@ -315,8 +350,37 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
         chosen = new Map(draft[kind].map(p => [address(p), p]));
         $('mailPickTitle').textContent = kind === 'to' ? '选择收件人' : '选择抄送人';
         $('mailContactQuery').value = '';
-        renderDirectory();
         picker.showModal();
+        loadDirectory();
+    }
+
+    async function loadDirectory(append = false) {
+        clearTimeout(searchTimer);
+        const version = ++directoryVersion;
+        const q = $('mailContactQuery').value.trim();
+        const page = append ? nextPage : 0;
+        if (!append) {
+            directoryRows = [];
+            nextPage = null;
+            renderDirectory();
+            $('mailOptions').replaceChildren(element('p', 'mail-empty', '正在加载…'));
+        } else {
+            $('mailMoreContacts').disabled = true;
+        }
+        try {
+            const result = await request('contacts/search', 'POST', {q, page});
+            if (!picker.open || version !== directoryVersion) return;
+            directoryRows.push(...result.contacts);
+            nextPage = result.more ? page + 1 : null;
+            renderDirectory();
+        } catch (e) {
+            if (!picker.open || version !== directoryVersion) return;
+            const retry = element('button', 'mail-text', e.message + '，点击重试');
+            retry.onclick = () => loadDirectory(append);
+            if (append) $('mailMoreContacts').replaceWith(retry);
+            else $('mailOptions').replaceChildren(retry);
+            retry.id = 'mailMoreContacts';
+        }
     }
 
     function renderDirectory() {
@@ -326,7 +390,7 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
         options.replaceChildren();
         selected.replaceChildren();
         let department;
-        for (const p of filtered($('mailContactQuery').value)) {
+        for (const p of directoryRows) {
             if (department !== p.department) {
                 department = p.department;
                 options.append(element('h3', '', department));
@@ -344,6 +408,12 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
             info.append(element('small', '', p.email));
             row.append(input, info);
             options.append(row);
+        }
+        if (nextPage != null) {
+            const more = element('button', 'mail-text', '加载更多同事');
+            more.id = 'mailMoreContacts';
+            more.onclick = () => loadDirectory(true);
+            options.append(more);
         }
         if (!options.childElementCount) options.append(element('p', 'mail-empty', '没有找到同事'));
         options.scrollTop = scroll;
@@ -408,7 +478,12 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
     $('mailShowCc').onclick = () => { setCc(true); inputs.cc.focus(); };
     $('mailPickTo').onclick = () => openPicker('to');
     $('mailPickCc').onclick = () => openPicker('cc');
-    $('mailContactQuery').oninput = renderDirectory;
+    $('mailContactQuery').oninput = () => {
+        clearTimeout(searchTimer);
+        directoryVersion++;
+        $('mailOptions').replaceChildren(element('p', 'mail-empty', '正在查询…'));
+        searchTimer = setTimeout(loadDirectory, 180);
+    };
     $('mailPickClose').onclick = $('mailPickCancel').onclick = () => picker.close();
     $('mailPickDone').onclick = () => {
         draft[picking] = [];

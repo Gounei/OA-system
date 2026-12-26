@@ -29,6 +29,7 @@ class MailAccountsTest {
     private final MailService mail = mock(MailService.class);
     private final MockEnvironment env = new MockEnvironment();
     private final MailAccounts accounts = new MailAccounts(employees, mail, env);
+    private final MailDirectory directory = new MailDirectory(employees, accounts);
     private final Employee admin = employee(1, "admin", "管理部");
     private final Employee staff = employee(9, "zhangwei", "产品部");
 
@@ -48,9 +49,11 @@ class MailAccountsTest {
         var disabled = employee(8, "finance2", "财务部");
         disabled.setEnabled(false);
         var unlinked = employee(13, "newuser", "技术部");
-        when(employees.directory()).thenReturn(List.of(admin, disabled, staff, unlinked));
-        assertThat(accounts.contacts()).extracting(MailModels.Contact::email)
-                .containsExactly("zhangwei@flowoa.test", "oa-admin@flowoa.test");
+        assertThat(directory.available(new OaUserDetails(admin), List.of(admin, disabled, staff, unlinked)))
+                .containsOnlyKeys(9L, 1L).containsEntry(9L, "zhangwei@flowoa.test").containsEntry(1L, "oa-admin@flowoa.test");
+        assertThat(directory.recipient(9).email()).isEqualTo("zhangwei@flowoa.test");
+        assertThat(directory.available(new OaUserDetails(unlinked), List.of(staff))).isEmpty();
+        assertThatThrownBy(() -> directory.recipient(13)).isInstanceOf(MailException.class);
         admin.setEmail("admin@flowoa.test");
         var credentials = accounts.current(new OaUserDetails(admin));
         assertThat(credentials.address()).isEqualTo("oa-admin@flowoa.test");
@@ -62,15 +65,15 @@ class MailAccountsTest {
     void disabledReassignedOrOutdatedSessionsFailClosed() {
         var oldSession = new OaUserDetails(staff);
         staff.setEnabled(false);
-        when(employees.directory()).thenReturn(List.of(staff));
-        assertThat(accounts.contacts()).isEmpty();
+        assertThat(directory.available(new OaUserDetails(admin), List.of(staff))).isEmpty();
+        assertThatThrownBy(() -> directory.recipient(9)).isInstanceOf(MailException.class);
         assertThatThrownBy(() -> accounts.current(oldSession)).isInstanceOf(MailException.class);
         staff.setEnabled(true);
         assertThatThrownBy(() -> accounts.current(oldSession)).isInstanceOf(MailException.class);
         var reassigned = employee(99, "zhangwei", "客服部");
         assertThatThrownBy(() -> accounts.current(new OaUserDetails(reassigned))).isInstanceOf(MailException.class);
-        when(employees.directory()).thenReturn(List.of(reassigned));
-        assertThat(accounts.contacts()).isEmpty();
+        assertThat(directory.available(new OaUserDetails(admin), List.of(reassigned))).isEmpty();
+        assertThatThrownBy(() -> directory.recipient(99)).isInstanceOf(MailException.class);
     }
 
     @Test
@@ -89,7 +92,7 @@ class MailAccountsTest {
                 """);
         assertThatThrownBy(() -> accounts.current(actor)).isInstanceOf(MailException.class);
         when(mail.status()).thenReturn(new MailService.Status("unavailable", "external", "example.org"));
-        assertThatThrownBy(accounts::contacts).isInstanceOf(MailException.class);
+        assertThatThrownBy(accounts::directory).isInstanceOf(MailException.class);
     }
 
     @Test

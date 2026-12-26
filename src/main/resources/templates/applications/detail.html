@@ -3,16 +3,16 @@
 <head th:replace="~{fragments/layout :: head('申请详情')}"></head>
 <body class="detail-page">
 <div class="app-shell">
-    <aside th:replace="~{fragments/layout :: sidebar('applications')}"></aside>
+    <aside th:replace="~{fragments/layout :: sidebar(${origin.section})}"></aside>
     <div class="main-area">
         <header th:replace="~{fragments/layout :: topbar('申请详情')}"></header>
         <main class="page-content" th:with="app=${view.application}">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
             <div class="detail-tools">
-                <a class="back-link" th:href="@{${backToList}}">
+                <a class="back-link" th:href="@{${origin.href}}">
                     <svg class="icon"><use href="/icons.svg#arrow-left"></use></svg>
-                    返回申请列表
+                    <span th:text="|返回${origin.label}|">返回申请列表</span>
                 </a>
                 <a class="panel-link follow-task" th:href="@{/tasks/new(applicationId=${app.id})}">创建跟进任务</a>
                 <button type="button" class="print-action" id="printRequest">打印单据</button>
@@ -25,197 +25,20 @@
             </div>
 
             <div class="detail-layout">
-                <div class="detail-content">
-                    <section class="panel detail-hero">
-                        <div class="detail-no">
-                            <span th:text="${app.type.label}">出差申请</span>
-                            <span>申请编号 <span class="mono" th:text="${app.applicationNo}">OA2026122500005</span></span>
-                        </div>
-                        <div class="detail-title-row">
-                            <h1 th:text="${app.title}">上海客户需求调研</h1>
-                            <div class="detail-status">
-                                <span class="badge badge-amber" th:if="${app.priority.name() == 'URGENT'}">加急</span>
-                                <span class="status-label" th:classappend="${app.status.badgeClass}" th:text="${app.status.label}">审批中</span>
-                            </div>
-                        </div>
-                        <div class="detail-meta-row">
-                            <span th:text="${app.applicantName} + ' · ' + ${app.applicantDepartment}">王芳 · 产品部</span>
-                            <span th:text="${@fmt.smartTime(app.createdAt)} + ' 提交'">今天 10:20 提交</span>
-                            <span th:text="'共 ' + ${app.totalSteps} + ' 级审批'">共 2 级审批</span>
-                            <span th:if="${fulfillment != null}">办理进度
-                                <span class="fulfillment-status" th:classappend="${fulfillment.stateClass}" th:text="${fulfillment.label}"></span>
-                            </span>
-                        </div>
-                        <div class="detail-hero-amount" th:if="${app.amount != null}">
-                            <span>申请金额</span>
-                            <strong><small>¥</small><span th:text="${@fmt.money(app.amount)}">1,860.50</span></strong>
-                        </div>
-                        <div class="detail-hero-amount" th:if="${app.amount == null and app.startDate != null}">
-                            <span th:text="${@fmt.date(app.startDate)} + ' 至 ' + ${@fmt.date(app.endDate)}">2026-01-01 至 2026-01-03</span>
-                            <strong><span th:text="${@fmt.days(app.startDate, app.endDate)}">3</span><small> 天</small></strong>
-                        </div>
-                    </section>
-
-                    <section class="panel" id="execution" th:if="${progress != null}">
-                        <div class="detail-section">
-                            <div class="detail-section-head">
-                                <h2 th:text="${progress.seal ? '用印登记' : '采购收货'}"></h2>
-                                <strong th:text="${progress.state}"></strong>
-                            </div>
-                            <p th:if="${progress.seal}" th:text="|批准版本　${progress.version}|"></p>
-                            <div class="batch" th:each="item : ${progress.items}">
-                                <span th:text="${item.label}"></span>
-                                <strong th:text="|已登记 ${item.used} / ${item.approved}　剩余 ${item.remaining()}|"></strong>
-                                <form th:if="${progress.authorized and item.remaining() > 0}" method="post"
-                                      th:action="@{/applications/{id}/record(id=${app.id})}"
-                                      data-action="确认登记" data-confirm="请核对本次数量和凭据编号。登记后原记录将永久保留。">
-                                    <input type="hidden" name="line" th:value="${item.index}">
-                                    <input type="hidden" name="version" th:if="${progress.seal}" th:value="${progress.version}">
-                                    <div class="form-field"><input name="reference" type="text" required maxlength="64"
-                                         pattern="[0-9A-Za-z_\-]+" aria-label="批次编号" th:placeholder="${progress.seal ? '登记编号' : '收货批次编号'}"></div>
-                                    <div class="form-field"><input name="quantity" type="number" min="1" th:max="${item.remaining()}" required aria-label="数量" placeholder="数量"></div>
-                                    <button class="btn btn-primary" th:text="${progress.seal ? '登记用印' : '确认收货'}"></button>
-                                </form>
-                            </div>
-                            <p class="batch-note" th:each="entry : ${progress.records}"
-                               th:text="|${@fmt.dateTime(entry.recordedAt)} · ${entry.actorName} · ${progress.items.get(entry.lineIndex).label} × ${entry.quantity} · ${entry.referenceNo}|"></p>
-                        </div>
-                    </section>
-                    <section class="panel">
-                        <div class="detail-section">
-                            <div class="detail-section-head">
-                                <h2>申请事由</h2>
-                            </div>
-                            <div class="reason-box" th:text="${app.reason}">申请事由正文</div>
-                            <th:block th:replace="~{applications/fragments/summary :: business}"></th:block>
-                        </div>
-                        <div class="detail-section">
-                            <div class="detail-section-head">
-                                <h2>申请信息</h2>
-                            </div>
-                            <div class="info-grid">
-                                <div class="info-item">
-                                    <span class="info-label">申请人</span>
-                                    <span class="info-value" th:text="${app.applicantName}">张伟</span>
-                                </div>
-                                <div class="info-item">
-                                    <span class="info-label">所属部门</span>
-                                    <span class="info-value" th:text="${app.applicantDepartment}">技术部</span>
-                                </div>
-                                <div class="info-item">
-                                    <span class="info-label">岗位</span>
-                                    <span class="info-value" th:text="${app.applicantPosition}">Java 开发工程师</span>
-                                </div>
-                                <div class="info-item">
-                                    <span class="info-label">申请类型</span>
-                                    <span class="info-value" th:text="${app.type.label}">费用报销</span>
-                                </div>
-                                <div class="info-item">
-                                    <span class="info-label">紧急程度</span>
-                                    <span class="info-value" th:text="${app.priority.label}">普通</span>
-                                </div>
-                                <div class="info-item">
-                                    <span class="info-label">提交时间</span>
-                                    <span class="info-value" th:text="${@fmt.dateTime(app.createdAt)}">2026-12-23 10:20</span>
-                                </div>
-                            </div>
-                            <div class="info-grid" th:if="${app.startDate != null}">
-                                <div class="info-item">
-                                    <span class="info-label">开始日期</span>
-                                    <span class="info-value" th:text="${@fmt.date(app.startDate)}">2027-01-01</span>
-                                </div>
-                                <div class="info-item">
-                                    <span class="info-label">结束日期</span>
-                                    <span class="info-value" th:text="${@fmt.date(app.endDate)}">2027-01-03</span>
-                                </div>
-                                <div class="info-item">
-                                    <span class="info-label">申请天数</span>
-                                    <span class="info-value" th:text="${@fmt.days(app.startDate, app.endDate)} + ' 天（按自然日计算）'">3 天</span>
-                                </div>
-                            </div>
-                        </div>
-                    </section>
-
-                    <section class="panel">
-                        <div class="detail-section">
-                            <div class="detail-section-head">
-                                <h2>审批进度</h2>
-                                <small th:text="${app.status.name() == 'PENDING' ? '当前第 ' + app.currentStep + ' / ' + app.totalSteps + ' 级' : '共 ' + app.totalSteps + ' 级审批'}">当前第 1 / 2 级</small>
-                            </div>
-                            <div class="route-proof" th:if="${app.flowRevision != null}">
-                                <strong th:text="${app.routeNote}"></strong>
-                                <span th:text="|流程 V${app.flowRevision} · ${@fmt.dateTime(app.flowPublishedAt)} 发布|"></span>
-                            </div>
-                            <ol class="timeline">
-                                <li class="timeline-item" th:each="stage : ${view.stages}" th:with="task=${stage.first},status=${stage.status}"
-                                    th:classappend="${status.name() == 'APPROVED'} ? ' done' : (${status.name() == 'REJECTED'} ? ' rejected' : (${status.name() == 'PENDING'} ? ' current' : ''))">
-                                    <span class="timeline-dot" aria-hidden="true"></span>
-                                    <div class="timeline-body">
-                                        <div class="timeline-head">
-                                            <h3>
-                                                <span th:text="${task.stepName}"></span>
-                                                <small th:if="${task.joint}" th:text="${task.approver == null ? '全员会签' : '会签 ' + stage.approved + '/' + stage.members.size()}"></small>
-                                            </h3>
-                                            <span th:class="${status.badgeClass}" th:text="${status.name() == 'WAITING' and task.activatedAt != null ? '已暂停' : status.label}">待审批</span>
-                                        </div>
-                                        <div class="joint-records" th:if="${stage.members.size() > 1}">
-                                            <div th:each="vote : ${stage.members}" class="joint-vote">
-                                                <strong th:text="${vote.approver.fullName}"></strong>
-                                                <span th:text="${vote.status.name() == 'WAITING' ? '待恢复' : vote.status.label}"></span>
-                                                <span th:if="${vote.handledAt != null}" th:text="${@fmt.dateTime(vote.handledAt)}"></span>
-                                                <p th:if="${vote.comment != null}" th:text="${vote.comment}"></p>
-                                            </div>
-                                        </div>
-                                        <th:block th:if="${stage.members.size() == 1}">
-                                            <div class="timeline-meta">
-                                                <span th:if="${task.approver != null}">
-                                                    <strong th:text="${task.approver.fullName}">周启航</strong> · <span th:text="${task.approverRole.label}">部门经理</span>
-                                                </span>
-                                                <span th:if="${task.approver == null}"
-                                                      th:text="${task.status.name() == 'PENDING' ? '等待' + task.approverRole.label + '处理' : task.approverRole.label}"></span>
-                                                <span th:if="${task.handledAt != null}">
-                                                    <span th:text="${@fmt.dateTime(task.handledAt)}">2026-12-24 09:30</span>
-                                                </span>
-                                            </div>
-                                            <div class="timeline-waiting" th:if="${task.activatedAt != null and task.status.name() == 'PENDING'}"
-                                                 th:text="|${@fmt.dateTime(task.activatedAt)} 开始等待审批|"></div>
-                                            <div class="timeline-waiting" th:if="${task.status.name() == 'WAITING' and task.activatedAt != null}">前加签中，当前审批暂停</div>
-                                            <div class="timeline-comment" th:if="${task.extra}" th:text="|${task.requestedBy} 发起${task.addPosition == 'BEFORE' ? '前加签' : '后加签'} · ${task.addReason}|"></div>
-                                            <div class="timeline-comment" th:if="${task.comment != null and task.comment != ''}">
-                                                <strong th:text="${task.status.name() == 'REJECTED' ? '驳回意见：' : '审批意见：'}">审批意见：</strong>
-                                                <span th:text="${task.comment}">同意。</span>
-                                            </div>
-                                        </th:block>
-                                    </div>
-                                </li>
-                            </ol>
-                        </div>
-                    </section>
-                </div>
+                <th:block th:replace="~{applications/fragments/document :: body}"></th:block>
 
                 <aside class="side-stack">
                     <div class="action-card" id="decision" th:if="${view.actionableTaskId != null}">
                         <div class="action-card-head">
                             <h3>待您审批</h3>
                         </div>
-                        <form th:action="@{/approvals/tasks/{id}/decide(id=${view.actionableTaskId})}" method="post" data-decision-form>
-                            <label for="comment">审批意见</label>
-                            <div class="decision-note">
-                                <textarea id="comment" name="comment" maxlength="500"
-                                          placeholder="通过时选填，退回或驳回时必填"></textarea>
-                            </div>
-                            <div class="decision-actions">
-                                <button type="submit" name="decision" value="approve" class="btn btn-success">
-                                    <svg class="icon"><use href="/icons.svg#check"></use></svg>
-                                    通过
-                                </button>
-                                <button type="submit" name="decision" value="return" data-comment-required="请说明需要补正的内容" class="btn btn-secondary">退回补正</button>
-                                <button type="submit" name="decision" value="reject" data-comment-required="请填写驳回原因" class="btn btn-danger">
-                                    <svg class="icon"><use href="/icons.svg#x"></use></svg>
-                                    驳回
-                                </button>
-                            </div>
-                        </form>
+                        <p class="info-value">
+                            <a href="#overview" class="text-primary" th:text="${app.title}"></a>
+                            <span th:text="| · ${app.applicantName}|"></span>
+                            <span th:if="${app.amount != null}" th:text="| · ¥${@fmt.money(app.amount)}|"></span>
+                            <span th:if="${app.startDate != null}" th:text="| · ${@fmt.days(app.startDate, app.endDate)} 天|"></span>
+                        </p>
+                        <th:block th:replace="~{applications/fragments/actions :: decision}"></th:block>
                     </div>
 
                     <section class="side-card collaboration" id="collaboration" th:if="${ccRecords != null}">
@@ -223,6 +46,7 @@
                             <summary>加签</summary>
                             <form method="post" id="signerForm" th:unless="${signers.empty}"
                                   th:action="@{/approvals/tasks/{id}/signers(id=${view.actionableTaskId})}">
+                                <th:block th:replace="~{applications/fragments/actions :: context}"></th:block>
                                 <div class="form-field">
                                     <label for="position">加签位置</label>
                                     <select id="position" name="position">
@@ -251,12 +75,11 @@
                                 <strong th:text="${c.recipientName}"></strong>
                                 <span th:text="${c.readAt == null ? '未读' : @fmt.dateTime(c.readAt) + ' 已读'}"></span>
                             </div>
-                            <form method="post" id="copyForm" th:unless="${people.empty}" th:action="@{/applications/{id}/copies(id=${app.id})}">
+                            <form method="post" id="copyForm" th:if="${excludeCopies != null}" th:action="@{/applications/{id}/copies(id=${app.id})}">
+                                <th:block th:replace="~{applications/fragments/actions :: context}"></th:block>
                                 <div class="form-field">
                                     <label for="ccIds">抄送人</label>
-                                    <select multiple required id="ccIds" name="ccIds">
-                                        <option th:each="p : ${people}" th:value="${p.id}" th:text="|${p.fullName} · ${p.department.name} · ${p.employeeNo}|"></option>
-                                    </select>
+                                    <select multiple required data-directory th:data-exclude="${excludeCopies}" id="ccIds" name="ccIds"></select>
                                     <p class="field-hint">每次最多 20 人。仅发送标题和进度，不含正文和附件。</p>
                                 </div>
                                 <button class="btn btn-secondary" type="submit">发送抄送</button>
@@ -291,6 +114,7 @@
                             <a class="btn btn-primary" th:if="${app.type.name() == 'TRIP' and app.status.name() == 'APPROVED'}"
                                th:href="@{/applications/new/expense(tripId=${app.id})}">发起差旅报销</a>
                             <form th:if="${currentTask != null}" method="post" th:action="@{/applications/{id}/remind(id=${app.id})}">
+                                <th:block th:replace="~{applications/fragments/actions :: context}"></th:block>
                                 <input type="hidden" name="taskId" th:value="${currentTask.id}">
                                 <button class="btn btn-secondary" th:disabled="${!canRemind}" th:text="${canRemind ? '催办' : '已提醒审批人'}"></button>
                                 <small th:if="${!canRemind}" th:text="|${#temporals.format(currentTask.remindedAt.plusMinutes(30), 'HH:mm')} 后可再次催办|"></small>
@@ -301,6 +125,7 @@
                         <div class="withdraw-box" th:if="${view.canWithdraw}">
                             <form th:action="@{/applications/{id}/withdraw(id=${app.id})}" method="post"
                                   data-action="撤回申请" data-confirm="确认撤回这份申请吗？撤回后未完成的审批节点将全部取消，且无法恢复。">
+                                <th:block th:replace="~{applications/fragments/actions :: context}"></th:block>
                                 <button type="submit" class="btn btn-danger btn-sm">
                                     <svg class="icon-sm"><use href="/icons.svg#arrow-left"></use></svg>
                                     撤回申请

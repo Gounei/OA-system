@@ -83,6 +83,25 @@ class WorkTaskTests {
         return form;
     }
 
+    @Test
+    @WithUserDetails("manager")
+    void staleProgressIsEscapedAndRetryUsesLatestRevision(@Autowired WebApplicationContext context) throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        var id = tasks.create(creator, form("进展冲突", assignee));
+        long old = current(id).getRevision();
+        tasks.change(assignee, id, old, "start", "", null);
+        var body = mvc.perform(post("/tasks/" + id).with(csrf()).param("operation", "comment")
+                .param("note", "未提交</textarea>").param("revision", "" + old))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(body).contains("未提交&lt;/textarea&gt;", "progressError", "autofocus");
+        assertThat(tasks.detail(assignee, id, 0).history()).hasSize(2);
+        mvc.perform(post("/tasks/" + id).with(csrf()).param("operation", "comment")
+                .param("note", "重新确认").param("revision", "" + current(id).getRevision()))
+                .andExpect(status().is3xxRedirection());
+        assertThat(tasks.detail(assignee, id, 0).history()).hasSize(3);
+        tasks.change(creator, id, current(id).getRevision(), "cancel", "", null);
+    }
+
     private WorkTask current(Long id) {
         records.flush();
         return records.findById(id).orElseThrow();

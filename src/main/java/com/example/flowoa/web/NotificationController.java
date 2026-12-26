@@ -113,9 +113,9 @@ public class NotificationController {
         } else {
             var messages = notificationService.page(user.getId(), filter.readFlag(), filter.type(), filter.keyword(), filter.page());
             var receipts = bulletins.receiptsFor(user.getId(), messages.getContent());
-            rows = messages.map(n -> Item.message(n, n.getLink() == null ? null : receipts.get(n.getLink())));
+            rows = messages.map(n -> Item.message(n, !"BULLETIN".equals(n.getSourceType()) || n.getLink() == null ? null : receipts.get(n.getSourceId())));
             model.addAttribute("types", NotificationType.values());
-            model.addAttribute("filtered", filter.filtered());
+            model.addAttribute("filtered", filter.filtered() || !"all".equals(filter.state()));
         }
         model.addAttribute("archive", archive);
         model.addAttribute("notifications", rows);

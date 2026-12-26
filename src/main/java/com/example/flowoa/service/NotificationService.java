@@ -13,6 +13,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.flowoa.domain.ApprovalApplication;
+import com.example.flowoa.domain.ApprovalTask;
+import com.example.flowoa.repository.ApprovalTaskRepository;
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.Notification;
 import com.example.flowoa.domain.NotificationType;
@@ -25,7 +27,10 @@ public class NotificationService {
     private static final int PAGE_SIZE = 8;
     private final NotificationRepository notificationRepository;
 
-    public NotificationService(NotificationRepository notificationRepository) {
+    private final ApprovalTaskRepository tasks;
+
+    public NotificationService(NotificationRepository notificationRepository, ApprovalTaskRepository tasks) {
+        this.tasks = tasks;
         this.notificationRepository = notificationRepository;
     }
 
@@ -93,10 +98,19 @@ public class NotificationService {
      */
     @Transactional
     public void notifyEmployee(Employee recipient, String title, String content, NotificationType type, String link) {
-        if (recipient == null) {
-            return;
-        }
+        save(recipient, title, content, type, link, "OTHER", null, null);
+    }
+
+    @Transactional
+    public void bulletin(Employee recipient, String title, String content, Long id) {
+        save(recipient, title, content, NotificationType.SYSTEM, "/bulletins/" + id, "BULLETIN", id, null);
+    }
+
+    private void save(Employee recipient, String title, String content, NotificationType type, String link,
+                      String source, Long sourceId, Long taskId) {
+        if (recipient == null) return;
         Notification notification = new Notification();
+        notification.source(source, sourceId, taskId);
         notification.setRecipient(recipient);
         notification.setTitle(truncate(title, 160));
         notification.setContent(truncate(content, 1000));
@@ -107,29 +121,29 @@ public class NotificationService {
     }
 
     @Transactional
-    public void notifyTaskCandidates(List<Employee> recipients, String title, String content,
-                                     NotificationType type, String link) {
+    public void notifyTaskCandidates(ApprovalTask task, List<Employee> recipients, String title, String content) {
+        Long id = task.getApplication().getId();
+        // 会签在激活时为每个签署人生成独立任务，不能把所有人关联到第一张票。
+        var stage = task.isJoint() ? tasks.findByApplicationIdAndStepOrderOrderById(id, task.getStepOrder()) : List.of(task);
         for (Employee recipient : recipients) {
-            notifyEmployee(recipient, title, content, type, link);
+            var vote = task.isJoint() ? stage.stream().filter(t -> t.getApprover() != null
+                    && t.getApprover().getId().equals(recipient.getId())).findFirst().orElseThrow() : task;
+            save(recipient, title, content, NotificationType.TODO, "/applications/" + id, "APPLICATION", id, vote.getId());
         }
     }
 
-    /**
-     * 同一申请同时仅有一个激活节点，按链接关闭本轮提醒以兼容旧消息。
-     * recipientId 为空时关闭本轮全部待办，否则返回仍有提醒的其他候选人，供交接去重。
-     */
+    /** 拒绝、撤回等终止整单；会签、转交和正常通过只处理指定任务。旧数据没有任务号，按申请和收件人处理。 */
     @Transactional
-    public Set<Long> closeTodos(ApprovalApplication application, Long recipientId, String result) {
+    public Set<Long> closeTodos(ApprovalApplication application, Long taskId, Long recipientId, String result) {
         Set<Long> remaining = new HashSet<>();
-        for (Notification notice : notificationRepository.findByLinkAndType(
-                "/applications/" + application.getId(), NotificationType.TODO)) {
+        for (Notification notice : notificationRepository.approvalReminders(application.getId(), taskId)) {
             if (recipientId != null && !recipientId.equals(notice.getRecipient().getId())) {
                 remaining.add(notice.getRecipient().getId());
                 continue;
             }
             notice.setRead(true);
             notice.setType(NotificationType.APPROVAL);
-            notice.setTitle(truncate(result + " · " + notice.getTitle().replaceFirst("^待办审批：", ""), 160));
+            notice.setTitle(truncate(result + " · " + application.getTitle(), 160));
             notice.setContent("「" + application.getTitle() + "」" + result + "，无需再处理。");
             notice.setLink(null);
         }
@@ -157,9 +171,10 @@ public class NotificationService {
     @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, key = "#recipient.id")
     public void workUpdate(Employee recipient, Long taskId, String title, String content, boolean removed) {
         var link = "/tasks/" + taskId;
-        if (removed) notificationRepository.closeTaskLinks(recipient.getId(), link);
+        if (removed) notificationRepository.closeTaskLinks(recipient.getId(), taskId);
         if (title != null && recipient.isEnabled()) {
-            notifyEmployee(recipient, title, content, NotificationType.SYSTEM, removed ? "/tasks" : link);
+            save(recipient, title, content, NotificationType.SYSTEM, removed ? "/tasks" : link,
+                    removed ? "OTHER" : "TASK", removed ? null : taskId, null);
         }
     }
 }

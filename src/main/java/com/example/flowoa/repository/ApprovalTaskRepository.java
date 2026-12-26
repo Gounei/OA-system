@@ -77,7 +77,8 @@ public interface ApprovalTaskRepository extends JpaRepository<ApprovalTask, Long
     @Query("select t " + ELIGIBLE + """
             and not exists (select n.id from Notification n
                 where n.recipient.id = :employeeId and n.type = com.example.flowoa.domain.NotificationType.TODO
-                and n.link = concat('/applications/', cast(t.application.id as string)))
+                and n.sourceType = 'APPLICATION' and n.sourceId = t.application.id
+                and (n.approvalTaskId is null or n.approvalTaskId = t.id))
             order by t.id
             """)
     List<ApprovalTask> pendingWithoutNotice(Long employeeId, Role role, TaskStatus status);

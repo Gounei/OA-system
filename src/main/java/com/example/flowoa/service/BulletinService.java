@@ -86,13 +86,12 @@ public class BulletinService {
 
     /** 只查当前页中本人收到且未撤回的原文。消息已读与原文签收是两个不同的状态。 */
     @Transactional(readOnly = true)
-    public Map<String, BulletinRepository.Row> receiptsFor(Long actorId, List<Notification> messages) {
-        var ids = messages.stream().map(Notification::getLink)
-                .filter(link -> link != null && link.matches("/bulletins/[0-9]{1,18}"))
-                .map(link -> Long.valueOf(link.substring("/bulletins/".length()))).distinct().toList();
+    public Map<Long, BulletinRepository.Row> receiptsFor(Long actorId, List<Notification> messages) {
+        var ids = messages.stream().filter(n -> "BULLETIN".equals(n.getSourceType()) && n.getLink() != null)
+                .map(Notification::getSourceId).distinct().toList();
         if (ids.isEmpty()) return Map.of();
         return bulletins.receivedByIds(actorId, ids).stream()
-                .collect(Collectors.toMap(row -> "/bulletins/" + row.getId(), row -> row));
+                .collect(Collectors.toMap(BulletinRepository.Row::getId, row -> row));
     }
 
     @Transactional(readOnly = true)
@@ -150,8 +149,8 @@ public class BulletinService {
                 + (b.isSignatureRequired() ? "，请阅读原文并签收。" : "，请及时查阅。");
         for (var target : targets) {
             receipts.save(new BulletinRecipient(b, target.getId(), target.getName(), target.getEmployeeNo(), target.getDepartmentName()));
-            notices.notifyEmployee(employees.getReferenceById(target.getId()), b.getLabel() + " · " + title,
-                    message, NotificationType.SYSTEM, "/bulletins/" + b.getId());
+            notices.bulletin(employees.getReferenceById(target.getId()), b.getLabel() + " · " + title,
+                    message, b.getId());
         }
         audit.record(publisher, "发布" + b.getLabel(), b.getLabel(), b.getId(),
                 title + " · " + targets.size() + " 人 · " + (b.isSignatureRequired() ? "要求签收" : "仅阅读") + " · " + audience);
@@ -171,7 +170,7 @@ public class BulletinService {
         int noticesRead = 0;
         if (b.getWithdrawnAt() == null && recipient != null && recipient.getReadAt() == null) {
             recipient.read();
-            noticesRead = bulletins.readNotice("/bulletins/" + id, actorId);
+            noticesRead = bulletins.readNotice(id, actorId);
         }
         if (!manage) return new Detail(b, recipient, null, null, "all", noticesRead);
         var filters = b.isSignatureRequired() ? Set.of("unread", "pending", "signed") : Set.of("unread");
@@ -211,7 +210,7 @@ public class BulletinService {
         checkActive(b, revision);
         b.withdraw(field(reason, 200, "撤回原因"));
         String title = b.getLabel() + "已撤回 · " + b.getTitle();
-        bulletins.closeNotices("/bulletins/" + id, title);
+        bulletins.closeNotices(id, title);
         for (var reader : receipts.readers(id)) {
             if (!reader.equals(actorId)) {
                 notices.notifyEmployee(employees.getReferenceById(reader), title,

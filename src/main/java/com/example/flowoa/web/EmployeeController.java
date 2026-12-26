@@ -19,6 +19,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.Role;
+import com.example.flowoa.dto.EmployeeEdit;
 import com.example.flowoa.dto.EmployeeForm;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.security.OaUserDetails;
@@ -64,7 +65,7 @@ public class EmployeeController {
         form.setRole(Role.EMPLOYEE);
         form.setEnabled(true);
         model.addAttribute("form", form);
-        prepareForm(model, user, null);
+        assignmentOptions(model, user);
         return "employees/form";
     }
 
@@ -73,14 +74,14 @@ public class EmployeeController {
                          @Valid @ModelAttribute("form") EmployeeForm form, BindingResult bindingResult,
                          Model model, RedirectAttributes redirectAttributes) {
         if (bindingResult.hasErrors()) {
-            prepareForm(model, user, null);
+            assignmentOptions(model, user);
             return "employees/form";
         }
         try {
             employeeService.create(form, user.getId());
         } catch (BusinessException exception) {
             model.addAttribute("formError", exception.getMessage());
-            prepareForm(model, user, null);
+            assignmentOptions(model, user);
             return "employees/form";
         }
         redirectAttributes.addFlashAttribute("success", "员工账号已创建，可将初始密码告知本人");
@@ -88,33 +89,66 @@ public class EmployeeController {
     }
 
     @GetMapping("/{id}/edit")
-    public String editForm(@PathVariable Long id, @AuthenticationPrincipal OaUserDetails user, Model model) {
+    public String editForm(@PathVariable Long id, @RequestParam(defaultValue = "profile") String section,
+                           @AuthenticationPrincipal OaUserDetails user, Model model) {
+        return editView(id, user, model, "assignment".equals(section));
+    }
+
+    @PostMapping("/{id}")
+    public String profile(@PathVariable Long id, @AuthenticationPrincipal OaUserDetails user,
+                          @Valid @ModelAttribute("form") EmployeeEdit.Profile form, BindingResult result,
+                          Model model, RedirectAttributes redirectAttributes) {
+        if (!result.hasErrors()) {
+            try {
+                employeeService.updateProfile(id, form, user.getId());
+                redirectAttributes.addFlashAttribute("success", "员工基本资料已更新");
+                return "redirect:/employees";
+            } catch (BusinessException exception) {
+                model.addAttribute("formError", exception.getMessage());
+            }
+        }
+        return editView(id, user, model, false);
+    }
+
+    @PostMapping("/{id}/assignment")
+    public String assignment(@PathVariable Long id, @AuthenticationPrincipal OaUserDetails user,
+                             @Valid @ModelAttribute("form") EmployeeEdit.Assignment form, BindingResult result,
+                             Model model, RedirectAttributes redirectAttributes) {
+        if (!result.hasErrors()) {
+            try {
+                employeeService.updateAssignment(id, form, user.getId());
+                redirectAttributes.addFlashAttribute("success", "任职与权限已更新");
+                return "redirect:/employees";
+            } catch (BusinessException exception) {
+                model.addAttribute("formError", exception.getMessage());
+            }
+        }
+        return editView(id, user, model, true);
+    }
+
+    private String editView(Long id, OaUserDetails user, Model model, boolean assignment) {
         Employee employee = employeeService.getById(id);
         if (user.getRole() == Role.HR && employee.getRole() == Role.ADMIN) {
             throw new BusinessException("人事专员不能修改系统管理员账号");
         }
-        model.addAttribute("form", employeeService.toForm(employee));
-        prepareForm(model, user, employee.getId());
+        if (model.getAttribute("form") == null) {
+            if (model.asMap().remove(BindingResult.MODEL_KEY_PREFIX + "form") != null) {
+                model.addAttribute("formError", "表单参数无效，请核对最新资料后再提交");
+            }
+            model.addAttribute("form", assignment
+                    ? EmployeeEdit.Assignment.of(employee) : EmployeeEdit.Profile.of(employee));
+        }
+        model.addAttribute("person", employee);
+        model.addAttribute("editingId", id);
+        model.addAttribute("assignment", assignment);
+        model.addAttribute("editingSelf", id.equals(user.getId()));
+        if (assignment) {
+            assignmentOptions(model, user);
+            if (!id.equals(user.getId())) {
+                model.addAttribute("impact", employeeService.approvalPreview(id, user.getId()));
+            }
+        }
         return "employees/form";
-    }
-
-    @PostMapping("/{id}")
-    public String update(@PathVariable Long id, @AuthenticationPrincipal OaUserDetails user,
-                         @Valid @ModelAttribute("form") EmployeeForm form, BindingResult bindingResult,
-                         Model model, RedirectAttributes redirectAttributes) {
-        if (bindingResult.hasErrors()) {
-            prepareForm(model, user, id);
-            return "employees/form";
-        }
-        try {
-            employeeService.update(id, form, user.getId());
-        } catch (BusinessException exception) {
-            model.addAttribute("formError", exception.getMessage());
-            prepareForm(model, user, id);
-            return "employees/form";
-        }
-        redirectAttributes.addFlashAttribute("success", "员工档案已更新");
-        return "redirect:/employees";
     }
 
     @GetMapping("/{id}/toggle")
@@ -123,21 +157,23 @@ public class EmployeeController {
         var preview = employeeService.handoverPreview(id, user.getId());
         if (preview == null) throw new BusinessException("该账号已停用，请刷新员工列表");
         model.addAttribute("handover", preview);
+        model.addAttribute("impact", employeeService.approvalPreview(id, user.getId()));
         model.addAttribute("person", employeeService.getById(id));
         model.addAttribute("page", Math.max(page, 0));
-        if (!model.containsAttribute("form")) model.addAttribute("form", new EmployeeForm());
+        if (!model.containsAttribute("form")) model.addAttribute("form", new EmployeeEdit.Handover(null, null));
         return "employees/disable";
     }
 
     @PostMapping("/{id}/toggle")
     public String toggle(@PathVariable Long id, @RequestParam(defaultValue = "0") int page,
-                         @RequestParam(required = false) Boolean expectedEnabled,
-                         @ModelAttribute("form") EmployeeForm form, @AuthenticationPrincipal OaUserDetails user,
-                         Model model, RedirectAttributes redirectAttributes) {
+                         @RequestParam Boolean expectedEnabled, @RequestParam Long revision,
+                         @ModelAttribute("form") EmployeeEdit.Handover form, BindingResult result,
+                         @AuthenticationPrincipal OaUserDetails user, Model model, RedirectAttributes redirectAttributes) {
+        if (result.hasErrors()) throw new BusinessException("交接信息无效，请重新选择");
         boolean enabled;
         try {
             enabled = employeeService.toggleEnabled(id, user.getId(), expectedEnabled,
-                    form.getCalendarAction(), form.getSuccessorId());
+                    form.calendarAction(), form.successorId(), revision);
         } catch (BusinessException exception) {
             if (!Boolean.TRUE.equals(expectedEnabled)) throw exception;
             model.addAttribute("formError", exception.getMessage());
@@ -149,23 +185,19 @@ public class EmployeeController {
 
     @PostMapping("/{id}/reset-password")
     public String resetPassword(@PathVariable Long id, @RequestParam(defaultValue = "0") int page,
-                                @AuthenticationPrincipal OaUserDetails user, RedirectAttributes redirectAttributes) {
-        String temporary = employeeService.resetPassword(id, user.getId());
+                                @RequestParam Long revision, @AuthenticationPrincipal OaUserDetails user,
+                                RedirectAttributes redirectAttributes) {
+        String temporary = employeeService.resetPassword(id, user.getId(), revision);
         redirectAttributes.addFlashAttribute("temporaryPassword", temporary);
         redirectAttributes.addFlashAttribute("resetUsername", employeeService.getById(id).getUsername());
         return "redirect:/employees?page=" + Math.max(page, 0);
     }
 
-    private void prepareForm(Model model, OaUserDetails user, Long editingId) {
+    private void assignmentOptions(Model model, OaUserDetails user) {
         List<Role> roles = Arrays.stream(Role.values())
                 .filter(role -> user.getRole() == Role.ADMIN || role != Role.ADMIN)
                 .toList();
         model.addAttribute("departments", departmentService.options());
         model.addAttribute("roles", roles);
-        if (editingId != null && !editingId.equals(user.getId())) {
-            model.addAttribute("handover", employeeService.handoverPreview(editingId, user.getId()));
-        }
-        model.addAttribute("editingId", editingId);
-        model.addAttribute("editingSelf", editingId != null && editingId.equals(user.getId()));
     }
 }

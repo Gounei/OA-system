@@ -1,15 +1,15 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: head('消息中心')}"></head>
+<head th:replace="~{fragments/layout :: head('通知中心')}"></head>
 <body>
 <div class="app-shell">
     <aside th:replace="~{fragments/layout :: sidebar('notifications')}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar('消息中心')}"></header>
+        <header th:replace="~{fragments/layout :: topbar('通知中心')}"></header>
         <main class="page-content bulletins">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
             <div class="page-head">
-                <a class="back-link" th:href="@{/notifications(scope=received)}"><svg class="icon-sm"><use href="/icons.svg#arrow-left"></use></svg>返回消息中心</a>
+                <a class="back-link" th:href="@{/notifications(scope=received)}"><svg class="icon-sm"><use href="/icons.svg#arrow-left"></use></svg>返回通知中心</a>
                 <a class="panel-link" th:if="${progress != null}" th:href="@{/notifications(scope=sent)}">我发布的</a>
             </div>
             <div class="bulletin-grid" th:classappend="${progress == null} ? 'reading'">

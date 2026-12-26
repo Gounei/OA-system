@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.concurrent.TimeUnit;
 import java.nio.file.Path;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.annotation.DirtiesContext;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -18,16 +20,20 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("test")
 @EnabledIfSystemProperty(named = "oa.browser.test", matches = "true")
 class BrowserTests {
-    @Test
-    void approvalAcrossSessions(@LocalServerPort int port) throws Exception {
-        ProcessBuilder command = new ProcessBuilder("node", "src/test/browser/approval.cjs")
+    // 每个浏览器场景独占新建的内存库，避免停用账号、审批流调整或历史消息干扰其他场景。
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"approval", "approval-navigation", "personnel", "communications", "workspace-regression"})
+    @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
+    void browserWorkflow(String script, @LocalServerPort int port) throws Exception {
+        var output = Path.of("target", "browser-" + script + ".log");
+        ProcessBuilder command = new ProcessBuilder("node", "src/test/browser/" + script + ".cjs")
                 .redirectErrorStream(true)
-                .redirectOutput(Path.of("target", "browser-test.log").toFile());
+                .redirectOutput(output.toFile());
         command.environment().put("OA_E2E_URL", "http://127.0.0.1:" + port);
         Process browser = command.start();
         try {
-            assertThat(browser.waitFor(100, TimeUnit.SECONDS)).as("浏览器回归超时").isTrue();
-            assertThat(browser.exitValue()).as("浏览器输出见 target/browser-test.log").isZero();
+            assertThat(browser.waitFor(165, TimeUnit.SECONDS)).as("浏览器回归超时").isTrue();
+            assertThat(browser.exitValue()).as("浏览器输出见 %s", output).isZero();
         } finally {
             if (browser.isAlive()) browser.destroyForcibly().waitFor();
         }

@@ -52,7 +52,7 @@ public class ChatService {
                        long senderId, String senderName) {}
     public record Batch(Long actor, List<Line> lines, boolean more) {}
     public record Context(Long actor, List<Line> lines, boolean older, boolean newer) {}
-    public record Readers(long through, long count) {}
+    public record Readers(long firstId, long through, long count) {}
     public record Sync(Long actor, List<Conversation> chats, Batch batch, long readThrough, long seenThrough,
                        boolean moreNew, List<Readers> readers) {}
 

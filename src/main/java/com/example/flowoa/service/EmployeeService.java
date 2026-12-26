@@ -19,6 +19,7 @@ import com.example.flowoa.domain.Department;
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.Role;
 import com.example.flowoa.dto.ChangePasswordForm;
+import com.example.flowoa.dto.EmployeeEdit;
 import com.example.flowoa.dto.EmployeeForm;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.DepartmentRepository;
@@ -35,12 +36,15 @@ public class EmployeeService {
     private final DepartmentRepository departmentRepository;
     private final PasswordEncoder passwordEncoder;
     private final ApprovalRouting routing;
+    private final ApprovalImpactService impact;
     private final AuditService auditService;
     private final CalendarHandoverService handover;
 
     public EmployeeService(EmployeeRepository employeeRepository, DepartmentRepository departmentRepository,
                            PasswordEncoder passwordEncoder,
-                           AuditService auditService, ApprovalRouting routing, CalendarHandoverService handover) {
+                           AuditService auditService, ApprovalRouting routing, CalendarHandoverService handover,
+                           ApprovalImpactService impact) {
+        this.impact = impact;
         this.handover = handover;
         this.routing = routing;
         this.employeeRepository = employeeRepository;
@@ -113,18 +117,17 @@ public class EmployeeService {
         return new Accounts(actor, target, successorId == null ? null : locked.get(successorId));
     }
 
-    public EmployeeForm toForm(Employee employee) {
-        EmployeeForm form = new EmployeeForm();
-        form.setUsername(employee.getUsername());
-        form.setFullName(employee.getFullName());
-        form.setEmail(employee.getEmail());
-        form.setPhone(employee.getPhone());
-        form.setPosition(employee.getPosition());
-        form.setRole(employee.getRole());
-        form.setDepartmentId(employee.getDepartment() == null ? null : employee.getDepartment().getId());
-        form.setEnabled(employee.isEnabled());
-        form.setExpectedEnabled(employee.isEnabled());
-        return form;
+    @Transactional(readOnly = true)
+    public ApprovalImpactService.Impact approvalPreview(Long id, Long actorId) {
+        var target = getById(id);
+        ensureCanManage(getById(actorId), target, target.getRole());
+        return impact.remove(target);
+    }
+
+    private void checkRevision(Employee target, Long revision) {
+        if (revision == null || revision != target.getRevision()) {
+            throw new BusinessException("员工档案或账号状态已变更，本次修改未保存。请核对最新信息后重试");
+        }
     }
 
     @Transactional
@@ -135,7 +138,8 @@ public class EmployeeService {
             @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true)
     })
     public Long create(EmployeeForm form, Long actorId) {
-        Employee actor = getById(actorId);
+        Employee actor = employeeRepository.findByIdForUpdate(actorId)
+                .orElseThrow(() -> new BusinessException("当前账号不可用"));
         ensureCanManage(actor, null, form.getRole());
 
         String username = form.getUsername().trim().toLowerCase(Locale.ROOT);
@@ -146,14 +150,17 @@ public class EmployeeService {
         if (employeeRepository.existsByEmail(email)) {
             throw new BusinessException("邮箱已被其他员工使用");
         }
-        validatePassword(form, true);
+        validatePassword(form);
         Department department = requireDepartment(form.getDepartmentId());
 
         Employee employee = new Employee();
         employee.setUsername(username);
         employee.setPasswordHash(passwordEncoder.encode(form.getPassword()));
         employee.setEnabled(form.isEnabled());
-        applyProfile(employee, form, email, department);
+        applyProfile(employee, form.getFullName(), email, form.getPhone());
+        employee.setDepartment(department);
+        employee.setPosition(form.getPosition().trim());
+        employee.setRole(form.getRole());
         employeeRepository.saveAndFlush(employee);
         employee.setEmployeeNo(String.format("EMP%04d", employee.getId()));
         employeeRepository.save(employee);
@@ -165,59 +172,61 @@ public class EmployeeService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.DEPARTMENTS, CacheNames.UNREAD_COUNTS,
-            CacheNames.PENDING_COUNTS}, allEntries = true)
-    public void update(Long id, EmployeeForm form, Long actorId) {
-        var accounts = lockAccounts(id, actorId, form.getCalendarAction(), form.getSuccessorId());
-        Employee actor = accounts.actor();
-        Employee target = accounts.target();
-        ensureCanManage(actor, target, form.getRole());
-        Boolean expected = form.getExpectedEnabled();
-        if ((expected != null && expected != target.isEnabled())
-                || (expected == null && !target.isEnabled() && form.isEnabled())) {
-            throw new BusinessException("账号状态已变更，请重新打开员工档案再操作");
-        }
-
-        if (target.getId().equals(actor.getId())
-                && (target.getRole() != form.getRole() || !form.isEnabled())) {
-            throw new BusinessException("不能停用当前登录账号或修改自己的角色");
-        }
-        if (target.getRole() == Role.ADMIN && target.isEnabled()
-                && (form.getRole() != Role.ADMIN || !form.isEnabled())
-                && employeeRepository.countByRoleAndEnabledTrue(Role.ADMIN) <= 1) {
-            throw new BusinessException("系统至少需要保留一名启用中的系统管理员");
-        }
-
-        String email = form.getEmail().trim().toLowerCase(Locale.ROOT);
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.DEPARTMENTS}, allEntries = true)
+    public void updateProfile(Long id, EmployeeEdit.Profile form, Long actorId) {
+        var accounts = lockAccounts(id, actorId, null, null);
+        var target = accounts.target();
+        ensureCanManage(accounts.actor(), target, target.getRole());
+        checkRevision(target, form.revision());
+        String email = form.email().trim().toLowerCase(Locale.ROOT);
         if (employeeRepository.existsByEmailAndIdNot(email, id)) {
             throw new BusinessException("邮箱已被其他员工使用");
         }
-        validatePassword(form, false);
-        Department department = requireDepartment(form.getDepartmentId());
+        String oldName = target.getFullName();
+        applyProfile(target, form.fullName(), email, form.phone());
+        auditService.record(accounts.actor(), "编辑员工", "员工", id,
+                "更新员工「" + oldName + "」基本资料" + (oldName.equals(target.getFullName())
+                        ? "" : "，更名为「" + target.getFullName() + "」"));
+    }
 
-        Role previousRole = target.getRole();
-        boolean wasEnabled = target.isEnabled();
-        if (wasEnabled && !form.isEnabled()) {
-            handover.onDisable(target, actor, form.getCalendarAction(), accounts.successor());
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.DEPARTMENTS, CacheNames.UNREAD_COUNTS,
+            CacheNames.PENDING_COUNTS}, allEntries = true)
+    public void updateAssignment(Long id, EmployeeEdit.Assignment form, Long actorId) {
+        // 与负责人调整、停用使用相同的锁顺序，避免两次并发调岗分别看到另一人仍可审批。
+        departmentRepository.lockHierarchy();
+        var accounts = lockAccounts(id, actorId, null, null);
+        var target = accounts.target();
+        ensureCanManage(accounts.actor(), target, form.role());
+        checkRevision(target, form.revision());
+        Role previous = target.getRole();
+        boolean changed = previous != form.role();
+        if (changed && id.equals(actorId)) throw new BusinessException("不能修改自己的角色");
+        if (changed && target.isEnabled()) {
+            checkAdminCoverage(target);
+            impact.remove(target).requireCoverage();
         }
-        applyProfile(target, form, email, department);
-        if (form.getPassword() != null && !form.getPassword().isBlank()) {
-            if (id.equals(actorId)) throw new BusinessException("请在个人中心修改自己的密码");
-            target.setPasswordHash(passwordEncoder.encode(form.getPassword()));
-            target.setPasswordChangeRequired(true);
-        }
-        employeeRepository.save(target);
-
-        if (wasEnabled && (!form.isEnabled() || previousRole != form.getRole())) {
-            routing.onAccessRemoved(target, previousRole);
-        }
-        if (form.isEnabled() && (!wasEnabled || previousRole != form.getRole())) {
+        Department department = requireDepartment(form.departmentId());
+        String before = assignmentLabel(target);
+        target.setDepartment(department);
+        target.setPosition(form.position().trim());
+        target.setRole(form.role());
+        if (changed && target.isEnabled()) {
+            routing.onAccessRemoved(target, previous);
             routing.onAccessGranted(target);
         }
-        auditService.record(actor, "编辑员工", "员工", target.getId(),
-                "更新员工「" + target.getFullName() + "」档案，角色：" + target.getRole().getLabel()
-                        + "，状态：" + (target.isEnabled() ? "启用" : "停用")
-                        + (form.getPassword() != null && !form.getPassword().isBlank() ? "，同时重置密码" : ""));
+        auditService.record(accounts.actor(), "编辑员工", "员工", id,
+                "员工「" + target.getFullName() + "」任职由「" + before + "」调整为「" + assignmentLabel(target) + "」");
+    }
+
+    private String assignmentLabel(Employee employee) {
+        return employee.getDepartment().getName() + " / " + employee.getPosition() + " / " + employee.getRole().getLabel();
+    }
+
+    private void checkAdminCoverage(Employee target) {
+        if (target.getRole() == Role.ADMIN && employeeRepository.countByRoleAndEnabledTrue(Role.ADMIN) <= 1) {
+            throw new BusinessException("系统至少需要保留一名启用中的系统管理员");
+        }
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -231,21 +240,31 @@ public class EmployeeService {
     @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.DEPARTMENTS, CacheNames.UNREAD_COUNTS,
             CacheNames.PENDING_COUNTS}, allEntries = true)
     public boolean toggleEnabled(Long id, Long actorId, Boolean expectedEnabled, String calendarAction, Long successorId) {
+        return toggleEnabled(id, actorId, expectedEnabled, calendarAction, successorId, getById(id).getRevision());
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.DEPARTMENTS, CacheNames.UNREAD_COUNTS,
+            CacheNames.PENDING_COUNTS}, allEntries = true)
+    public boolean toggleEnabled(Long id, Long actorId, Boolean expectedEnabled, String calendarAction,
+                                 Long successorId, Long revision) {
+        departmentRepository.lockHierarchy();
         var accounts = lockAccounts(id, actorId, calendarAction, successorId);
         Employee actor = accounts.actor();
         Employee target = accounts.target();
         ensureCanManage(actor, target, target.getRole());
+        checkRevision(target, revision);
         if (expectedEnabled != null && expectedEnabled != target.isEnabled()) {
             throw new BusinessException("账号状态已变更，请刷新员工列表");
         }
         if (target.getId().equals(actor.getId())) {
             throw new BusinessException("不能停用当前登录账号");
         }
-        if (target.isEnabled() && target.getRole() == Role.ADMIN
-                && employeeRepository.countByRoleAndEnabledTrue(Role.ADMIN) <= 1) {
-            throw new BusinessException("系统至少需要保留一名启用中的系统管理员");
+        if (target.isEnabled()) {
+            checkAdminCoverage(target);
+            impact.remove(target).requireCoverage();
+            handover.onDisable(target, actor, calendarAction, accounts.successor());
         }
-        if (target.isEnabled()) handover.onDisable(target, actor, calendarAction, accounts.successor());
         target.setEnabled(!target.isEnabled());
         employeeRepository.save(target);
         if (!target.isEnabled()) {
@@ -261,9 +280,16 @@ public class EmployeeService {
 
     @Transactional
     public String resetPassword(Long id, Long actorId) {
-        Employee actor = getById(actorId);
-        Employee target = getById(id);
+        return resetPassword(id, actorId, getById(id).getRevision());
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public String resetPassword(Long id, Long actorId, Long revision) {
+        var accounts = lockAccounts(id, actorId, null, null);
+        Employee actor = accounts.actor();
+        Employee target = accounts.target();
         ensureCanManage(actor, target, target.getRole());
+        checkRevision(target, revision);
         if (id.equals(actorId)) throw new BusinessException("请在个人中心修改自己的密码");
         byte[] bytes = new byte[15];
         RANDOM.nextBytes(bytes);
@@ -278,7 +304,8 @@ public class EmployeeService {
 
     @Transactional
     public void changePassword(Long employeeId, ChangePasswordForm form) {
-        Employee employee = getById(employeeId);
+        Employee employee = employeeRepository.findByIdForUpdate(employeeId)
+                .filter(Employee::isEnabled).orElseThrow(() -> new BusinessException("当前账号不可用"));
         if (!passwordEncoder.matches(form.getCurrentPassword(), employee.getPasswordHash())) {
             throw new BusinessException("当前密码不正确");
         }
@@ -309,7 +336,7 @@ public class EmployeeService {
     }
 
     private void ensureCanManage(Employee actor, Employee target, Role requestedRole) {
-        if (actor.getRole() != Role.ADMIN && actor.getRole() != Role.HR) {
+        if (!actor.isEnabled() || !actor.getRole().isOrganizationManager()) {
             throw new BusinessException("当前账号没有员工管理权限");
         }
         if (actor.getRole() == Role.HR) {
@@ -319,16 +346,10 @@ public class EmployeeService {
         }
     }
 
-    private void validatePassword(EmployeeForm form, boolean required) {
+    private void validatePassword(EmployeeForm form) {
         String password = form.getPassword();
         if (password == null || password.isBlank()) {
-            if (required) {
-                throw new BusinessException("请设置初始登录密码");
-            }
-            if (form.getConfirmPassword() != null && !form.getConfirmPassword().isBlank()) {
-                throw new BusinessException("两次输入的密码不一致");
-            }
-            return;
+            throw new BusinessException("请设置初始登录密码");
         }
         if (password.length() < 6 || password.length() > 64) {
             throw new BusinessException("密码长度需在 6-64 位之间");
@@ -346,14 +367,9 @@ public class EmployeeService {
                 .orElseThrow(() -> new BusinessException("所选部门不存在"));
     }
 
-    private void applyProfile(Employee employee, EmployeeForm form, String email, Department department) {
-        employee.setFullName(form.getFullName().trim());
+    private void applyProfile(Employee employee, String fullName, String email, String phone) {
+        employee.setFullName(fullName.trim());
         employee.setEmail(email);
-        String phone = form.getPhone() == null ? null : form.getPhone().trim();
-        employee.setPhone(phone == null || phone.isEmpty() ? null : phone);
-        employee.setPosition(form.getPosition().trim());
-        employee.setRole(form.getRole());
-        employee.setDepartment(department);
-        employee.setEnabled(form.isEnabled());
+        employee.setPhone(phone == null || phone.isBlank() ? null : phone.trim());
     }
 }

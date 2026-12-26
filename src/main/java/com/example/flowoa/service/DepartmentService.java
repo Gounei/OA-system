@@ -28,10 +28,12 @@ public class DepartmentService {
     private final DepartmentRepository departmentRepository;
     private final EmployeeRepository employeeRepository;
     private final ApprovalRouting routing;
+    private final ApprovalImpactService impact;
     private final AuditService auditService;
 
     public DepartmentService(DepartmentRepository departmentRepository, EmployeeRepository employeeRepository,
-                             AuditService auditService, ApprovalRouting routing) {
+                             AuditService auditService, ApprovalRouting routing, ApprovalImpactService impact) {
+        this.impact = impact;
         this.routing = routing;
         this.departmentRepository = departmentRepository;
         this.employeeRepository = employeeRepository;
@@ -127,8 +129,7 @@ public class DepartmentService {
         Department department = tree.require(id).department();
         verifyRevision(department, form.getRevision());
         Long oldParent = department.getParentId();
-        // 旧版表单没有版本和层级字段，编辑基础信息时保留当前归属。
-        Long parentId = form.getRevision() == null && form.getParentId() == null ? oldParent : form.getParentId();
+        Long parentId = form.getParentId();
         Department parent = tree.parentFor(id, parentId);
         boolean leadsChanged = !Objects.equals(employeeId(department.getManager()), form.getManagerId())
                 || !Objects.equals(employeeId(department.getDelegate()), form.getDelegateId());
@@ -140,11 +141,15 @@ public class DepartmentService {
         if (departmentRepository.existsByNameAndIdNot(name, id)) {
             throw new BusinessException("部门名称已被其他部门使用");
         }
+        String oldLeads = leads(department);
         department.setParent(parent);
         apply(department, form, code, name);
-        departmentRepository.save(department);
-        if (leadsChanged) routing.onDepartmentChange(id);
+        if (leadsChanged) {
+            impact.changeLeads(id, department.getManager(), department.getDelegate()).requireCoverage();
+            routing.onDepartmentChange(id);
+        }
         String detail = "更新部门「" + department.getName() + "」";
+        if (leadsChanged) detail += "，负责人 / 代理经理由「" + oldLeads + "」变更为「" + leads(department) + "」";
         if (!Objects.equals(oldParent, parentId)) {
             detail += "，上级部门由「" + parentName(tree, oldParent) + "」调整为「" + parentName(tree, parentId) + "」";
         }
@@ -168,8 +173,21 @@ public class DepartmentService {
         auditService.record(actor, "删除部门", "部门", id, "删除部门「" + name + "」");
     }
 
+    private String leads(Department department) {
+        return department.getManagerLabel() + " / " + department.getDelegateLabel();
+    }
+
+    @Transactional(readOnly = true)
+    public ApprovalImpactService.Impact approvalPreview(Long id, Long managerId, Long delegateId) {
+        getById(id);
+        if (managerId != null && managerId.equals(delegateId)) {
+            throw new BusinessException("部门负责人与代理经理不能为同一人");
+        }
+        return impact.changeLeads(id, requireManager(managerId), requireManager(delegateId));
+    }
+
     private void verifyRevision(Department department, Long revision) {
-        if (revision != null && revision != department.getRevision()) {
+        if (revision == null || revision != department.getRevision()) {
             throw new BusinessException("部门信息已更新，请刷新后重试");
         }
     }

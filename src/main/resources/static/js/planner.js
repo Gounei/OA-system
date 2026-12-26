@@ -7,7 +7,6 @@
     const summary = document.getElementById('slotSummary');
     const roomButtons = [...form.querySelectorAll('[data-room]')];
     const optionMap = select => new Map([...select?.options || []].map(o => [o.value, o]));
-    const people = optionMap(guestSelect);
     const rooms = optionMap(roomSelect);
     let request;
     let timer;
@@ -60,6 +59,7 @@
         const minutes = (Date.parse(b) - Date.parse(a)) / 60000 + (allDay ? 1440 : 0);
         summary.textContent = '';
         hint.textContent = '';
+        const people = optionMap(guestSelect);
         const selected = [...guestSelect?.selectedOptions || []].map(o => Number(o.value));
         for (const btn of roomButtons) {
             btn.classList.toggle('chosen', btn.dataset.room === roomSelect.value);

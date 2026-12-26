@@ -279,27 +279,27 @@ public class DataInitializer implements CommandLineRunner {
 
         notification(zhangwei, "申请已通过：年假申请",
                 "您提交的「年假申请」已全部审批通过（共 2 级审批）。", NotificationType.APPROVAL,
-                "/applications/" + leaveId, true, now.minusDays(4));
+                leaveId, true, now.minusDays(4));
         notification(zhangwei, "审批进度更新：客户现场差旅报销",
                 "您提交的「客户现场差旅报销」已通过「部门经理审批」，正在等待「财务审核」处理。",
-                NotificationType.APPROVAL, "/applications/" + expenseId, false, now.minusDays(1));
+                NotificationType.APPROVAL, expenseId, false, now.minusDays(1));
 
         notification(lina, "审批进度更新：合同用印申请",
                 "您提交的「合同用印申请」已通过「部门经理审批」，正在等待「行政用印审批」处理。",
-                NotificationType.APPROVAL, "/applications/" + sealId, true, now.minusDays(3));
+                NotificationType.APPROVAL, sealId, true, now.minusDays(3));
         notification(lina, "申请被驳回：合同用印申请",
                 "您提交的「合同用印申请」在「行政用印审批」节点被驳回，审批意见：申请说明中的合同编号与法务登记编号不一致，请核对后重新提交。",
-                NotificationType.APPROVAL, "/applications/" + sealId, false, now.minusDays(2));
+                NotificationType.APPROVAL, sealId, false, now.minusDays(2));
 
         notification(manager2, "待办审批：李娜的市场活动物料采购",
                 "李娜的「市场活动物料采购」已提交，当前节点：「部门经理审批」，请及时处理。",
-                NotificationType.TODO, "/applications/" + procurementId, false, now.minusHours(8));
+                NotificationType.TODO, procurementId, false, now.minusHours(8));
         notification(finance, "待办审批：张伟的费用报销",
                 "张伟的「客户现场差旅报销」已通过「部门经理审批」，当前节点：「财务审核」，请及时处理。",
-                NotificationType.TODO, "/applications/" + expenseId, false, now.minusDays(1));
+                NotificationType.TODO, expenseId, false, now.minusDays(1));
         notification(manager, "待办审批：王芳的出差申请",
                 "王芳的「上海客户需求调研」已提交，当前节点：「部门经理审批」，请及时处理。",
-                NotificationType.TODO, "/applications/" + tripId, false, now.minusHours(3));
+                NotificationType.TODO, tripId, false, now.minusHours(3));
     }
 
     private Long seedApplication(Employee applicant, ApplicationType type, String title, String reason,
@@ -346,13 +346,18 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void notification(Employee recipient, String title, String content, NotificationType type,
-                              String link, boolean read, LocalDateTime createdAt) {
+                              Long applicationId, boolean read, LocalDateTime createdAt) {
         Notification notification = new Notification();
         notification.setRecipient(recipient);
         notification.setTitle(title);
         notification.setContent(content);
         notification.setType(type);
-        notification.setLink(link);
+        Long taskId = type == NotificationType.TODO
+                ? taskRepository.findByApplicationIdOrderByStepOrderAsc(applicationId).stream()
+                    .filter(t -> t.getStatus() == TaskStatus.PENDING).map(ApprovalTask::getId).findFirst().orElseThrow()
+                : null;
+        notification.source("APPLICATION", applicationId, taskId);
+        notification.setLink("/applications/" + applicationId);
         notification.setRead(read);
         notification.setCreatedAt(createdAt);
         notificationRepository.save(notification);

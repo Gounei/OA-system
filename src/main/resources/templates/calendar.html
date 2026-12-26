@@ -56,7 +56,7 @@
                         <small th:if="${d.events.size() > 2}" th:text="|+${d.events.size() - 2}|"></small>
                     </a>
                 </section>
-                <aside class="panel day-agenda" aria-live="polite" aria-label="当天安排">
+                <aside class="panel day-agenda" th:fragment="agenda" th:data-date="${selected}" th:data-actor="${loginUser.id}" aria-live="polite" aria-label="当天安排">
                     <h2 th:text="|${#temporals.format(selected,'M 月 d 日')}　周${chosen.weekday()}|"></h2>
                     <div class="lunar-line">
                         <span th:text="|农历${chosen.chinese.lunar}|"></span>

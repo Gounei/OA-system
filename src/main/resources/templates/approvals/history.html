@@ -36,7 +36,7 @@
                         <tbody>
                         <tr th:each="task : ${tasks.content}" th:with="app=${task.application}">
                             <td>
-                                <a class="cell-title" th:href="@{/applications/{id}(id=${app.id})}" th:text="${app.title}" th:data-tip="${app.title}">客户现场差旅报销</a>
+                                <a class="cell-title" th:href="@{/applications/{id}(id=${app.id},source='history',page=${tasks.number})}" th:text="${app.title}" th:data-tip="${app.title}">客户现场差旅报销</a>
                                 <div class="cell-meta">
                                     <span th:text="${app.type.label}">费用报销</span>
                                     <span>·</span>
@@ -64,7 +64,7 @@
                             </td>
                             <td class="record-link">
                                 <div class="table-actions">
-                                    <a class="btn btn-secondary btn-sm" th:href="@{/applications/{id}(id=${app.id})}">查看</a>
+                                    <a class="btn btn-secondary btn-sm" th:href="@{/applications/{id}(id=${app.id},source='history',page=${tasks.number})}">查看</a>
                                 </div>
                             </td>
                         </tr>

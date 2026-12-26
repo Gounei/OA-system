@@ -152,4 +152,13 @@ public interface ApprovalApplicationRepository
                                com.example.flowoa.domain.ApplicationStatus.APPROVED)
             """)
     long conflicts(Long owner, java.time.LocalDate first, java.time.LocalDate last);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("""
+            select a from ApprovalApplication a
+            where a.status = com.example.flowoa.domain.ApplicationStatus.APPROVED
+              and a.type in (com.example.flowoa.domain.ApplicationType.PROCUREMENT, com.example.flowoa.domain.ApplicationType.SEAL)
+              and a.executionOpen is null order by a.id
+            """)
+    java.util.List<ApprovalApplication> unindexedExecutions(org.springframework.data.domain.Pageable page);
 }

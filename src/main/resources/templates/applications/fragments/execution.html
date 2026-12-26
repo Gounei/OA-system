@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<section class="panel" id="execution" th:fragment="progress" th:if="${progress != null}">
+    <div class="detail-section">
+        <div class="detail-section-head">
+            <h2 th:text="${progress.seal ? '用印登记' : '采购收货'}"></h2>
+            <strong th:text="${progress.state}"></strong>
+        </div>
+        <p th:if="${progress.seal}" th:text="|批准版本　${progress.version}|"></p>
+        <div class="batch" th:each="item : ${progress.items}">
+            <span th:text="${item.label}"></span>
+            <strong th:text="|已登记 ${item.used} / ${item.approved}　剩余 ${item.remaining()}|"></strong>
+            <form th:if="${progress.authorized and item.remaining() > 0}" method="post"
+                  th:action="@{/applications/{id}/record(id=${app.id})}"
+                  data-action="确认登记" data-confirm="请核对本次数量和凭据编号。登记后原记录将永久保留。">
+                <th:block th:replace="~{applications/fragments/actions :: context}"></th:block>
+                <input type="hidden" name="line" th:value="${item.index}">
+                <input type="hidden" name="version" th:if="${progress.seal}" th:value="${progress.version}">
+                <div class="form-field"><input name="reference" type="text" required maxlength="64"
+                     pattern="[0-9A-Za-z_\-]+" aria-label="批次编号" th:placeholder="${progress.seal ? '登记编号' : '收货批次编号'}"></div>
+                <div class="form-field"><input name="quantity" type="number" min="1" th:max="${item.remaining()}" required aria-label="数量" placeholder="数量"></div>
+                <button class="btn btn-primary" th:text="${progress.seal ? '登记用印' : '确认收货'}"></button>
+            </form>
+        </div>
+        <p class="batch-note" th:each="entry : ${progress.records}"
+           th:text="|${@fmt.dateTime(entry.recordedAt)} · ${entry.actorName} · ${progress.items.get(entry.lineIndex).label} × ${entry.quantity} · ${entry.referenceNo}|"></p>
+    </div>
+</section>
+</body>
+</html>

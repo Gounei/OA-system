@@ -293,6 +293,31 @@ public class EventService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void editRoom(Long actor, Long id, long revision, String name, int capacity) {
+        var user = active(actor);
+        if (user.getRole() != Role.ADMIN) throw denied();
+        var room = rooms.lockById(id).orElseThrow(this::denied);
+        if (room.getRevision() != revision) throw new BusinessException("会议室已更新，请核对后再保存");
+        var label = clean(name, 60);
+        if (label.isEmpty() || rooms.existsByNameAndIdNot(label, id) || capacity < 2 || capacity > 500) {
+            throw new BusinessException("请使用未重复的会议室名称，容量须为 2 至 500 人");
+        }
+        if (capacity < room.getCapacity()) {
+            var conflicts = events.overCapacity(id, LocalDateTime.now(), capacity, org.springframework.data.domain.PageRequest.of(0, 3));
+            if (!conflicts.isEmpty()) {
+                var date = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+                String times = conflicts.stream().map(b -> date.format(b.getStartsAt()) + "（" + b.getSeats() + " 人）")
+                        .collect(java.util.stream.Collectors.joining("、"));
+                throw new BusinessException("以下预订超过新容量，请先调整预订或保留原容量。" + times);
+            }
+        }
+        var before = room.getName() + "（" + room.getCapacity() + " 人）";
+        room.setName(label);
+        room.setCapacity(capacity);
+        audit.record(user, "编辑会议室", "会议室", id, before + " → " + label + "（" + capacity + " 人）");
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void manageRoom(Long actor, Long roomId, String name, int capacity, boolean enabled) {
         var user = active(actor);
         if (user.getRole() != Role.ADMIN) throw denied();

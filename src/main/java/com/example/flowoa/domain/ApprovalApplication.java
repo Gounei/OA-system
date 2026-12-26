@@ -20,7 +20,8 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 @Entity
-@Table(name = "applications", uniqueConstraints = {
+@Table(name = "applications", indexes = @jakarta.persistence.Index(name = "idx_execution_open",
+        columnList = "execution_open,type,applicant_id"), uniqueConstraints = {
         @UniqueConstraint(name = "uk_application_no", columnNames = "application_no"),
         @UniqueConstraint(name = "uk_application_submission", columnNames = { "applicant_id", "submission_id" })
 })
@@ -272,6 +273,12 @@ public class ApprovalApplication {
 
     @Column(length = 64)
     private String fileFingerprint;
+
+    // null 表示旧单据尚未补录，其他申请类型不参与办理队列。
+    @Column(name = "execution_open")
+    private Boolean executionOpen;
+
+    public void setExecutionOpen(boolean open) { executionOpen = open; }
 
     public String getBusinessData() { return businessData; }
     public void setBusinessData(String businessData) { this.businessData = businessData; }

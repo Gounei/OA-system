@@ -27,12 +27,10 @@ public class TodoService {
     private static final int PAGE_SIZE = 10;
     private static final Criteria DEFAULT = new Criteria("", "all", "priority");
     private final TodoRepository queue;
-    private final FulfillmentService fulfillment;
     private final ExecutionService execution;
 
-    public TodoService(TodoRepository queue, FulfillmentService fulfillment, ExecutionService execution) {
+    public TodoService(TodoRepository queue, ExecutionService execution) {
         this.queue = queue;
-        this.fulfillment = fulfillment;
         this.execution = execution;
     }
 
@@ -157,23 +155,10 @@ public class TodoService {
         var counts = queue.counts(user, now);
         var openIds = new ArrayList<Long>();
         long receipt = 0, seal = 0;
-        try (var balances = queue.balances(user.getId(), execution.isCustodian(user.getUsername()))) {
-            var it = balances.iterator();
-            var next = it.hasNext() ? it.next() : null;
-            // 按单据依次合并明细，仅保留当前单据的各行数量，复用台账的办理状态判断。
-            while (next != null) {
-                var balance = next;
-                var totals = new HashMap<Integer, Long>();
-                do {
-                    if (next.lineIndex() != null) totals.put(next.lineIndex(), next.used());
-                    next = it.hasNext() ? it.next() : null;
-                } while (next != null && next.id().equals(balance.id()));
-                var progress = fulfillment.execution(balance.type(), balance.data(), totals);
-                if (progress.unknown() || progress.complete()) continue;
-                openIds.add(balance.id());
-                if (balance.type() == ApplicationType.SEAL) seal++;
-                else receipt++;
-            }
+        for (var row : queue.openExecutions(user.getId(), execution.isCustodian(user.getUsername()))) {
+            openIds.add(row.id());
+            if (row.type() == ApplicationType.SEAL) seal++;
+            else receipt++;
         }
         long total = counts.approval() + counts.correction() + counts.payment() + receipt + seal + counts.invitation()
                 + counts.task() + counts.bulletin();

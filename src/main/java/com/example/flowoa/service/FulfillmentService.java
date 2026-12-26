@@ -12,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.flowoa.domain.ApplicationStatus;
 import com.example.flowoa.domain.ApplicationType;
 import com.example.flowoa.domain.ApprovalApplication;
-import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.FulfillmentRepository;
 
 /** 只汇总调用方已获准查看的申请，不改变审批结论或办理权限。 */
@@ -54,7 +53,8 @@ public class FulfillmentService {
                     .put(line.getLineIndex(), line.getQuantity());
         }
         tracked.forEach((id, app) -> result.put(id,
-                execution(app.getType(), app.getBusinessData(), totals.getOrDefault(id, Map.of()))));
+                ExecutionPlan.read(app, documents, totals.getOrDefault(id, Map.of()))
+                        .map(plan -> new Progress(plan.state(), plan.complete(), false)).orElse(MISSING)));
         return result;
     }
 
@@ -73,32 +73,6 @@ public class FulfillmentService {
         if (app.getPaidAt() != null) return new Progress("已付款", true, false);
         if (app.getBusinessData() == null) return new Progress("历史付款待核实", false, true);
         return new Progress("待登记回执", false, false);
-    }
-
-    Progress execution(ApplicationType type, String businessData, Map<Integer, Long> totals) {
-        try {
-            var data = documents.decode(businessData);
-            if (data == null) return MISSING;
-            boolean seal = type == ApplicationType.SEAL;
-            boolean complete = true;
-            if (seal) {
-                if (data.getDocument() == null || data.getCategory() == null || data.getCopies() == null) return MISSING;
-                complete = totals.getOrDefault(0, 0L) == Integer.parseInt(data.getCopies());
-            } else {
-                if (type != ApplicationType.PROCUREMENT || data.getLines() == null || data.getLines().isEmpty()) return MISSING;
-                // 每个品项单独核对，避免不同种类的采购数量相抵。
-                for (int i = 0; i < data.getLines().size(); i++) {
-                    if (data.getLines().get(i) == null) return MISSING;
-                    int approved = Integer.parseInt(data.getLines().get(i).getQuantity());
-                    if (totals.getOrDefault(i, 0L) != approved) complete = false;
-                }
-            }
-            if (complete) return new Progress(seal ? "已用印" : "全部到货", true, false);
-            if (totals.isEmpty()) return new Progress(seal ? "待用印" : "待收货", false, false);
-            return new Progress(seal ? "部分用印" : "部分到货", false, false);
-        } catch (BusinessException | NumberFormatException invalidHistory) {
-            return MISSING;
-        }
     }
 
     /** 付款台账只为本人或实际经办过的财务显示原单入口，访问详情仍由 ApplicationService 校验。 */

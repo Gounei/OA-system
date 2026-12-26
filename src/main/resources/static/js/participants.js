@@ -2,12 +2,17 @@
     const byId = id => document.getElementById(id);
     const form = byId('eventForm');
     const select = byId('guestIds');
-    const options = [...select.options];
     const dialog = byId('peopleDialog');
     const search = byId('findPeople');
     const selectedOnly = byId('onlySelected');
-    const rows = new Map();
-    const units = new Map();
+    const selected = new Map();
+    const units = byId('peopleUnits').querySelectorAll('button');
+    const more = byId('morePeople');
+    const list = byId('peopleRows');
+    let results = [];
+    let page = 0;
+    let request;
+    let timer;
     const isMeeting = !!form.elements.roomId;
     const editingShared = !!form.elements.editing.value && form.elements.inviteParticipants.value === 'true';
     let department = '';
@@ -47,65 +52,107 @@
         else submit.textContent = chosen.length ? '保存并通知参会人' : '保存会议';
     }
 
-    function filter() {
+    function draw() {
         const term = search.value.trim().toLowerCase();
-        const count = options.filter(o => rows.get(o).check.checked).length;
-        let visible = 0;
-        for (const option of options) {
-            const { row, check, index } = rows.get(option);
-            row.hidden = (only ? !check.checked : department && department !== option.dataset.unit) || !index.includes(term);
-            check.disabled = !check.checked && count >= 50;
-            if (!row.hidden) visible++;
-        }
-        for (const [key, btn] of units) btn.setAttribute('aria-pressed', String(!only && key === department));
+        const people = only ? [...selected.values()].filter(person =>
+            Object.values(person.dataset).join(' ').toLowerCase().includes(term)) : results;
+        const rows = people.map(option => {
+            const {name, unit, code, job} = option.dataset;
+            const row = node('label');
+            const check = node('input');
+            check.type = 'checkbox';
+            check.checked = selected.has(option.value);
+            check.disabled = !check.checked && selected.size >= 50;
+            check.onchange = () => {
+                if (check.checked) selected.set(option.value, option);
+                else selected.delete(option.value);
+                if (only) draw();
+                else {
+                    for (const item of list.querySelectorAll('input')) item.disabled = !item.checked && selected.size >= 50;
+                    selectedOnly.textContent = '已选 ' + selected.size + ' / 50';
+                }
+            };
+            const info = node('span');
+            info.append(node('strong', name), node('small', [unit, job, code].filter(Boolean).join(' · ')));
+            row.append(node('span', name.charAt(0), 'avatar avatar-sm'), info, check);
+            return row;
+        });
+        list.replaceChildren(...rows);
+        for (const btn of units) btn.setAttribute('aria-pressed', String(!only && department === btn.dataset.unit));
         selectedOnly.setAttribute('aria-pressed', String(only));
-        selectedOnly.textContent = only ? '显示全部' : '已选 ' + count + ' / 50';
-        byId('peopleEmpty').textContent = only && !count ? '尚未选择参与人' : '没有匹配的同事';
-        byId('peopleEmpty').hidden = !!visible;
+        selectedOnly.textContent = only ? '显示全部' : '已选 ' + selected.size + ' / 50';
+        byId('peopleEmpty').textContent = only && !selected.size ? '尚未选择参与人' : '没有匹配的同事';
+        byId('peopleEmpty').hidden = !!rows.length;
     }
 
-    for (const key of ['', ...new Set(options.map(o => o.dataset.unit))]) {
-        const btn = node('button', key || '全部部门');
-        btn.onclick = () => {
-            department = key;
-            only = false;
-            filter();
-        };
-        units.set(key, btn);
-        byId('peopleUnits').append(btn);
+    async function load() {
+        const current = request = new AbortController();
+        more.disabled = true;
+        try {
+            const params = new URLSearchParams({q: search.value, page});
+            if (department) params.set('dept', department);
+            const data = await FlowUI.people('/api/people?' + params, current.signal);
+            if (current.signal.aborted) return;
+            for (const person of data.items) {
+                const option = new Option(person.name, String(person.id));
+                Object.assign(option.dataset, {name: person.name, code: person.code || '', unit: person.unit, job: person.job || ''});
+                results.push(option);
+            }
+            more.hidden = !data.more;
+            more.textContent = '加载更多';
+            page++;
+            draw();
+        } catch {
+            if (!current.signal.aborted) {
+                more.hidden = false;
+                more.textContent = '加载失败，重新加载';
+            }
+        } finally {
+            if (request === current) more.disabled = false;
+        }
     }
-    for (const option of options) {
-        const {name, unit, code, job} = option.dataset;
-        const row = node('label');
-        const check = node('input');
-        check.type = 'checkbox';
-        check.onchange = filter;
-        const info = node('span');
-        info.append(node('strong', name), node('small', [unit, job, code].filter(Boolean).join(' · ')));
-        row.append(node('span', name.charAt(0), 'avatar avatar-sm'), info, check);
-        rows.set(option, {row, check, index: Object.values(option.dataset).join(' ').toLowerCase()});
-        byId('peopleRows').append(row);
+
+    function reset(delay = 0) {
+        clearTimeout(timer);
+        request?.abort();
+        results = [];
+        page = 0;
+        more.hidden = true;
+        list.parentElement.scrollTop = 0;
+        draw();
+        if (only) return;
+        byId('peopleEmpty').hidden = true;
+        timer = setTimeout(load, delay);
     }
+
+    for (const btn of units) btn.onclick = () => {
+        department = btn.dataset.unit;
+        only = false;
+        reset();
+    };
+    more.onclick = load;
     byId('openPeople').onclick = () => {
         department = '';
         only = false;
         search.value = '';
-        for (const option of options) rows.get(option).check.checked = option.selected;
-        filter();
+        selected.clear();
+        for (const option of select.selectedOptions) selected.set(option.value, option);
+        reset();
         dialog.showModal();
-        byId('peopleRows').parentElement.scrollTop = 0;
         search.focus();
     };
+    dialog.onclose = () => { clearTimeout(timer); request?.abort(); };
     byId('cancelPeople').onclick = byId('closePeople').onclick = () => dialog.close();
     selectedOnly.onclick = () => {
         only = !only;
         department = '';
         search.value = '';
-        filter();
+        reset();
     };
-    search.oninput = filter;
+    search.oninput = () => reset(180);
     byId('applyPeople').onclick = () => {
-        for (const option of options) option.selected = rows.get(option).check.checked;
+        select.replaceChildren(...selected.values());
+        for (const option of select.options) option.selected = true;
         select.dispatchEvent(new Event('change', { bubbles: true }));
         dialog.close();
     };

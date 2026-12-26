@@ -19,7 +19,7 @@
                 </div>
             </div>
             <section class="panel desk-list">
-                <div class="draft-row" th:each="item : ${items}" th:with="record=${fulfillment[item.id]},url=@{/applications/{id}(id=${item.id})}">
+                <div class="draft-row" th:each="item : ${items}" th:with="record=${fulfillment[item.id]},url=@{/applications/{id}(id=${item.id},source='ledger',seal=${seal},page=${items.number})}">
                     <a class="draft-link" th:href="${record.unknown ? url : url + '#execution'}">
                         <strong th:text="${item.title}"></strong>
                         <span th:text="|${item.applicantName} · ${item.applicationNo} · ${@fmt.dateTime(item.completedAt)} 通过|"></span>

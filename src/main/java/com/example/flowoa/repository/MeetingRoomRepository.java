@@ -19,4 +19,5 @@ public interface MeetingRoomRepository extends JpaRepository<MeetingRoom, Long> 
     List<MeetingRoom> findByEnabledTrueOrderByName();
     List<MeetingRoom> findAllByOrderByName();
     boolean existsByName(String name);
+    boolean existsByNameAndIdNot(String name, Long id);
 }

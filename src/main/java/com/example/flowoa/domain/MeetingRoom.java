@@ -10,6 +10,11 @@ public class MeetingRoom {
 
     @Column(length = 60, nullable = false, unique = true)
     private String name;
+    @Version
+    @Column(nullable = false, columnDefinition = "bigint default 0")
+    private long revision;
+
+    public long getRevision() { return revision; }
     private int capacity;
     private boolean enabled;
 

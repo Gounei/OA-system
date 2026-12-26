@@ -119,6 +119,7 @@
                                     <form th:if="${emp.id != loginUser.id}" th:action="@{/employees/{id}/reset-password(id=${emp.id})}" method="post"
                                           data-action="重置密码" th:attr="data-confirm='确认将员工「' + ${emp.fullName} + '」的密码重置为随机临时密码吗？所有已登录设备将退出。'">
                                         <input type="hidden" name="page" th:value="${employees.number}">
+                                        <input type="hidden" name="revision" th:value="${emp.revision}">
                                         <button type="submit" class="btn-icon" data-tip="重置密码" aria-label="重置密码">
                                             <svg class="icon-sm"><use href="/icons.svg#key"></use></svg>
                                         </button>
@@ -132,6 +133,7 @@
                                           th:action="@{/employees/{id}/toggle(id=${emp.id})}" method="post"
                                           data-action="启用账号" data-safe="true" th:attr="data-confirm=|确认重新启用员工「${emp.fullName}」的账号吗？|">
                                         <input type="hidden" name="page" th:value="${employees.number}">
+                                        <input type="hidden" name="revision" th:value="${emp.revision}">
                                         <input type="hidden" name="expectedEnabled" value="false">
                                         <button type="submit" class="btn-icon" data-tip="启用账号" aria-label="启用账号">
                                             <svg class="icon-sm"><use href="/icons.svg#check"></use></svg>

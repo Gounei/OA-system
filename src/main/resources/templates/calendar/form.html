@@ -101,12 +101,16 @@
                     <button type="button" id="closePeople" aria-label="关闭"><svg class="icon"><use href="/icons.svg#x"></use></svg></button>
                 </header>
                 <div class="people-search">
-                    <input type="search" id="findPeople" placeholder="搜索姓名、部门、岗位、工号或邮箱" autocomplete="off" aria-label="搜索通讯录" autofocus>
+                    <input type="search" id="findPeople" maxlength="120" placeholder="搜索姓名、部门、岗位、工号或邮箱" autocomplete="off" aria-label="搜索通讯录" autofocus>
                 </div>
                 <div class="people-body">
-                    <nav id="peopleUnits" aria-label="按部门筛选"></nav>
+                    <nav id="peopleUnits" aria-label="按部门筛选">
+                        <button type="button" data-unit="">全部部门</button>
+                        <button th:each="unit : ${units}" type="button" th:data-unit="${unit.id}" th:text="${unit.name}"></button>
+                    </nav>
                     <div class="people-options">
                         <div id="peopleRows"></div>
+                        <button type="button" id="morePeople" class="btn btn-ghost btn-sm" hidden>加载更多</button>
                         <p id="peopleEmpty" hidden>没有匹配的同事</p>
                     </div>
                 </div>

@@ -10,24 +10,35 @@
         // 日期切换期间，避免用上一天的日期发起日程或申请。
         header.inert = agenda.inert = true;
         try {
-            const response = await fetch(link.href, {signal: request.signal, cache: 'no-store'});
+            const endpoint = new URL(link.href);
+            endpoint.pathname += '/day';
+            const response = await fetch(endpoint, {signal: request.signal, cache: 'no-store'});
             if (!response.ok || response.redirected) throw new Error();
             const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-            const selected = doc.querySelector('.day[aria-current]');
-            const next = doc.querySelector('.month-layout');
-            const head = doc.querySelector('.calendar-head');
-            if (!next || !head || selected?.dataset.date !== link.dataset.date ||
-                doc.getElementById('sidebar')?.dataset.actor !== document.getElementById('sidebar')?.dataset.actor) {
+            const next = doc.querySelector('.day-agenda');
+            if (!next || next.dataset.date !== link.dataset.date || next.dataset.actor !== agenda.dataset.actor) {
                 throw new Error();
             }
             if (pending !== request) return;
             history.replaceState(history.state, '', link.href);
-            const focused = layout.contains(document.activeElement);
-            header.replaceWith(head);
-            layout.replaceWith(next);
-            if (focused) selected.focus({preventScroll: true});
+            const previous = layout.querySelector('.day[aria-current]');
+            previous?.removeAttribute('aria-current');
+            previous?.classList.remove('selected');
+            link.classList.add('selected');
+            link.setAttribute('aria-current', 'date');
+            // 只更新依赖所选日期的链接。月末、闰年时按目标月的最后一天截断。
+            const [, , day] = next.dataset.date.split('-').map(Number);
+            for (const anchor of header.querySelectorAll('a[href*="date="]')) {
+                const url = new URL(anchor.href);
+                const prior = url.searchParams.get('date');
+                const [y, m] = prior.split('-').map(Number);
+                const target = anchor.closest('.month-options > a') ? 1 : Math.min(day, new Date(y, m, 0).getDate());
+                url.searchParams.set('date', prior.slice(0, 8) + String(target).padStart(2, '0'));
+                anchor.href = url;
+            }
+            agenda.replaceWith(next);
             if (matchMedia('(max-width: 900px)').matches) {
-                next.querySelector('.day-agenda h2').scrollIntoView({block: 'nearest'});
+                next.querySelector('h2').scrollIntoView({block: 'nearest'});
             }
         } catch (error) {
             if (!request.signal.aborted) location.assign(link.href);

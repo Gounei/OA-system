@@ -3,7 +3,6 @@ package com.example.flowoa.repository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
-import java.util.stream.Stream;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
@@ -59,25 +58,18 @@ public class TodoRepository {
         return bind(em.createQuery(hql, Counts.class), user, now).getSingleResult();
     }
 
-    public record Balance(Long id, ApplicationType type, String data, Integer lineIndex, Long used) {}
+    public record OpenExecution(Long id, ApplicationType type) {}
 
-    /** 批准数量保存在申请明细 JSON 中，仅流式投影本人可办理的单据，按行统计已登记数量。 */
-    public Stream<Balance> balances(Long employeeId, boolean custodian) {
+    public List<OpenExecution> openExecutions(Long employeeId, boolean custodian) {
         return em.createQuery("""
-                select a.id, a.type, a.businessData, e.lineIndex, sum(e.quantity)
-                from ApprovalApplication a left join ExecutionEntry e on e.applicationId = a.id
-                where a.status = com.example.flowoa.domain.ApplicationStatus.APPROVED
-                  and a.businessData is not null
+                select a.id, a.type from ApprovalApplication a
+                where a.executionOpen = true and a.status = com.example.flowoa.domain.ApplicationStatus.APPROVED
                   and ((a.type = com.example.flowoa.domain.ApplicationType.PROCUREMENT and a.applicant.id = :employeeId)
                     or (a.type = com.example.flowoa.domain.ApplicationType.SEAL and :custodian = true
                         and a.applicant.id <> :employeeId))
-                group by a.id, a.type, a.businessData, e.lineIndex
-                order by a.id
-                """, Balance.class)
+                """, OpenExecution.class)
                 .setParameter("employeeId", employeeId)
-                .setParameter("custodian", custodian)
-                .setHint("org.hibernate.fetchSize", 100)
-                .getResultStream();
+                .setParameter("custodian", custodian).getResultList();
     }
 
     public record Entry(String kind, Long id, String title, String person, String details,

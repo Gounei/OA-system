@@ -20,6 +20,8 @@
                             <span th:text="|容纳 ${room.capacity} 人|"></span>
                         </div>
                         <span th:text="${room.enabled ? '可预订' : '已停用'}"></span>
+                        <a class="panel-link" th:href="@{/calendar/rooms(edit=${room.id})} + '#roomEditor'"
+                           th:attr="aria-current=${editing != null and editing.id == room.id ? 'true' : null}">编辑</a>
                         <form method="post" th:action="@{/calendar/rooms}">
                             <input type="hidden" name="roomId" th:value="${room.id}">
                             <input type="hidden" name="enabled" th:value="${!room.enabled}">
@@ -28,11 +30,18 @@
                     </div>
                     <div class="empty-state" th:if="${rooms.empty}"><h3>尚未添加会议室</h3></div>
                 </section>
-                <form method="post" class="panel entry-sheet" th:action="@{/calendar/rooms}">
-                    <h2>添加会议室</h2>
-                    <div class="form-field"><label for="name">名称或位置</label><input type="text" id="name" name="name" required maxlength="60"></div>
-                    <div class="form-field"><label for="capacity">容纳人数</label><input type="number" id="capacity" name="capacity" required min="2" max="500"></div>
-                    <button type="submit" class="btn btn-primary">添加会议室</button>
+                <form method="post" id="roomEditor" class="panel entry-sheet"
+                      th:action="${editing == null} ? @{/calendar/rooms} : @{/calendar/rooms/{id}(id=${editing.id})}">
+                    <h2 th:text="${editing == null ? '添加会议室' : '编辑会议室'}"></h2>
+                    <input th:if="${editing != null}" type="hidden" name="revision" th:value="${editing.revision}">
+                    <p th:if="${roomError}" class="field-error" role="alert" th:text="${roomError}"></p>
+                    <p th:if="${roomError}" th:text="|当前为 ${editing.name} · ${editing.capacity} 人|"></p>
+                    <div class="form-field"><label for="name">名称或位置</label><input type="text" id="name" name="name" th:value="${attemptName ?: editing?.name}" required maxlength="60"></div>
+                    <div class="form-field"><label for="capacity">容纳人数</label><input type="number" id="capacity" name="capacity" th:value="${attemptCapacity ?: editing?.capacity}" required min="2" max="500"></div>
+                    <div class="page-actions">
+                        <button type="submit" class="btn btn-primary" th:text="${editing == null ? '添加会议室' : '保存修改'}"></button>
+                        <a th:if="${editing != null}" class="btn btn-secondary" th:href="@{/calendar/rooms}">取消</a>
+                    </div>
                 </form>
             </div>
         </main>

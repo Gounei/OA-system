@@ -6,18 +6,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
-import java.text.Collator;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
 import com.example.flowoa.domain.Employee;
-import com.example.flowoa.mail.MailModels.Contact;
 import com.example.flowoa.repository.EmployeeRepository;
 import com.example.flowoa.security.OaUserDetails;
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -81,19 +77,13 @@ final class MailAccounts {
         return new Credentials(binding.address(), binding.password(), employee.getFullName());
     }
 
-    List<Contact> contacts() {
-        var bindings = bindings();
-        var order = Collator.getInstance(Locale.CHINA);
-        return employees.directory().stream().filter(Employee::isEnabled)
-                .filter(e -> {
-                    var binding = bindings.get(e.getUsername());
-                    return binding != null && binding.employeeId() == e.getId();
-                })
-                .map(e -> new Contact(e.getId(), e.getFullName(), bindings.get(e.getUsername()).address(),
-                        e.getDepartment().getName(), e.getPosition()))
-                .sorted(Comparator.comparing(Contact::department, order).thenComparing(Contact::name, order)
-                        .thenComparingLong(Contact::id))
-                .toList();
+    record BoundAddress(long employeeId, String address) {}
+
+    // 邮件目录只需要账号绑定信息，不持有任何服务端口令。
+    Map<String, BoundAddress> directory() {
+        var addresses = new HashMap<String, BoundAddress>();
+        bindings().forEach((username, b) -> addresses.put(username, new BoundAddress(b.employeeId(), b.address())));
+        return addresses;
     }
 
     private Map<String, Binding> bindings() {

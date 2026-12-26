@@ -21,7 +21,13 @@
                       th:action="@{/employees/{id}/toggle(id=${person.id})}">
                     <input type="hidden" name="page" th:value="${page}">
                     <input type="hidden" name="expectedEnabled" value="true">
+                    <input type="hidden" name="revision" th:value="${person.revision}">
                     <div class="section-note danger" role="alert" th:if="${formError != null}" th:text="${formError}"></div>
+                    <div class="form-section" th:if="${impact.affected > 0}">
+                        <div class="form-section-head"><h3>审批交接</h3></div>
+                        <div class="section-note" th:classappend="${impact.blocked > 0} ? 'danger'" role="status"
+                             th:if="${formError != impact.message}" th:text="${impact.message}"></div>
+                    </div>
                     <div class="form-section">
                         <div class="form-section-head">
                             <div>
@@ -59,7 +65,7 @@
                         </div>
                     </div>
                     <div class="form-actions">
-                        <button type="submit" class="btn btn-danger-solid">停用账号</button>
+                        <button type="submit" class="btn btn-danger-solid" th:disabled="${impact.blocked > 0}">停用账号</button>
                         <a class="btn btn-ghost" th:href="@{/employees(page=${page})}">返回</a>
                     </div>
                 </form>

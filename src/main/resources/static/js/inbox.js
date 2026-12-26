@@ -1,4 +1,4 @@
-// 在宽屏复用独立单据页。无脚本或窄屏时，列表链接仍可直接打开单据。
+// 宽屏只加载当前审批任务的单据片段。无脚本或窄屏时，列表链接仍可直接打开单据。
 (() => {
     'use strict';
     const inbox = document.querySelector('.inbox');
@@ -24,7 +24,7 @@
     const jump = reader.querySelector('.reader-jump');
     function updateJump() {
         jump.disabled = body.scrollHeight <= body.clientHeight;
-        const timeline = body.querySelector('.timeline');
+        const timeline = body.querySelector('[data-timeline]');
         const atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 3 ||
             (timeline && timeline.getBoundingClientRect().top <= body.getBoundingClientRect().top + 58);
         if (jump.classList.contains('at-end') !== atEnd) {
@@ -34,7 +34,7 @@
     }
     jump.addEventListener('click', () => {
         const atEnd = jump.classList.contains('at-end');
-        const timeline = body.querySelector('.timeline');
+        const timeline = body.querySelector('[data-timeline]');
         if (atEnd || !timeline) body.scrollTop = 0;
         else body.scrollTop += timeline.getBoundingClientRect().top - body.getBoundingClientRect().top - 56;
     });
@@ -59,17 +59,23 @@
         status.textContent = message;
     }
 
-    async function getPage(url, options) {
-        const response = await fetch(url, { cache: 'no-store', ...options });
-        if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) {
-            throw new Error('单据读取失败');
-        }
-        const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-        if (doc.querySelector('#loginForm')) {
+    async function preview(link, signal) {
+        const response = await fetch(link.dataset.preview, { cache: 'no-store', signal });
+        if (response.redirected && new URL(response.url).pathname === '/login') {
             location.assign('/login');
             throw new Error('请重新登录');
         }
-        return doc;
+        if (!response.ok || response.redirected || !response.headers.get('content-type')?.includes('text/html')) {
+            throw new Error('待办不可用');
+        }
+        const fragment = document.createElement('template');
+        fragment.innerHTML = await response.text();
+        const panel = fragment.content.firstElementChild;
+        if (!panel?.matches('[data-approval-preview]') || panel.dataset.actor !== inbox.dataset.actor ||
+                panel.dataset.id !== link.dataset.id || panel.dataset.task !== link.dataset.task) {
+            throw new Error('待办已变更');
+        }
+        return panel;
     }
 
     async function show(link) {
@@ -88,26 +94,20 @@
         tools.replaceChildren();
         say('正在读取申请…');
         try {
-            const doc = await getPage(link.href, { signal });
-            if (signal.aborted) return;
-            const detail = doc.querySelector('.detail-content');
-            if (doc.getElementById('collaboration')) {
-                collaborate.href = link.href + '#collaboration';
-                collaborate.textContent = doc.getElementById('signerForm') ? '加签 / 抄送' : '抄送';
-                collaborate.hidden = false;
-            }
-            if (!detail) throw new Error('单据不可用');
+            const panel = await preview(link, signal);
+            if (signal.aborted || selected !== link) return;
+            const detail = panel.querySelector('[data-document]');
+            const form = panel.querySelector('[data-decision-form]');
+            if (!detail || form?.elements.applicationId?.value !== link.dataset.id) throw new Error('单据不可用');
+            collaborate.href = link.href + '#collaboration';
+            collaborate.textContent = panel.dataset.signer === 'true' ? '加签 / 抄送' : '抄送';
+            collaborate.hidden = false;
             body.append(detail);
             body.scrollTop = 0;
-            const form = doc.querySelector('[data-decision-form]');
-            if (!form) {
-                say('这份申请已无需您处理，请刷新待办。');
-                return;
-            }
             // 保留后端渲染的操作地址和 CSRF 字段。意见草稿只存在当前页面内。
             const comment = form.elements.comment;
-            comment.value = drafts.get(link.dataset.id) || '';
-            comment.addEventListener('input', () => drafts.set(link.dataset.id, comment.value));
+            comment.value = drafts.get(link.dataset.task) || '';
+            comment.addEventListener('input', () => drafts.set(link.dataset.task, comment.value));
             form.addEventListener('submit', decide);
             tools.append(form);
             say('');
@@ -118,6 +118,7 @@
     }
 
     async function decide(event) {
+        if (event.defaultPrevented) return;
         event.preventDefault();
         if (sending || !event.submitter) return;
         const form = event.currentTarget;
@@ -127,22 +128,35 @@
         form.querySelectorAll('textarea,button').forEach(el => el.disabled = true);
         say('正在提交审批…');
         try {
-            const result = await getPage(form.action, { method: 'POST', body: data });
-            const success = result.querySelector('.flash-success');
-            if (!success) {
-                form.querySelectorAll('textarea,button').forEach(el => el.disabled = false);
-                say(result.querySelector('.flash-error')?.textContent.trim() || '请刷新待办核对单据状态。');
-                sending = false;
+            const target = new URL(form.action);
+            target.searchParams.set('inline', 'true');
+            const response = await fetch(target, { method: 'POST', body: data, headers: { Accept: 'application/json' } });
+            if (response.redirected && new URL(response.url).pathname === '/login') {
+                location.assign('/login');
                 return;
             }
-            const message = success.textContent.trim();
+            const result = await response.json();
+            if (String(result.applicationId) !== selected.dataset.id || String(result.taskId) !== selected.dataset.task) {
+                throw new Error('审批响应与当前单据不符');
+            }
+            if (response.status === 409 && result.next === 'stay') {
+                form.querySelectorAll('textarea,button').forEach(el => el.disabled = false);
+                say(result.message);
+                sending = false;
+                form.elements.comment.focus();
+                return;
+            }
+            if (!response.ok || result.next !== 'advance') throw new Error('未获取审批结果');
+            const message = result.message;
             const index = links.indexOf(selected);
             const next = links[index + 1] || links[index - 1];
             const prevPage = links.length === 1 && inbox.dataset.hasNext === 'false';
             const page = Math.max(0, Number(inbox.dataset.page) - Number(prevPage));
             const url = new URL('/approvals', location.origin);
-            const keyword = new URL(location.href).searchParams.get('keyword');
-            if (keyword) url.searchParams.set('keyword', keyword);
+            const previous = new URL(location.href);
+            for (const key of ['keyword', 'source', 'queueKind', 'kind', 'todoPage', 'q', 'focus', 'sort']) {
+                if (previous.searchParams.has(key)) url.searchParams.set(key, previous.searchParams.get(key));
+            }
             if (page) url.searchParams.set('page', page);
             if (next) url.searchParams.set('selected', next.dataset.id);
             say(message);

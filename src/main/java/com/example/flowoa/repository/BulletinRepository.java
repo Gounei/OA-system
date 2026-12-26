@@ -110,14 +110,14 @@ public interface BulletinRepository extends JpaRepository<Bulletin, Long> {
     List<Target> audience(boolean everyone, List<Long> departments);
 
     @Modifying
-    @Query("update Notification n set n.read = true where n.link = :link and n.recipient.id = :actor and n.read = false")
-    int readNotice(String link, Long actor);
+    @Query("update Notification n set n.read = true where n.sourceType = 'BULLETIN' and n.sourceId = :id and n.recipient.id = :actor and n.read = false")
+    int readNotice(Long id, Long actor);
 
     @Modifying
     @Query("""
             update Notification n set n.read = true, n.link = null, n.title = :title,
                 n.content = '原文已撤回，无需继续签收。', n.type = com.example.flowoa.domain.NotificationType.SYSTEM
-            where n.link = :link
+            where n.sourceType = 'BULLETIN' and n.sourceId = :id
             """)
-    void closeNotices(String link, String title);
+    void closeNotices(Long id, String title);
 }

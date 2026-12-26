@@ -44,8 +44,22 @@ public class TodoController {
         }
 
         public String url(String category, int index, String selection) {
-            String url = "/todos?kind=" + category;
-            if (index > 0) url += "&page=" + index;
+            return "/todos?" + filters(category, index, selection, "page");
+        }
+
+        public String target(TodoService.Item item, boolean queue) {
+            String context = "source=todos&" + filters(kind, page, focus, "todoPage");
+            if (queue) return "/approvals?selected=" + item.id() + "&" + context;
+            return switch (item.kind()) {
+                case "approval" -> "/applications/" + item.id() + "?" + context;
+                case "receipt", "seal" -> "/applications/" + item.id() + "?" + context + "#execution";
+                default -> item.url();
+            };
+        }
+
+        private String filters(String category, int index, String selection, String pageField) {
+            String url = "kind=" + category;
+            if (index > 0) url += "&" + pageField + "=" + index;
             if (!q.isEmpty()) url += "&q=" + URLEncoder.encode(q, StandardCharsets.UTF_8);
             if (!"all".equals(selection)) url += "&focus=" + selection;
             if (!"priority".equals(sort)) url += "&sort=" + sort;

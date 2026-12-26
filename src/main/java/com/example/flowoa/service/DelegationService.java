@@ -44,11 +44,19 @@ public class DelegationService {
 
     @Transactional(readOnly = true)
     public Desk desk(Long actorId, int page) {
-        operator(actorId);
+        var history = history(actorId, page);
         var choices = rules.choices().stream().map(d -> new Choice(key(d),
                 d.getName() + " · " + d.getManager().getFullName() + " → " + d.getDelegate().getFullName())).toList();
+        return new Desk(choices, history.items(), history.now());
+    }
+
+    public record History(Page<ApprovalDelegation> items, LocalDateTime now) {}
+
+    @Transactional(readOnly = true)
+    public History history(Long actorId, int page) {
+        operator(actorId);
         var now = LocalDateTime.now();
-        return new Desk(choices, rules.history(now, PageRequest.of(Math.max(page, 0), 10)), now);
+        return new History(rules.history(now, PageRequest.of(Math.max(page, 0), 10)), now);
     }
 
     private boolean valid(Employee employee) {

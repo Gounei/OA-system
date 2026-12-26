@@ -34,6 +34,7 @@ import com.example.flowoa.domain.TaskStatus;
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.NotificationType;
 import com.example.flowoa.dto.EventForm;
+import com.example.flowoa.dto.EmployeeEdit;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.*;
 import com.example.flowoa.service.EmployeeService;
@@ -108,6 +109,7 @@ class CalendarHandoverTests {
         assertThat(html).contains("2 项未结束", "交接方式", "接手人", "取消全部安排", "name=\"_csrf\"")
                 .doesNotContain("未公开合作方案", "内部商谈纪要");
         mvc.perform(post(url).with(csrf()).param("page", "2").param("expectedEnabled", "true")
+                        .param("revision", String.valueOf(employee("zhangwei").getRevision()))
                         .param("calendarAction", "transfer").param("successorId", successor.toString()))
                 .andExpect(redirectedUrl("/employees?page=2"));
         assertThat(employee("zhangwei").isEnabled()).isFalse();
@@ -134,21 +136,19 @@ class CalendarHandoverTests {
 
     @Test
     @Transactional
-    void editFormExplicitCancellationReleasesRoomAndRemovesOnlyFutureInvites() throws Exception {
+    void separateDisableFormExplicitCancellationReleasesRoomAndRemovesOnlyFutureInvites() throws Exception {
         var e = employee("zhangwei");
         Long meeting = calendar.save(host, null, form(true));
         Long incoming = calendar.save(other, null, form(false, host, successor));
         Long past = calendar.save(other, null, form(false, host));
         event(past).setStartsAt(LocalDateTime.now().minusDays(2));
         event(past).setEndsAt(LocalDateTime.now().minusDays(1));
-        var url = "/employees/" + host;
-        String html = mvc.perform(get(url + "/edit")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var url = "/employees/" + host + "/toggle";
+        String html = mvc.perform(get(url)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(html).contains("1 份未结束的邀请", "calendarAction").doesNotContain("未公开合作方案");
-        mvc.perform(post(url).with(csrf()).param("username", e.getUsername()).param("fullName", e.getFullName())
-                        .param("email", e.getEmail()).param("position", e.getPosition()).param("role", e.getRole().name())
-                        .param("departmentId", e.getDepartment().getId().toString())
-                        .param("_enabled", "on").param("calendarAction", "cancel"))
-                .andExpect(redirectedUrl("/employees"));
+        mvc.perform(post(url).with(csrf()).param("expectedEnabled", "true")
+                        .param("revision", String.valueOf(e.getRevision())).param("calendarAction", "cancel"))
+                .andExpect(redirectedUrl("/employees?page=0"));
         assertThat(e.isEnabled()).isFalse();
         assertThat(event(meeting).isCancelled()).isTrue();
         assertThat(events.occupied(event(meeting).getStartsAt(), event(meeting).getEndsAt(), -1L))
@@ -234,11 +234,10 @@ class CalendarHandoverTests {
 
     @Test
     void staleProfileCannotReactivateDisabledEmployee() {
-        var old = people.toForm(employee("zhangwei"));
-        old.setPosition("架构师");
+        var old = EmployeeEdit.Profile.of(employee("zhangwei"));
         try {
             people.toggleEnabled(host, admin, true, "cancel", null);
-            assertThatThrownBy(() -> people.update(host, old, admin)).hasMessageContaining("账号状态已变更");
+            assertThatThrownBy(() -> people.updateProfile(host, old, admin)).hasMessageContaining("账号状态已变更");
             assertThat(employee("zhangwei").isEnabled()).isFalse();
         } finally {
             if (!employee("zhangwei").isEnabled()) people.toggleEnabled(host, admin);

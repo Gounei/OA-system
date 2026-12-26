@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div class="detail-content" th:fragment="body" data-document>
+    <section class="panel detail-hero" id="overview">
+        <div class="detail-no">
+            <span th:text="${app.type.label}">出差申请</span>
+            <span>申请编号 <span class="mono" th:text="${app.applicationNo}">OA2026122500005</span></span>
+        </div>
+        <div class="detail-title-row">
+            <h1 th:text="${app.title}">上海客户需求调研</h1>
+            <div class="detail-status">
+                <span class="badge badge-amber" th:if="${app.priority.name() == 'URGENT'}">加急</span>
+                <span class="status-label" th:classappend="${app.status.badgeClass}" th:text="${app.status.label}">审批中</span>
+            </div>
+        </div>
+        <div class="detail-meta-row">
+            <span th:text="${app.applicantName} + ' · ' + ${app.applicantDepartment}">王芳 · 产品部</span>
+            <span th:text="${@fmt.smartTime(app.createdAt)} + ' 提交'">今天 10:20 提交</span>
+            <span th:text="'共 ' + ${app.totalSteps} + ' 级审批'">共 2 级审批</span>
+            <span th:if="${fulfillment != null}">办理进度
+                <span class="fulfillment-status" th:classappend="${fulfillment.stateClass}" th:text="${fulfillment.label}"></span>
+            </span>
+        </div>
+        <div class="detail-hero-amount" th:if="${app.amount != null}">
+            <span>申请金额</span>
+            <strong><small>¥</small><span th:text="${@fmt.money(app.amount)}">1,860.50</span></strong>
+        </div>
+        <div class="detail-hero-amount" th:if="${app.amount == null and app.startDate != null}">
+            <span th:text="${@fmt.date(app.startDate)} + ' 至 ' + ${@fmt.date(app.endDate)}">2026-01-01 至 2026-01-03</span>
+            <strong><span th:text="${@fmt.days(app.startDate, app.endDate)}">3</span><small> 天</small></strong>
+        </div>
+    </section>
+
+    <th:block th:replace="~{applications/fragments/execution :: progress}"></th:block>
+    <section class="panel">
+        <div class="detail-section">
+            <div class="detail-section-head">
+                <h2>申请事由</h2>
+            </div>
+            <div class="reason-box" th:text="${app.reason}">申请事由正文</div>
+            <th:block th:replace="~{applications/fragments/summary :: business}"></th:block>
+        </div>
+        <div class="detail-section">
+            <div class="detail-section-head">
+                <h2>申请信息</h2>
+            </div>
+            <div class="info-grid">
+                <div class="info-item">
+                    <span class="info-label">申请人</span>
+                    <span class="info-value" th:text="${app.applicantName}">张伟</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">所属部门</span>
+                    <span class="info-value" th:text="${app.applicantDepartment}">技术部</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">岗位</span>
+                    <span class="info-value" th:text="${app.applicantPosition}">Java 开发工程师</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">申请类型</span>
+                    <span class="info-value" th:text="${app.type.label}">费用报销</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">紧急程度</span>
+                    <span class="info-value" th:text="${app.priority.label}">普通</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">提交时间</span>
+                    <span class="info-value" th:text="${@fmt.dateTime(app.createdAt)}">2026-12-23 10:20</span>
+                </div>
+            </div>
+            <div class="info-grid" th:if="${app.startDate != null}">
+                <div class="info-item">
+                    <span class="info-label">开始日期</span>
+                    <span class="info-value" th:text="${@fmt.date(app.startDate)}">2027-01-01</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">结束日期</span>
+                    <span class="info-value" th:text="${@fmt.date(app.endDate)}">2027-01-03</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">申请天数</span>
+                    <span class="info-value" th:text="${@fmt.days(app.startDate, app.endDate)} + ' 天（按自然日计算）'">3 天</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="detail-section">
+            <div class="detail-section-head">
+                <h2>审批进度</h2>
+                <small th:text="${app.status.name() == 'PENDING' ? '当前第 ' + app.currentStep + ' / ' + app.totalSteps + ' 级' : '共 ' + app.totalSteps + ' 级审批'}">当前第 1 / 2 级</small>
+            </div>
+            <div class="route-proof" th:if="${app.flowRevision != null}">
+                <strong th:text="${app.routeNote}"></strong>
+                <span th:text="|流程 V${app.flowRevision} · ${@fmt.dateTime(app.flowPublishedAt)} 发布|"></span>
+            </div>
+            <ol class="timeline" data-timeline>
+                <li class="timeline-item" th:each="stage : ${view.stages}" th:with="task=${stage.first},status=${stage.status}"
+                    th:classappend="${status.name() == 'APPROVED'} ? ' done' : (${status.name() == 'REJECTED'} ? ' rejected' : (${status.name() == 'PENDING'} ? ' current' : ''))">
+                    <span class="timeline-dot" aria-hidden="true"></span>
+                    <div class="timeline-body">
+                        <div class="timeline-head">
+                            <h3>
+                                <span th:text="${task.stepName}"></span>
+                                <small th:if="${task.joint}" th:text="${task.approver == null ? '全员会签' : '会签 ' + stage.approved + '/' + stage.members.size()}"></small>
+                            </h3>
+                            <span th:class="${status.badgeClass}" th:text="${status.name() == 'WAITING' and task.activatedAt != null ? '已暂停' : status.label}">待审批</span>
+                        </div>
+                        <div class="joint-records" th:if="${stage.members.size() > 1}">
+                            <div th:each="vote : ${stage.members}" class="joint-vote">
+                                <strong th:text="${vote.approver.fullName}"></strong>
+                                <span th:text="${vote.status.name() == 'WAITING' ? '待恢复' : vote.status.label}"></span>
+                                <span th:if="${vote.handledAt != null}" th:text="${@fmt.dateTime(vote.handledAt)}"></span>
+                                <p th:if="${vote.comment != null}" th:text="${vote.comment}"></p>
+                            </div>
+                        </div>
+                        <th:block th:if="${stage.members.size() == 1}">
+                            <div class="timeline-meta">
+                                <span th:if="${task.approver != null}">
+                                    <strong th:text="${task.approver.fullName}">周启航</strong> · <span th:text="${task.approverRole.label}">部门经理</span>
+                                </span>
+                                <span th:if="${task.approver == null}"
+                                      th:text="${task.status.name() == 'PENDING' ? '等待' + task.approverRole.label + '处理' : task.approverRole.label}"></span>
+                                <span th:if="${task.handledAt != null}">
+                                    <span th:text="${@fmt.dateTime(task.handledAt)}">2026-12-24 09:30</span>
+                                </span>
+                            </div>
+                            <div class="timeline-waiting" th:if="${task.activatedAt != null and task.status.name() == 'PENDING'}"
+                                 th:text="|${@fmt.dateTime(task.activatedAt)} 开始等待审批|"></div>
+                            <div class="timeline-waiting" th:if="${task.status.name() == 'WAITING' and task.activatedAt != null}">前加签中，当前审批暂停</div>
+                            <div class="timeline-comment" th:if="${task.extra}" th:text="|${task.requestedBy} 发起${task.addPosition == 'BEFORE' ? '前加签' : '后加签'} · ${task.addReason}|"></div>
+                            <div class="timeline-comment" th:if="${task.comment != null and task.comment != ''}">
+                                <strong th:text="${task.status.name() == 'REJECTED' ? '驳回意见：' : '审批意见：'}">审批意见：</strong>
+                                <span th:text="${task.comment}">同意。</span>
+                            </div>
+                        </th:block>
+                    </div>
+                </li>
+            </ol>
+        </div>
+    </section>
+</div>
+</body>
+</html>

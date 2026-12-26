@@ -10,6 +10,7 @@
     let first = 0, last = null, incoming = 0, seenThrough = 0, readThrough = 0;
     let lastTime, chats = [], busy = false, queued = false, reading = false, catchingUp = false;
     let timer, readTimer, readers = [], failures = 0;
+    let navigation = null, windowVersion = 0, skippedUnread = false;
     const outbox = new Map();
     const mobile = window.matchMedia('(max-width: 800px)');
     const inRoom = () => root.classList.contains('has-peer') || !mobile.matches;
@@ -94,7 +95,7 @@
     $('filterChat').oninput = list;
 
     const atBottom = () => scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 50;
-    const liveVisible = () => inRoom() && !document.hidden && context.hidden && (finder.hidden || !mobile.matches);
+    const liveVisible = () => inRoom() && !document.hidden && context.hidden && finder.hidden;
     const current = () => chats.find(c => c.peer.id === peer);
 
     function scheduleRead() {
@@ -123,9 +124,10 @@
     }
 
     async function acknowledge() {
-        if (!liveVisible() || reading || catchingUp || incoming <= seenThrough) return;
+        const unread = current()?.firstUnread;
+        if (!liveVisible() || reading || skippedUnread || !unread || incoming <= seenThrough) return;
         const through = visibleThrough();
-        if (!through) return;
+        if (through < unread) return;
         reading = true;
         try {
             await api(url + '/read', { through });
@@ -138,7 +140,7 @@
 
     function receipt(el) {
         const id = Number(el.dataset.sent);
-        const count = company ? readers.reduce((sum, r) => r.through >= id ? sum + r.count : sum, 0) : 0;
+        const count = company ? readers.reduce((sum, r) => r.firstId <= id && r.through >= id ? sum + r.count : sum, 0) : 0;
         const unread = company ? !count : id > readThrough;
         el.classList.toggle('unread', unread);
         el.textContent = unread ? '未读' : company ? count + ' 人已读' : '已读';
@@ -198,13 +200,35 @@
         return result;
     }
 
-    function render(batch) {
+    // 跳到最新只替换可视窗口，未读区间有缺口时不越过它提交回执。
+    function updateJump() {
+        const button = $('jump');
+        button.hidden = !skippedUnread && !catchingUp && atBottom();
+        button.textContent = skippedUnread ? '首条未读 ↑' : '回到最新 ↓';
+    }
+
+    function navigate(target) {
+        navigation = target;
+        sync();
+    }
+
+    function render(batch, target) {
+        if (target === 'latest' || target === 'unread') {
+            windowVersion++;
+            first = incoming = 0;
+            last = lastTime = null;
+            $('messages').replaceChildren();
+            skippedUnread = target === 'latest' && current()?.firstUnread != null
+                && current().firstUnread < batch.lines[0]?.id;
+        }
+        if (skippedUnread && !current()?.firstUnread) skippedUnread = false;
+        $('newer').hidden = !catchingUp;
         const initial = last === null;
         if (initial) $('older').hidden = !batch.more;
         const lines = batch.lines.filter(line => line.id > (last || 0));
         if (lines.length) {
-            const follow = initial || atBottom();
-            const unread = (initial || !follow || catchingUp) ? current()?.firstUnread : null;
+            const follow = initial || (target !== 'next' && atBottom());
+            const unread = target !== 'latest' && (initial || !follow || catchingUp) ? current()?.firstUnread : null;
             const part = fragment(lines, lastTime, null, unread);
             const divider = part.querySelector('.unread-divider');
             for (const line of lines) {
@@ -219,10 +243,15 @@
             if (follow && divider) {
                 scroll.scrollTop += divider.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 18;
             } else if (follow) scroll.scrollTop = scroll.scrollHeight;
-            $('jump').hidden = atBottom();
+            if (target === 'next') {
+                // 点击继续阅读后留在两页交界处，不滚过刚加载的内容。
+                const next = $('messages').querySelector('[data-message-id="' + lines[0].id + '"]');
+                scroll.scrollTop += next.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 20;
+            }
         }
         if (initial && last === null) last = 0;
         $('noLines').hidden = !!first;
+        updateJump();
     }
 
     function connectionError(error) {
@@ -240,9 +269,19 @@
         if (document.hidden) return;
         if (busy) { queued = true; return; }
         busy = true;
+        const target = navigation;
+        navigation = null;
+        if (target) $('jump').disabled = $('newer').disabled = true;
         try {
-            // null 表示首次进入。0 是空会话已完成初始化的有效游标。
-            const query = inRoom() ? '?peer=' + peer + '&resume=true' + (last === null ? '' : '&after=' + last) : '';
+            // 离最新消息还有多页时，轮询只更新会话摘要；由读者决定何时加载下一页。
+            let query = '';
+            if (inRoom() && (!catchingUp || target)) {
+                query = '?peer=' + peer;
+                if (target !== 'latest') {
+                    query += '&resume=true';
+                    if (target !== 'unread' && last !== null) query += '&after=' + last;
+                }
+            }
             const data = await api('/api/chat' + query);
             failures = 0;
             $('chatStatus').hidden = true;
@@ -263,9 +302,7 @@
                 }
                 seenThrough = Math.max(seenThrough, data.seenThrough);
                 catchingUp = data.moreNew;
-                render(data.batch);
-                if (catchingUp) queued = true;
-                else scheduleRead();
+                render(data.batch, target);
                 if (!context.hidden) $('backLive').textContent = current()?.unread
                     ? '回到最新 · ' + current().unread + ' 条未读' : '回到最新';
             }
@@ -273,6 +310,8 @@
             failures++;
             connectionError(error);
         } finally {
+            if (target) $('jump').disabled = $('newer').disabled = false;
+            scheduleRead();
             busy = false;
             const wait = failures ? Math.min(30000, 1000 * 2 ** Math.min(5, failures - 1)) : 2500;
             timer = setTimeout(sync, queued ? 0 : wait);
@@ -283,10 +322,11 @@
     // 支持在历史定位窗口独立向前和向后翻页，不改变实时会话的续传位置。
     async function loadPage(button, pane, target, boundary, previous, version) {
         button.disabled = true;
+        const windowAtRequest = windowVersion;
         try {
             const path = previous ? '/history?before=' : '/newer?after=';
             const batch = await api(url + path + boundary);
-            if (version != null && version !== contextVersion) return;
+            if (version == null ? windowAtRequest !== windowVersion : version !== contextVersion) return;
             const height = pane.scrollHeight;
             const part = fragment(batch.lines);
             if (previous) target.prepend(part);
@@ -306,7 +346,10 @@
         root.classList.toggle('is-finding', visible);
         $('openFinder').setAttribute('aria-expanded', String(visible));
         if (visible) $('findTerm').focus();
-        else $('openFinder').focus();
+        else {
+            $('openFinder').focus();
+            scheduleRead();
+        }
     }
 
     async function locate(id) {
@@ -347,9 +390,8 @@
         const address = new URL(location.href);
         address.searchParams.delete('messageId');
         history.replaceState(null, '', address);
-        scroll.scrollTop = scroll.scrollHeight;
         scroll.focus({preventScroll: true});
-        sync();
+        navigate('latest');
     }
 
     function setupFinder() {
@@ -425,9 +467,15 @@
 
     setupFinder();
     $('older').onclick = () => loadPage($('older'), scroll, $('messages'), first, true);
-    $('jump').onclick = () => { scroll.scrollTop = scroll.scrollHeight; scheduleRead(); };
+    $('newer').onclick = () => navigate('next');
+    $('jump').onclick = () => {
+        if (skippedUnread) return navigate('unread');
+        if (catchingUp) return navigate('latest');
+        scroll.scrollTop = scroll.scrollHeight;
+        scheduleRead();
+    };
     scroll.onscroll = () => {
-        if (atBottom()) $('jump').hidden = true;
+        updateJump();
         scheduleRead();
     };
     mobile.addEventListener('change', () => {
@@ -452,7 +500,8 @@
         try {
             await api(url + '/send', {body, clientId});
             removePending(clientId);
-            sync();
+            if (catchingUp) navigate('latest');
+            else sync();
         } catch (error) {
             if (!outbox.has(clientId)) return;
             state.textContent = message(error, '发送失败');

@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
+import com.example.flowoa.domain.CompanyMessage;
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.CompanyMessageRepository;
@@ -79,7 +80,7 @@ class CompanyChatServiceTest {
         assertThat(chat.unread(b)).isOne();
         assertThat(chat.sync(b, a, 0).seenThrough()).isZero();
         assertThat(chat.unread(c)).isOne();
-        assertThat(chat.sync(a, COMPANY, id).readers()).containsExactly(new ChatService.Readers(id, 1));
+        assertThat(chat.sync(a, COMPANY, id).readers()).containsExactly(new ChatService.Readers(id, id, 1));
     }
 
     @Test
@@ -110,10 +111,57 @@ class CompanyChatServiceTest {
         assertThat(chat.sync(b, COMPANY, 0).seenThrough()).isEqualTo(second);
         assertThat(chat.unread(b)).isZero();
         assertThat(chat.unread(c)).isOne();
-        assertThat(chat.sync(a, COMPANY, 0).readers()).containsExactly(new ChatService.Readers(second, 2));
+        assertThat(chat.sync(a, COMPANY, 0).readers()).containsExactly(new ChatService.Readers(first, second, 2));
         employee("manager").setEnabled(false);
-        assertThat(chat.sync(a, COMPANY, 0).readers()).containsExactly(new ChatService.Readers(second, 1));
+        assertThat(chat.sync(a, COMPANY, 0).readers()).containsExactly(new ChatService.Readers(first, second, 1));
         assertThatThrownBy(() -> chat.send(b, COMPANY, "账号已停用", "disabled")).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void oldHistoryIsSearchableButTheJoinBoundaryExcludesItFromBadgesAndReceipts() {
+        var sender = employee("zhangwei");
+        var reader = employee("lina");
+        var b = reader.getId();
+        long old = messages.save(new CompanyMessage(sender, "old", "此前的公告",
+                reader.getCreatedAt().minusDays(1))).getId();
+        assertThat(chat.unread(b)).isZero();
+        assertThat(chat.search(b, COMPANY, "此前", Long.MAX_VALUE).lines()).hasSize(1);
+        chat.read(b, COMPANY, old);
+        assertThat(cursors.findById(b)).isEmpty();
+
+        var ids = new ArrayList<Long>();
+        for (int i = 0; i < 125; i++) ids.add(chat.send(sender.getId(), COMPANY, "安排 " + i, "join-" + i));
+        var first = chat.sync(b, COMPANY, null, true);
+        assertThat(first.chats().getFirst().firstUnread()).isEqualTo(ids.getFirst());
+        assertThat(first.batch().more()).isTrue();
+        assertThat(first.moreNew()).isTrue();
+        assertThat(first.batch().lines()).extracting(ChatService.Line::id).containsExactlyElementsOf(ids.subList(0, 40));
+        chat.read(b, COMPANY, ids.get(3));
+        assertThat(chat.unread(b)).isEqualTo(121);
+        assertThat(chat.sync(sender.getId(), COMPANY, 0).readers())
+                .containsExactly(new ChatService.Readers(ids.getFirst(), ids.get(3), 1));
+        var latest = chat.sync(b, COMPANY, 0);
+        assertThat(latest.batch().lines()).extracting(ChatService.Line::id).containsExactlyElementsOf(ids.subList(85, 125));
+        assertThat(latest.chats().getFirst().firstUnread()).isEqualTo(ids.get(4));
+    }
+
+    @Test
+    void readersWithSameCursorButDifferentJoinDatesDoNotShareHistoricalReceipts() {
+        var author = employee("zhangwei");
+        var veteran = employee("manager");
+        var newcomer = employee("lina");
+        var prior = messages.save(new CompanyMessage(author, "before", "入职前",
+                veteran.getCreatedAt())).getId();
+        var first = messages.save(new CompanyMessage(author, "at", "入职时",
+                newcomer.getCreatedAt())).getId();
+        var last = messages.save(new CompanyMessage(author, "after", "入职后",
+                newcomer.getCreatedAt().plusSeconds(1))).getId();
+
+        assertThat(chat.unread(newcomer.getId())).isEqualTo(2);
+        chat.read(veteran.getId(), COMPANY, last);
+        chat.read(newcomer.getId(), COMPANY, last);
+        assertThat(chat.sync(author.getId(), COMPANY, 0).readers()).containsExactly(
+                new ChatService.Readers(prior, last, 1), new ChatService.Readers(first, last, 1));
     }
 
     @Test

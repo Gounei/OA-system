@@ -56,6 +56,23 @@ class PlannerTests {
         return f;
     }
 
+    @Test
+    void roomCapacityProtectsExistingBookingsAndVersion() {
+        var id = room(6);
+        var f = form(true);
+        f.setRoomId(id);
+        f.setGuestIds(List.of(user("manager"), user("finance")));
+        events.save(user("zhangwei"), null, f);
+        Long admin = user("admin");
+        events.editRoom(admin, id, 0, "东楼三层", 3);
+        rooms.flush();
+        assertThatThrownBy(() -> events.editRoom(admin, id, 0, "旧窗口", 8)).hasMessageContaining("已更新");
+        assertThatThrownBy(() -> events.editRoom(admin, id, 1, "新名称", 2))
+                .hasMessageContaining("3 人").hasMessageNotContaining(f.getTitle());
+        assertThat(rooms.findById(id).orElseThrow().getName()).isEqualTo("东楼三层");
+        assertThatThrownBy(() -> events.editRoom(user("manager"), id, 1, "新名称", 5)).isInstanceOf(BusinessException.class);
+    }
+
     private Long room(int size) {
         var room = new MeetingRoom();
         room.setName("测试会议室");

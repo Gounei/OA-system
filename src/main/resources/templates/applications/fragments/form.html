@@ -53,7 +53,7 @@
                     </div>
                     <div class="form-field cc-picker" th:if="${available}">
                         <label for="ccIds">抄送人</label>
-                        <select multiple th:field="*{ccIds}" aria-describedby="ccHelp">
+                        <select multiple data-directory th:field="*{ccIds}" aria-describedby="ccHelp">
                             <option th:each="p : ${people}" th:value="${p.id}" th:text="|${p.fullName} · ${p.department.name} · ${p.employeeNo}|"></option>
                         </select>
                         <p class="field-hint" id="ccHelp">最多 20 人。仅发送标题和进度，不含正文和附件。</p>
