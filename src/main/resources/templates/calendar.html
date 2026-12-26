@@ -8,38 +8,70 @@
         <header th:replace="~{fragments/layout :: topbar('我的日历')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
-            <div class="page-head">
-                <h1 class="page-title" th:text="${#temporals.format(selected,'yyyy 年 M 月')}"></h1>
-                <div class="page-actions">
+            <div class="page-head calendar-head">
+                <div class="month-nav">
+                    <details class="month-switch">
+                        <summary aria-label="切换月份">
+                            <h1 class="page-title" th:text="${#temporals.format(selected,'yyyy 年 M 月')}"></h1>
+                            <svg class="icon-sm"><use href="/icons.svg#chevron-down"></use></svg>
+                        </summary>
+                        <div class="month-options panel">
+                            <div>
+                                <a class="btn-icon" th:href="@{/calendar(date=${selected.minusYears(1)})}" aria-label="上一年"><svg class="icon-sm"><use href="/icons.svg#chevron-left"></use></svg></a>
+                                <strong th:text="|${selected.year} 年|"></strong>
+                                <a class="btn-icon" th:href="@{/calendar(date=${selected.plusYears(1)})}" aria-label="下一年"><svg class="icon-sm"><use href="/icons.svg#chevron-right"></use></svg></a>
+                            </div>
+                            <a th:each="m : ${#numbers.sequence(1,12)}" th:href="@{/calendar(date=${selected.withDayOfMonth(1).withMonth(m)})}"
+                               th:classappend="${m == selected.monthValue} ? 'active'" th:text="|${m} 月|"></a>
+                        </div>
+                    </details>
                     <a class="btn-icon" th:href="@{/calendar(date=${selected.minusMonths(1)})}" aria-label="上个月"><svg class="icon"><use href="/icons.svg#chevron-left"></use></svg></a>
                     <a class="btn btn-secondary btn-sm" th:href="@{/calendar}">今天</a>
                     <a class="btn-icon" th:href="@{/calendar(date=${selected.plusMonths(1)})}" aria-label="下个月"><svg class="icon"><use href="/icons.svg#chevron-right"></use></svg></a>
+                </div>
+                <div class="page-actions">
+                    <a class="panel-link" th:href="@{/calendar/invitations}">会议邀请 <strong th:if="${pendingInvites > 0}" th:text="${pendingInvites}"></strong></a>
+                    <a class="btn btn-secondary" th:href="@{/calendar/new(date=${selected},meeting=true)}">预订会议</a>
+                    <a class="btn btn-primary" th:href="@{/calendar/new(date=${selected})}"><svg class="icon-sm"><use href="/icons.svg#plus"></use></svg>新建日程</a>
                 </div>
             </div>
             <div class="month-layout">
                 <section class="panel month" aria-label="个人月历">
                     <span class="weekday" th:each="d : ${days.subList(0,7)}" th:text="|周${d.weekday()}|"></span>
                     <a class="day" th:each="d : ${days}" th:href="@{/calendar(date=${d.date})}"
-                       th:aria-label="|${d.date} · ${d.events.size()} 项安排|"
+                       th:attr="aria-current=${d.date == selected ? 'date' : null},data-date=${d.date}"
+                       th:title="|农历${d.chinese.lunar} ${#strings.listJoin(d.chinese.festivals,'、')} ${d.chinese.term} ${d.chinese.adjustment}|"
+                       th:aria-label="|${d.date} · 农历${d.chinese.lunar} · ${d.chinese.caption} ${d.chinese.adjustment} · ${d.events.size()} 项安排|"
                        th:classappend="|${d.date.month != selected.month ? 'other' : ''} ${d.date == today ? 'today' : ''} ${d.date == selected ? 'selected' : ''}|">
-                        <strong th:text="${d.date.dayOfMonth}"></strong>
+                        <div class="day-number">
+                            <strong th:text="${d.date.dayOfMonth}"></strong>
+                            <em th:classappend="${!d.chinese.festivals.empty or !d.chinese.term.empty} ? 'festival'" th:text="${d.chinese.caption}"></em>
+                            <i th:if="${!d.chinese.workMark.empty}" th:text="${d.chinese.workMark}" th:classappend="${d.chinese.workMark == '班'} ? 'working'"></i>
+                        </div>
                         <th:block th:each="event,i : ${d.events}">
-                            <span th:if="${i.index < 2}" th:classappend="${event.type.slug}" th:text="${event.title}"></span>
+                            <span th:if="${i.index < 2}" th:classappend="${event.kind}"
+                                  th:text="${(event.allDay or event.startDate != d.date ? '' : #temporals.format(event.start,'HH:mm') + ' ') + event.title}"></span>
                         </th:block>
                         <small th:if="${d.events.size() > 2}" th:text="|+${d.events.size() - 2}|"></small>
                     </a>
                 </section>
                 <aside class="panel day-agenda">
-                    <h2 th:text="|${#temporals.format(selected, 'M 月 d 日')}　周${chosen.weekday()}|"></h2>
-                    <p th:if="${chosen.events.empty}">当天暂无请假或出差安排</p>
-                    <a class="day-event" th:each="event : ${chosen.events}" th:href="@{/applications/{id}(id=${event.id})}">
-                        <span th:text="|${event.type.label} · ${event.status.label}|"></span>
+                    <h2 th:text="|${#temporals.format(selected,'M 月 d 日')}　周${chosen.weekday()}|"></h2>
+                    <div class="lunar-line">
+                        <span th:text="|农历${chosen.chinese.lunar}|"></span>
+                        <strong th:each="label : ${chosen.chinese.festivals}" th:text="${label}"></strong>
+                        <strong th:if="${!chosen.chinese.term.empty and chosen.chinese.term != '清明'}" th:text="${chosen.chinese.term}"></strong>
+                        <span th:text="${chosen.chinese.adjustment}"></span>
+                    </div>
+                    <p th:if="${chosen.events.empty}">当天暂无安排</p>
+                    <a class="day-event" th:each="event : ${chosen.events}" th:href="${event.url}">
+                        <span th:text="|${event.timeLabel} · ${event.label}|"></span>
                         <strong th:text="${event.title}"></strong>
-                        <small th:text="|${event.startDate} 至 ${event.endDate}|"></small>
+                        <small th:text="${event.status + (#strings.isEmpty(event.venue) ? '' : ' · ' + event.venue)}"></small>
                     </a>
                     <div class="page-actions">
-                        <a class="btn btn-secondary" th:href="@{/applications/new/leave(date=${selected})}">请假</a>
-                        <a class="btn btn-secondary" th:href="@{/applications/new/trip(date=${selected})}">出差</a>
+                        <a class="btn btn-secondary btn-sm" th:href="@{/applications/new/leave(date=${selected})}">请假</a>
+                        <a class="btn btn-secondary btn-sm" th:href="@{/applications/new/trip(date=${selected})}">出差</a>
                     </div>
                 </aside>
             </div>
@@ -47,5 +79,7 @@
     </div>
 </div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+
+<script th:src="@{/js/month.js}"></script>
 </body>
 </html>

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('我的日历')}"></head>
+<body class="planner">
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('calendar')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('我的日历')}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <h1 class="page-title">会议室管理</h1>
+                <a class="panel-link" th:href="@{/calendar/new(meeting=true)}">预订会议</a>
+            </div>
+            <div class="event-layout">
+                <section class="panel desk-list">
+                    <div class="draft-row" th:each="room : ${rooms}">
+                        <div class="draft-link">
+                            <strong th:text="${room.name}"></strong>
+                            <span th:text="|容纳 ${room.capacity} 人|"></span>
+                        </div>
+                        <span th:text="${room.enabled ? '可预订' : '已停用'}"></span>
+                        <form method="post" th:action="@{/calendar/rooms}">
+                            <input type="hidden" name="roomId" th:value="${room.id}">
+                            <input type="hidden" name="enabled" th:value="${!room.enabled}">
+                            <button type="submit" class="btn btn-secondary btn-sm" th:text="${room.enabled ? '停用' : '启用'}"></button>
+                        </form>
+                    </div>
+                    <div class="empty-state" th:if="${rooms.empty}"><h3>尚未添加会议室</h3></div>
+                </section>
+                <form method="post" class="panel entry-sheet" th:action="@{/calendar/rooms}">
+                    <h2>添加会议室</h2>
+                    <div class="form-field"><label for="name">名称或位置</label><input type="text" id="name" name="name" required maxlength="60"></div>
+                    <div class="form-field"><label for="capacity">容纳人数</label><input type="number" id="capacity" name="capacity" required min="2" max="500"></div>
+                    <button type="submit" class="btn btn-primary">添加会议室</button>
+                </form>
+            </div>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+
+
+</body>
+</html>

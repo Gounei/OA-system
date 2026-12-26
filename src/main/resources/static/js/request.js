@@ -59,7 +59,7 @@
         warning.className = 'conflict-hint span-3';
         warning.hidden = true;
         warning.setAttribute('role', 'status');
-        warning.textContent = '这段时间已有请假或出差安排，请核对日期。';
+        warning.textContent = '这段时间已有日程、会议、请假或出差安排，请核对日期。';
         period.append(warning);
         let timer;
         let request;

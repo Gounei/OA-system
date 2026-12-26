@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -50,4 +52,12 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, JpaSp
 
     @Query("select e from Employee e join fetch e.department where e.enabled = true order by e.fullName, e.id")
     List<Employee> directory();
+
+    @Query("""
+            select e from Employee e where e.enabled = true and (:department is null or e.department.id = :department)
+              and (lower(e.fullName) like :term or lower(e.employeeNo) like :term
+               or lower(e.position) like :term or lower(e.department.name) like :term or lower(e.email) like :term)
+            order by e.department.id, e.fullName, e.id
+            """)
+    Page<Employee> colleagues(Long department, String term, Pageable page);
 }

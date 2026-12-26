@@ -47,7 +47,8 @@ public class DashboardController {
         model.addAttribute("today", today);
         var week = schedule.days(user.getId(), today, 7);
         model.addAttribute("days", week);
-        model.addAttribute("upcoming", week.stream().flatMap(d -> d.events().stream()).distinct().limit(3).toList());
+        model.addAttribute("upcoming", week.stream().flatMap(d -> d.events().stream()).distinct()
+                .filter(e -> e.end().isAfter(java.time.LocalDateTime.now())).limit(3).toList());
         model.addAttribute("drafts", documents.list(user.getId(), 0));
         model.addAttribute("corrections", dashboardService.corrections(user.getId()));
         model.addAttribute("applicationTypes", ApplicationType.values());
@@ -78,6 +79,7 @@ public class DashboardController {
         model.addAttribute("today", today);
         model.addAttribute("selected", selected);
         model.addAttribute("days", days);
+        model.addAttribute("pendingInvites", schedule.pendingInvites(user.getId()));
         model.addAttribute("chosen", days.get(offset + selected.getDayOfMonth() - 1));
         return "calendar";
     }

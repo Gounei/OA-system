@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('我的日历')}"></head>
+<body class="planner">
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('calendar')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('我的日历')}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <h1 class="page-title" th:text="${form.meeting ? (editing == null ? '预订会议' : '编辑会议') : (editing == null ? '新建日程' : '编辑日程')}"></h1>
+                <a class="panel-link" th:href="@{/calendar(date=${form.startDate})}">返回日历</a>
+            </div>
+            <form id="eventForm" class="event-layout" method="post" th:object="${form}"
+                  th:action="${editing == null} ? @{/calendar/events} : @{/calendar/events/{id}(id=${editing})}"
+                  th:attr="data-actor=${loginUser.id}">
+                <input type="hidden" th:field="*{meeting}">
+                <input type="hidden" th:field="*{revision}">
+                <input type="hidden" name="editing" th:value="${editing}">
+                <section class="panel entry-sheet">
+                    <div class="section-note danger" role="alert" th:if="${formError}" th:text="${formError}"></div>
+                    <div class="form-field">
+                        <label for="title" th:text="*{meeting} ? '会议主题' : '日程标题'"></label>
+                        <input type="text" required maxlength="100" th:field="*{title}" th:placeholder="*{meeting} ? '例如，季度产品评审' : '填写日程标题'">
+                    </div>
+                    <label class="switch" th:unless="*{meeting}">
+                        <input type="checkbox" th:field="*{allDay}">
+                        <span class="switch-track"></span><span>全天</span>
+                    </label>
+                    <div class="request-period" data-max-days="366" data-schedule="true">
+                        <div th:replace="~{applications/fragments/fields :: dateField('startDate', '开始日期')}"></div>
+                        <div class="form-field time-box">
+                            <label for="startTime">开始时间</label>
+                            <input type="text" autocomplete="off" inputmode="numeric" placeholder="09:00" maxlength="5" th:field="*{startTime}">
+                        </div>
+                        <div th:replace="~{applications/fragments/fields :: dateField('endDate', '结束日期')}"></div>
+                        <div class="form-field time-box">
+                            <label for="endTime">结束时间</label>
+                            <input type="text" autocomplete="off" inputmode="numeric" placeholder="10:00" maxlength="5" th:field="*{endTime}">
+                        </div>
+                        <p id="duration" class="field-hint">北京时间 · 日期可直接输入 8 位数字，时间可输入 4 位数字。</p>
+                    </div>
+                    <th:block th:if="*{meeting}">
+                        <div class="form-field">
+                            <label for="guestIds">参会人</label>
+                            <select multiple th:field="*{guestIds}" data-limit="50">
+                                <option th:each="p : ${people}" th:value="${p.id}" th:attr="data-name=${p.fullName}"
+                                        th:text="|${p.fullName} · ${p.department.name} · ${p.employeeNo}|"></option>
+                            </select>
+                            <p class="field-hint">可邀请最多 50 位同事。保存后发送站内邀请，外部邀请可在会议详情中拟写。</p>
+                        </div>
+                        <div class="form-field">
+                            <label for="roomId">会议室</label>
+                            <select th:field="*{roomId}">
+                                <option value="">线上会议或其他地点</option>
+                                <option th:each="r : ${rooms}" th:value="${r.id}" th:attr="data-capacity=${r.capacity}" th:text="|${r.name} · ${r.capacity} 人|"></option>
+                            </select>
+                        </div>
+                    </th:block>
+                    <div class="form-field">
+                        <label for="location" th:text="*{meeting} ? '地点或会议链接' : '地点'"></label>
+                        <input type="text" th:field="*{location}" maxlength="200" th:placeholder="*{meeting} ? '不占用会议室时，请填写开会地点或链接' : '选填'">
+                    </div>
+                    <div class="form-field">
+                        <label for="notes" th:text="*{meeting} ? '会议议程' : '备注'"></label>
+                        <textarea rows="4" th:field="*{notes}" maxlength="1000" placeholder="选填"></textarea>
+                    </div>
+                    <div class="form-actions">
+                        <button class="btn btn-primary" type="submit" th:text="*{meeting} ? '保存并通知参会人' : '保存日程'"></button>
+                        <a class="btn btn-ghost" th:href="${editing == null} ? @{/calendar(date=${form.startDate})} : @{/calendar/events/{id}(id=${editing})}">取消</a>
+                    </div>
+                </section>
+                <aside class="panel slot-check">
+                    <h2 th:text="*{meeting} ? '预订助手' : '日程预览'"></h2>
+                    <p id="slotSummary"></p>
+                    <p id="slotHint" role="status"></p>
+                    <th:block th:if="*{meeting}">
+                        <h3>会议室</h3>
+                        <div id="roomList">
+                            <button type="button" th:each="r : ${rooms}" th:attr="data-room=${r.id}">
+                                <span th:text="|${r.name} · ${r.capacity} 人|"></span><strong>查询中</strong>
+                            </button>
+                            <p th:if="${rooms.empty}" class="field-hint">暂无可用会议室，可填写线上会议链接或其他地点。</p>
+                        </div>
+                        <a class="panel-link" th:if="${loginUser.role.name() == 'ADMIN'}" th:href="@{/calendar/rooms}">管理会议室</a>
+                        <p class="field-hint" th:if="${editing != null}">修改时间或地点后，参会人需重新确认。</p>
+                    </th:block>
+                    <p class="field-hint" th:unless="*{meeting}">个人日程仅自己可见，同事预订会议时只会看到忙闲状态。</p>
+                </aside>
+            </form>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+
+<script th:src="@{/webjars/imask/7.6.1/dist/imask.min.js}"></script>
+<link rel="stylesheet" th:href="@{/webjars/air-datepicker/3.6.0/air-datepicker.css}">
+<script th:src="@{/webjars/air-datepicker/3.6.0/air-datepicker.js}"></script>
+<script th:src="@{/js/date-range.js}"></script>
+<script th:src="@{/js/planner.js}"></script>
+</body>
+</html>

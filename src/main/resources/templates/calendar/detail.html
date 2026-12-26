@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('我的日历')}"></head>
+<body class="planner">
+<div class="app-shell">
+    <aside th:replace="~{fragments/layout :: sidebar('calendar')}"></aside>
+    <div class="main-area">
+        <header th:replace="~{fragments/layout :: topbar('我的日历')}"></header>
+        <main class="page-content">
+            <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+            <div class="page-head">
+                <a class="back-link" th:href="@{/calendar(date=${event.startsAt.toLocalDate()})}"><svg class="icon-sm"><use href="/icons.svg#arrow-left"></use></svg>返回日历</a>
+                <a class="panel-link" th:if="${view.mine != null}" th:href="@{/calendar/invitations}">会议邀请</a>
+            </div>
+            <div class="event-layout">
+                <section class="panel entry-sheet">
+                    <div class="entry-kicker" th:text="${!event.meeting ? '个人日程' : (event.cancelled ? '会议已取消' : (ended ? '会议已结束' : '会议'))}"></div>
+                    <h1 class="page-title" th:text="${event.title}"></h1>
+                    <dl class="event-facts">
+                        <dt>时间</dt>
+                        <dd th:if="${event.allDay}" th:text="|${event.startsAt.toLocalDate()} 至 ${event.lastDay} · 全天|"></dd>
+                        <dd th:unless="${event.allDay}" th:text="|${@fmt.dateTime(event.startsAt)} 至 ${@fmt.dateTime(event.endsAt)}|"></dd>
+                        <th:block th:if="${event.room != null}">
+                            <dt>会议室</dt><dd th:text="${event.room.name}"></dd>
+                        </th:block>
+                        <th:block th:if="${!#strings.isEmpty(event.location)}">
+                            <dt>地点</dt>
+                            <dd>
+                                <a th:if="${#strings.startsWith(event.location,'https://')}" class="text-primary"
+                                   th:href="${event.location}" rel="noopener noreferrer" target="_blank" th:text="${event.location}"></a>
+                                <span th:unless="${#strings.startsWith(event.location,'https://')}" th:text="${event.location}"></span>
+                            </dd>
+                        </th:block>
+                        <th:block th:if="${event.meeting}">
+                            <dt>组织者</dt><dd th:text="|${event.organizer.fullName} · ${event.organizer.department.name}|"></dd>
+                        </th:block>
+                        <th:block th:if="${!#strings.isEmpty(event.notes)}">
+                            <dt th:text="${event.meeting ? '议程' : '备注'}"></dt>
+                            <dd class="event-notes" th:text="${event.notes}"></dd>
+                        </th:block>
+                        <th:block th:if="${view.mine != null}">
+                            <dt>我的回复</dt><dd id="myReply" th:text="${view.mine.responseLabel}"></dd>
+                        </th:block>
+                    </dl>
+                    <div class="event-owner-actions" th:if="${view.owner and !event.cancelled and (!event.meeting or !ended)}">
+                        <a class="btn btn-primary" th:href="@{/calendar/events/{id}/edit(id=${event.id})}" th:text="${event.meeting ? '编辑会议' : '编辑日程'}"></a>
+                        <form th:action="@{/calendar/events/{id}/cancel(id=${event.id})}" method="post" id="cancelEvent"
+                              th:attr="data-action=${event.meeting ? '取消会议' : '删除日程'},data-confirm=${event.meeting ? '会议室将释放，所有参会人都会收到取消通知。' : '删除后无法恢复。'}">
+                            <input type="hidden" name="revision" th:value="${event.revision}">
+                            <button type="submit" class="btn btn-ghost" th:text="${event.meeting ? '取消会议' : '删除日程'}"></button>
+                        </form>
+                    </div>
+                    <form th:if="${view.mine != null and !event.cancelled and !ended}" id="replyForm"
+                          th:action="@{/calendar/events/{id}/reply(id=${event.id})}" method="post" class="page-actions">
+                        <input type="hidden" name="revision" th:value="${event.revision}">
+                        <button class="btn btn-primary" type="submit" name="response" value="ACCEPTED" th:if="${view.mine.response != 'ACCEPTED'}">接受邀请</button>
+                        <button class="btn btn-secondary" type="submit" name="response" value="DECLINED" th:if="${view.mine.response != 'DECLINED'}">拒绝邀请</button>
+                    </form>
+                    <details class="external-invite" th:if="${external != null}" id="externalInvite">
+                        <summary>邀请外部联系人</summary>
+                        <p class="field-hint">选择有邮箱的供应商或客户，确认内容后在本机邮件客户端发送。改期或取消需另行通知。</p>
+                        <div class="form-field" th:unless="${external.empty}">
+                            <label for="recipient">收件人</label>
+                            <select id="recipient">
+                                <option value="">搜索公司或联系人</option>
+                                <option th:each="to,i : ${external}" th:value="${i.count}" th:attr="data-address=${to.email}"
+                                        th:text="|${to.company} · ${to.name} · ${to.email}|"></option>
+                            </select>
+                        </div>
+                        <p class="field-hint" th:if="${external.empty}">尚无可用的外部邮箱。<a class="panel-link" th:href="@{/contacts/new}">添加联系人</a></p>
+                        <div class="form-field">
+                            <label for="letter">邀请正文</label>
+                            <textarea id="letter" rows="6" maxlength="1400" th:attr="data-subject=${event.title}"
+                                      th:text="|您好，邀请您参加「${event.title}」。&#10;&#10;时间：${@fmt.dateTime(event.startsAt)} 至 ${@fmt.dateTime(event.endsAt)}（北京时间）&#10;地点：${event.venue}${event.room != null and !#strings.isEmpty(event.location) ? ' · ' + event.location : ''}&#10;组织者：${event.organizer.fullName}|"></textarea>
+                        </div>
+                        <div class="page-actions">
+                            <a class="btn btn-primary" id="emailDraft" hidden>打开邮件草稿</a>
+                            <button type="button" id="copyLetter" class="btn btn-secondary">复制邀请</button>
+                        </div>
+                    </details>
+                </section>
+                <aside class="panel slot-check" th:if="${event.meeting}">
+                    <h2>参会人</h2>
+                    <p class="field-hint" th:text="${view.guests.empty ? '尚未邀请同事' : '已接受 ' + accepted + ' / ' + view.guests.size() + ' 人'}"></p>
+                    <div class="guest-row" th:each="invite : ${view.guests}">
+                        <span th:text="${invite.employee.fullName}"></span>
+                        <small th:classappend="${invite.response == 'ACCEPTED'} ? 'positive'" th:text="${invite.responseLabel}"></small>
+                    </div>
+                </aside>
+            </div>
+        </main>
+    </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+
+
+<script th:if="${external != null}" th:src="@{/js/invitation.js}"></script>
+</body>
+</html>

@@ -12,6 +12,7 @@
     <link rel="stylesheet" th:if="${title == '工作台'}" th:href="@{/css/dashboard.css}">
     <link rel="stylesheet" th:if="${title == '待办审批'}" th:href="@{/css/inbox.css}">
     <link rel="stylesheet" th:href="@{/css/workspace.css}">
+    <link rel="stylesheet" th:if="${title == '我的日历' or title == '通讯录' or title == '工作台'}" th:href="@{/css/planner.css}">
 </head>
 <body>
 
@@ -65,6 +66,10 @@
         <a class="nav-link" th:href="@{/calendar}" th:classappend="${active == 'calendar'} ? 'active'">
             <svg class="icon"><use href="/icons.svg#calendar"></use></svg>
             <span>我的日历</span>
+        </a>
+        <a class="nav-link" th:href="@{/contacts}" th:classappend="${active == 'contacts'} ? 'active'">
+            <svg class="icon"><use href="/icons.svg#contacts"></use></svg>
+            <span>通讯录</span>
         </a>
         <div class="nav-section">审批中心</div>
         <a class="nav-link" th:href="@{/approvals}" th:classappend="${active == 'approvals'} ? ' active' : ''">

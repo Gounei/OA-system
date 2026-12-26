@@ -96,4 +96,11 @@
   <symbol id="clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
     <path d="m20 11-8.7 8.7a6 6 0 0 1-8.5-8.5L12 2a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 1 1-2.8-2.8L14 5.8"/>
   </symbol>
+  <symbol id="contacts" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="5" y="3" width="16" height="18" rx="2"/>
+    <path d="M3 7h4M3 12h4M3 17h4M9.5 17a3.6 3.6 0 0 1 7 0"/>
+    <circle cx="13" cy="9" r="2.2"/>
+    </g>
+  </symbol>
 </svg>

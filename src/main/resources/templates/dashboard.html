@@ -167,14 +167,15 @@
                             <a th:each="d : ${days}" th:href="@{/calendar(date=${d.date})}"
                                th:classappend="|${d.date == today ? 'today' : ''} ${d.events.empty ? '' : 'marked'}|">
                                 <span th:text="${d.weekday()}"></span><strong th:text="${d.date.dayOfMonth}"></strong>
+                                <small th:text="${d.chinese.caption}" th:title="${d.chinese.lunar}"></small>
                             </a>
                         </div>
                         <div class="agenda-events">
-                            <a th:each="event : ${upcoming}" th:href="@{/applications/{id}(id=${event.id})}">
+                            <a th:each="event : ${upcoming}" th:href="${event.url}">
                                 <time th:text="${!event.startDate.isAfter(today) ? '今天' : #temporals.format(event.startDate, 'MM/dd')}"></time>
-                                <strong th:text="${event.title}"></strong><span th:text="${event.status.label}"></span>
+                                <strong th:text="${event.title}"></strong><span th:text="${event.status}"></span>
                             </a>
-                            <p th:if="${upcoming.empty}">未来七天暂无请假或出差安排</p>
+                            <p th:if="${upcoming.empty}">未来七天暂无安排</p>
                         </div>
                     </section>
                     <section class="distribution panel">

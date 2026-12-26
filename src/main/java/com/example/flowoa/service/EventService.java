@@ -1,0 +1,277 @@
+package com.example.flowoa.service;
+
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.example.flowoa.domain.CalendarEvent;
+import com.example.flowoa.domain.Employee;
+import com.example.flowoa.domain.MeetingInvite;
+import com.example.flowoa.domain.MeetingRoom;
+import com.example.flowoa.domain.NotificationType;
+import com.example.flowoa.domain.Role;
+import com.example.flowoa.dto.EventForm;
+import com.example.flowoa.exception.BusinessException;
+import com.example.flowoa.repository.CalendarEventRepository;
+import com.example.flowoa.repository.EmployeeRepository;
+import com.example.flowoa.repository.MeetingInviteRepository;
+import com.example.flowoa.repository.MeetingRoomRepository;
+
+@Service
+public class EventService {
+    private final CalendarEventRepository events;
+    private final MeetingInviteRepository invites;
+    private final MeetingRoomRepository rooms;
+    private final EmployeeRepository employees;
+    private final NotificationService notifications;
+    private final AuditService audit;
+
+    public EventService(CalendarEventRepository events, MeetingInviteRepository invites, MeetingRoomRepository rooms,
+                        EmployeeRepository employees, NotificationService notifications, AuditService audit) {
+        this.events = events;
+        this.invites = invites;
+        this.rooms = rooms;
+        this.employees = employees;
+        this.notifications = notifications;
+        this.audit = audit;
+    }
+
+    public record Detail(CalendarEvent event, boolean owner, MeetingInvite mine, List<MeetingInvite> guests) {}
+    public record Availability(Set<Long> busy, List<Long> occupied) {}
+    private record Slot(LocalDateTime start, LocalDateTime end) {}
+
+    private Employee active(Long id) {
+        return employees.findById(id).filter(Employee::isEnabled).orElseThrow(() -> new BusinessException("账号不可用"));
+    }
+
+    private BusinessException denied() { return new BusinessException("该安排不存在或您已无权访问"); }
+
+    @Transactional(readOnly = true)
+    public Detail detail(Long id, Long actor) {
+        var event = events.findById(id).orElseThrow(this::denied);
+        boolean owner = event.getOrganizer().getId().equals(actor);
+        var mine = owner ? null : invites.findByEventIdAndEmployeeId(id, actor).orElseThrow(this::denied);
+        if (!owner && !event.isMeeting()) throw denied();
+        return new Detail(event, owner, mine, invites.findByEventIdOrderById(id));
+    }
+
+    @Transactional(readOnly = true)
+    public EventForm edit(Long id, Long actor) {
+        var detail = detail(id, actor);
+        var e = detail.event();
+        if (!detail.owner() || e.isCancelled()) throw denied();
+        var form = new EventForm();
+        form.setRevision(e.getRevision());
+        form.setMeeting(e.isMeeting());
+        form.setAllDay(e.isAllDay());
+        form.setTitle(e.getTitle());
+        form.setStartDate(e.getStartsAt().toLocalDate());
+        form.setEndDate(e.isAllDay() ? e.getLastDay() : e.getEndsAt().toLocalDate());
+        form.setStartTime(e.isAllDay() ? "09:00" : e.getStartsAt().toLocalTime().toString());
+        form.setEndTime(e.isAllDay() ? "10:00" : e.getEndsAt().toLocalTime().toString());
+        form.setRoomId(e.getRoom() == null ? null : e.getRoom().getId());
+        form.setLocation(e.getLocation());
+        form.setNotes(e.getNotes());
+        form.setGuestIds(detail.guests().stream().map(i -> i.getEmployee().getId()).toList());
+        return form;
+    }
+
+    private Slot slot(EventForm form) {
+        var first = form.getStartDate();
+        var last = form.getEndDate();
+        if (first == null || last == null || first.getYear() < 1001 || last.getYear() > 9998
+                || last.isBefore(first) || ChronoUnit.DAYS.between(first, last) >= 366) {
+            throw new BusinessException("请检查起止日期，一次安排最多跨 366 个自然日");
+        }
+        if (form.isAllDay() && !form.isMeeting()) return new Slot(first.atStartOfDay(), last.plusDays(1).atStartOfDay());
+        var start = first.atTime(time(form.getStartTime()));
+        var end = last.atTime(time(form.getEndTime()));
+        if (!end.isAfter(start)) throw new BusinessException("结束时间须晚于开始时间");
+        return new Slot(start, end);
+    }
+
+    private LocalTime time(String raw) {
+        try {
+            if (raw != null && raw.length() == 5) return LocalTime.parse(raw);
+        } catch (DateTimeParseException ignored) { }
+        throw new BusinessException("请填写有效时间，例如 09:30");
+    }
+
+    private List<Long> guests(EventForm form, Long actor) {
+        if (!form.isMeeting() || form.getGuestIds() == null) return List.of();
+        var ids = form.getGuestIds().stream().filter(Objects::nonNull).distinct().toList();
+        if (ids.size() > 50 || ids.contains(actor)) throw new BusinessException("邀请名单不能包含本人，最多 50 人");
+        return ids;
+    }
+
+    /** 仅返回忙闲标记，绝不返回受邀者的标题、事由和其他参加人。 */
+    @Transactional(readOnly = true)
+    public Availability availability(Long actor, Long editing, EventForm form) {
+        var slot = slot(form);
+        if (editing != null && !detail(editing, actor).owner()) throw denied();
+        long exclude = editing == null ? -1 : editing;
+        var ids = new ArrayList<>(guests(form, actor));
+        ids.add(actor);
+        var busy = new HashSet<>(events.hosts(ids, slot.start(), slot.end(), exclude));
+        busy.addAll(invites.busy(ids, slot.start(), slot.end(), exclude));
+        busy.addAll(invites.travelling(ids, slot.start().toLocalDate(), slot.end().minusNanos(1).toLocalDate()));
+        return new Availability(busy, events.occupied(slot.start(), slot.end(), exclude));
+    }
+
+    private CalendarEvent lock(Long id, Long revision) {
+        var event = events.lockById(id).orElseThrow(this::denied);
+        if (event.isCancelled() || !Objects.equals(event.getRevision(), revision)) {
+            throw new BusinessException("安排已变更或取消，请刷新后重试");
+        }
+        return event;
+    }
+
+    private String clean(String raw, int limit) {
+        var value = raw == null ? "" : raw.strip();
+        if (value.length() > limit) throw new BusinessException("填写内容超过 " + limit + " 个字符");
+        return value;
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
+    public Long save(Long actor, Long id, EventForm form) {
+        var user = active(actor);
+        var slot = slot(form);
+        var event = id == null ? new CalendarEvent() : lock(id, form.getRevision());
+        if (id != null && (!event.getOrganizer().getId().equals(actor) || event.isMeeting() != form.isMeeting())) {
+            throw denied();
+        }
+        String title = clean(form.getTitle(), 100);
+        if (title.isEmpty()) throw new BusinessException("请填写主题");
+        String location = clean(form.getLocation(), 200);
+        var ids = guests(form, actor);
+        var attendees = employees.findAllById(ids);
+        MeetingRoom room = null;
+        if (form.isMeeting()) {
+            if (form.isAllDay()) throw new BusinessException("会议需要指定具体时间");
+            if (!slot.end().isAfter(LocalDateTime.now())) throw new BusinessException("会议结束时间须晚于当前时间");
+            if (attendees.size() != ids.size() || attendees.stream().anyMatch(e -> !e.isEnabled())) {
+                throw new BusinessException("有参会人已停用或不存在，请重新选择");
+            }
+            if (form.getRoomId() != null) {
+                // 锁定会议室后再查重，避免两个并发请求同时占用空闲时段。
+                room = rooms.lockById(form.getRoomId()).filter(MeetingRoom::isEnabled)
+                        .orElseThrow(() -> new BusinessException("会议室已停用或不存在"));
+                if (room.getCapacity() < ids.size() + 1) throw new BusinessException("参会人数超过会议室容量，人数包含组织者");
+                if (events.occupied(slot.start(), slot.end(), id == null ? -1 : id).contains(room.getId())) {
+                    throw new BusinessException("该会议室在所选时段已被预订，请更换会议室或时间");
+                }
+            } else if (location.isEmpty()) {
+                throw new BusinessException("请选择会议室，或填写其他地点、线上会议链接");
+            }
+        }
+        boolean changed = id != null && (!slot.start().equals(event.getStartsAt()) || !slot.end().equals(event.getEndsAt())
+                || !location.equals(event.getLocation()) || !Objects.equals(form.getRoomId(),
+                    event.getRoom() == null ? null : event.getRoom().getId()));
+        event.setOrganizer(user);
+        event.setTitle(title);
+        event.setStartsAt(slot.start());
+        event.setEndsAt(slot.end());
+        event.setMeeting(form.isMeeting());
+        event.setAllDay(form.isAllDay());
+        event.setLocation(location);
+        event.setRoom(room);
+        event.setNotes(clean(form.getNotes(), 1000));
+        event.setUpdatedAt(LocalDateTime.now());
+        events.saveAndFlush(event);
+        if (event.isMeeting()) {
+            syncGuests(event, attendees, changed);
+            audit.record(user, id == null ? "预订会议" : "修改会议", "会议", event.getId(), "邀请 " + ids.size() + " 人");
+        }
+        return event.getId();
+    }
+
+    private void syncGuests(CalendarEvent e, List<Employee> people, boolean changed) {
+        var existing = invites.findByEventIdOrderById(e.getId()).stream()
+                .collect(Collectors.toMap(i -> i.getEmployee().getId(), i -> i));
+        for (Employee employee : people) {
+            var invite = existing.remove(employee.getId());
+            boolean added = invite == null;
+            if (added) {
+                invite = new MeetingInvite();
+                invite.setEmployee(employee);
+                invite.setEvent(e);
+            }
+            if (added || changed) invite.reset();
+            invites.save(invite);
+            notice(employee, e, added ? "会议邀请" : changed ? "会议变更，请重新确认" : "会议信息更新");
+        }
+        for (var removed : existing.values()) {
+            invites.delete(removed);
+            notifications.notifyEmployee(removed.getEmployee(), "会议邀请已撤回",
+                    "组织者已将您从参会名单移除，日历已更新。", NotificationType.SYSTEM, "/calendar");
+        }
+    }
+
+    private void notice(Employee to, CalendarEvent e, String action) {
+        notifications.notifyEmployee(to, action + "：" + e.getTitle(),
+                e.getOrganizer().getFullName() + " 组织 · " + e.getStartsAt().toString().replace('T', ' ')
+                + " · " + e.getVenue(), NotificationType.SYSTEM, "/calendar/events/" + e.getId());
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
+    public void respond(Long id, Long actor, long revision, String response) {
+        var user = active(actor);
+        var e = lock(id, revision);
+        if (!e.isMeeting() || !e.getEndsAt().isAfter(LocalDateTime.now())
+                || !Set.of("ACCEPTED", "DECLINED").contains(response)) throw new BusinessException("无法回复此邀请");
+        var invite = invites.findByEventIdAndEmployeeId(id, actor).orElseThrow(this::denied);
+        if (response.equals(invite.getResponse())) return;
+        invite.setResponse(response);
+        invite.setRespondedAt(LocalDateTime.now());
+        notice(e.getOrganizer(), e, user.getFullName() + invite.getResponseLabel() + "邀请");
+        audit.record(user, "回复会议", "会议", id, invite.getResponseLabel());
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
+    public void cancel(Long id, Long actor, long revision) {
+        var e = lock(id, revision);
+        if (!e.getOrganizer().getId().equals(actor)) throw denied();
+        if (!e.isMeeting()) {
+            events.delete(e);
+            return;
+        }
+        e.setCancelled(true);
+        for (var i : invites.findByEventIdOrderById(id)) notice(i.getEmployee(), e, "会议已取消");
+        audit.record(e.getOrganizer(), "取消会议", "会议", id, "已释放会议时段");
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void manageRoom(Long actor, Long roomId, String name, int capacity, boolean enabled) {
+        var user = active(actor);
+        if (user.getRole() != Role.ADMIN) throw denied();
+        var room = roomId == null ? new MeetingRoom() : rooms.lockById(roomId).orElseThrow(this::denied);
+        if (roomId == null) {
+            var label = clean(name, 60);
+            if (label.isEmpty() || rooms.existsByName(label) || capacity < 2 || capacity > 500) {
+                throw new BusinessException("请使用未重复的会议室名称，容量须为 2 至 500 人");
+            }
+            room.setName(label);
+            room.setCapacity(capacity);
+        } else if (!enabled && events.existsByRoomIdAndCancelledFalseAndEndsAtAfter(roomId, LocalDateTime.now())) {
+            throw new BusinessException("仍有未结束的预订，请先改期或取消会议");
+        }
+        room.setEnabled(roomId == null || enabled);
+        rooms.save(room);
+        audit.record(user, "维护会议室", "会议室", room.getId(), room.getName() + (room.isEnabled() ? " 已启用" : " 已停用"));
+    }
+}

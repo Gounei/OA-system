@@ -223,6 +223,103 @@ async function checkCollaboration(browser, owner, manager, finance, admin) {
     console.log('PASS 流程试算、分支预览、前后加签、财务会签、抄送收件与回执');
 }
 
+async function checkPlanner(owner, guest, other) {
+    const day = (new Date().getFullYear() + 1) + '-03-08';
+    const title = '供应商交付计划评审';
+    const slot = '/calendar/new?meeting=true&date=' + day;
+    const submit = async page => {
+        await page.click('#eventForm button[type=submit]');
+        await page.waitForURL(/\/calendar\/events\/\d+$/);
+    };
+    for (const p of [owner, guest, other]) await p.setViewportSize({width: 1440, height: 920});
+    await owner.goto('/calendar?date=2026-02-17');
+    assert.match(await owner.innerText('.day-agenda'), /农历正月初一/);
+    assert.match(await owner.innerText('.day-agenda'), /春节/);
+    await owner.goto('/contacts');
+    await owner.locator('.staff-line').filter({hasText: '周启航'}).locator('.panel-link').click();
+    assert.match(await owner.innerText('.multi .ts-control'), /周启航/);
+    const guestId = await owner.inputValue('#guestIds');
+    await owner.goto(slot + '&guest=' + guestId);
+    await owner.fill('#title', title);
+    await owner.fill('#notes', '确认首批设备到货时间和现场验收安排。');
+    const room = owner.locator('#roomList button').first();
+    await room.click();
+    await owner.locator('#roomList button.chosen:enabled').waitFor();
+    await submit(owner);
+    const path = new URL(owner.url()).pathname;
+    await guest.goto('/calendar/invitations');
+    await guest.locator('.draft-link').filter({hasText: title}).first().click();
+    await guest.click('#replyForm [value="ACCEPTED"]');
+    await guest.locator('#myReply').filter({hasText: '已接受'}).waitFor();
+    await owner.goto(path);
+    assert.match(await owner.innerText('.guest-row'), /已接受/);
+    await other.goto(slot);
+    await other.locator('#roomList button').first().filter({hasText: '已预订'}).waitFor();
+    await guest.goto('/calendar?date=' + day);
+    assert.match(await guest.innerText('.day-agenda'), /供应商交付计划评审/);
+    await owner.goto(path + '/edit');
+    await owner.fill('#startTime', '0930');
+    await submit(owner);
+    await guest.goto(path);
+    assert.match(await guest.innerText('#myReply'), /待回复/);
+    await guest.click('#replyForm [value="DECLINED"]');
+    await guest.locator('#myReply').filter({hasText: '已拒绝'}).waitFor();
+    await owner.goto(path);
+    await owner.click('#cancelEvent button');
+    await owner.click('#confirmDialog button[value=confirm]');
+    await owner.waitForURL('**/calendar?date=' + day);
+    await other.reload();
+    await other.locator('#roomList button').first().filter({hasText: '空闲'}).waitFor();
+
+    await owner.goto('/calendar/new?date=' + day);
+    await owner.fill('#title', '整理季度预算');
+    await owner.locator('.switch-track').click();
+    await submit(owner);
+    await owner.goto('/calendar?date=' + day);
+    assert.match(await owner.innerText('.day-agenda'), /整理季度预算/);
+    await other.goto('/calendar?date=' + day);
+    assert.doesNotMatch(await other.innerText('main'), /整理季度预算/);
+    await owner.goto('/contacts/new?group=upstream');
+    await owner.fill('#name', '王宁');
+    await owner.fill('#company', '远帆设备（示例）');
+    await owner.fill('#email', 'sales@example.test');
+    await owner.fill('#position', '客户经理');
+    await owner.click('.partner-form button[type=submit]');
+    await owner.locator('.partner-line').filter({hasText: '远帆'}).waitFor();
+    await other.goto('/contacts?group=upstream');
+    assert.doesNotMatch(await other.innerText('main'), /远帆/);
+    await owner.locator('.partner-actions a').first().click();
+    await owner.locator('#visibility').evaluate(s => s.tomselect.setValue('COMPANY'));
+    await owner.click('.partner-form button[type=submit]');
+    await owner.waitForURL('**/contacts?group=upstream');
+    await other.reload();
+    assert.match(await other.innerText('main'), /远帆/);
+    assert.equal(await other.locator('.partner-actions').count(), 0);
+    for (const url of ['/calendar/new?meeting=true', '/calendar?date=' + day, '/contacts', '/contacts?group=upstream']) {
+        await other.setViewportSize({width: 375, height: 812});
+        await other.goto(url);
+        assert.ok(await other.evaluate(() => document.documentElement.scrollWidth <= innerWidth), url);
+    }
+    await owner.locator('.partner-actions button').first().click();
+    await owner.click('#confirmDialog button[value=confirm]');
+    await owner.locator('.directory .segmented a').last().click();
+    await owner.locator('.partner-actions button').filter({hasText: '恢复'}).first().click();
+    await owner.locator('.partner-line').filter({hasText: '远帆'}).waitFor();
+    await owner.goto(slot);
+    await owner.fill('#title', '供应商验收联络');
+    await owner.fill('#location', '3 号楼');
+    await owner.fill('#notes', '内部采购意见，不进入邀请正文。');
+    await submit(owner);
+    await owner.click('#externalInvite summary');
+    await owner.locator('#recipient').evaluate(s => s.tomselect.setValue(s.options[1].value));
+    const mail = new URL(await owner.getAttribute('#emailDraft', 'href'));
+    assert.equal(mail.protocol, 'mailto:');
+    assert.equal(mail.pathname, 'sales@example.test');
+    assert.match(mail.searchParams.get('body'), /3 号楼/);
+    assert.doesNotMatch(mail.searchParams.get('body'), /内部采购|&#10;/);
+    console.log('PASS 双历节日、日程隔离、邀请与改期、会议室占用释放、上下游通讯录、外部邀请草稿与移动端');
+}
+
 async function check(browser) {
     const [owner, manager, finance, admin] = await Promise.all([
         login(browser, 'zhangwei', '123456'), login(browser, 'manager', 'manager123'),
@@ -296,6 +393,7 @@ async function check(browser) {
     assert.equal(await count('pending'), sameCount);
     await checkWorkspace(owner, manager, finance);
     await checkCollaboration(browser, owner, manager, finance, admin);
+    await checkPlanner(owner, manager, finance);
     assert.deepEqual(errors, []);
     console.log('PASS 角色汇总、日期边界、角标与列表轮询、经理及财务审批、撤回提醒');
 }

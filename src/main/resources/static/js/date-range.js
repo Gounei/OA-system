@@ -29,13 +29,13 @@
         for (const { input } of [start, end]) {
             const date = input === start.input ? from : to;
             const message = input === end.input && reversed ? '结束日期不能早于开始日期'
-                : input === end.input && days > maxDays ? '单次申请不能超过 ' + maxDays + ' 天'
+                : input === end.input && days > maxDays ? '起止日期不能超过 ' + maxDays + ' 天'
                 : input.value && !date ? '请输入有效日期，例如 2027-01-05' : '';
             input.setCustomValidity(message);
             input.dispatchEvent(new Event('validitychange', { bubbles: true }));
         }
         const typing = [start.input, end.input].includes(document.activeElement) && start.input.type === 'text';
-        const text = days > 0 ? '共 ' + days + ' 天（含起止当天）'
+        const text = days > 0 ? (period.dataset.schedule ? defaultHint : '共 ' + days + ' 天（含起止当天）')
             : typing ? '可直接输入 8 位数字，如 20270105。' : defaultHint;
         if (hint.textContent !== text) hint.textContent = text;
     }
@@ -142,7 +142,7 @@
             } else if (event.key === 'Enter') {
                 event.preventDefault();
                 finishDay();
-                const next = input === start.input ? end.input : input.form.elements.reason;
+                const next = input === start.input ? end.input : input.form.elements.reason || input.form.elements.notes;
                 if (input.checkValidity()) next.focus();
             }
         });

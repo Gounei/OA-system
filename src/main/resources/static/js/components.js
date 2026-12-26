@@ -8,14 +8,14 @@ const FlowUI = (() => {
         if (select.multiple) {
             const control = new TomSelect(select, {
                 plugins: { remove_button: { title: '移除' } },
-                maxItems: 20, maxOptions: 80, closeAfterSelect: false, hideSelected: true,
+                maxItems: Number(select.dataset.limit || 20), maxOptions: 80, closeAfterSelect: false, hideSelected: true,
                 placeholder: '搜索姓名、部门或工号',
                 render: { no_results: () => '<div class="no-results">没有匹配的员工</div>' }
             });
             control.control_input.setAttribute('aria-label', label);
             return;
         }
-        const search = select.options.length > 5 || ['managerId', 'departmentId', 'action'].includes(select.name);
+        const search = select.options.length > 5 || ['managerId', 'departmentId', 'action'].includes(select.name) || select.id === 'recipient';
         const plugins = ['change_listener', 'no_backspace_delete'];
         if (search) plugins.push('dropdown_input');
         select.setAttribute('aria-label', label);
