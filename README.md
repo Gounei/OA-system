@@ -71,6 +71,8 @@ flowchart LR
 
 ## 权限模型
 
+管理员、人事和财务可查看全公司汇总与通过金额。经理和员工只看个人统计。财务查看汇总不会获得全公司申请明细或员工管理权限。
+
 | 能力 | 系统管理员 ADMIN | 人事专员 HR | 部门经理 MANAGER | 财务专员 FINANCE | 普通员工 EMPLOYEE |
 |------|:---:|:---:|:---:|:---:|:---:|
 | 工作台 / 发起申请 / 我的申请 | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -86,10 +88,10 @@ flowchart LR
 - 页面入口由 `SecurityFilterChain` 控制，关键服务同时校验当前账号角色；
 - 人事专员不能创建、修改、停用或重置系统管理员账号；
 - 管理员不能停用当前登录账号或修改自己的角色，系统至少保留一名启用中的管理员；
-- 被停用或角色发生变化的账号，其已有会话在下次请求时立即失效；
+- 停用、角色变更、改密或重置密码后，旧会话在下次请求失效。重置后的随机临时密码只显示一次，登录后须修改。
 - 审批实行“禁止自批”：申请人不能审批本人提交的申请；
-- 部门经理节点优先匹配申请人所在部门负责人；负责人是本人或不可用时，自动选择其他启用中的部门经理；
-- HR / FINANCE / ADMIN 节点为角色池审批，同角色启用员工均可处理，先处理者生效；
+- 部门经理节点优先匹配申请人所在部门负责人；负责人是本人或不可用时，只转给该部门已指定的代理经理。两人都不可用时，先配置人员再重试。
+- HR / FINANCE / ADMIN 节点为角色池审批，候选人排除申请人及已通过本单其他节点的人员，先处理者生效。
 - 审批任务使用悲观锁按「申请 → 任务」顺序加锁，避免与撤回或其他审批人并发操作产生重复审批。
 
 ## 界面预览
@@ -185,7 +187,7 @@ java -jar target\flowoa-1.0.0.jar
 | `lina` | `123456` | 李娜 | 普通员工 | 市场部 |
 | `wangfang` | `123456` | 王芳 | 普通员工 | 产品部 |
 
-> 每个审批角色至少配置两名启用员工，因此任一员工（包括人事、财务、管理员）发起本人申请时，角色池中仍有其他审批人可以处理，同时始终满足“禁止自批”规则。
+> 全新演示库已为每个部门配置两位不同的负责人和代理经理，其他审批角色各有两名启用员工。
 
 首次登录可使用上表中的演示账号，登录后可在个人中心修改密码。推荐体验路径：
 
@@ -212,40 +214,43 @@ java -jar target\flowoa-1.0.0.jar
 
 ### 切换到 MySQL
 
-项目提供 MySQL 配置 [`application-mysql.yml`](src/main/resources/application-mysql.yml) 和完整建表脚本 [`docs/schema-mysql.sql`](docs/schema-mysql.sql)。
+默认的 `demo` 配置使用本机 H2。只有 H2 的 `demo` 或 `test` 环境会写入演示数据。MySQL 默认执行结构校验，数据库凭据从环境变量读取。请为应用准备只有业务表读写权限的独立账号。建表或升级时使用具备 DDL 权限的账号。
+
+**新库** 使用 [建表脚本](docs/schema-mysql.sql) 创建默认的 `flowoa` 库和缺失表。重复执行会保留现有表及数据，不会修改已有列。若使用其他库名，请同步调整脚本中的建库和选库语句。
 
 ```bash
-# 1. 创建数据库与表（可选：应用也能自动建表）
-mysql -u root -p < docs/schema-mysql.sql
+mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
+```
 
-# 2. 设置连接信息（按实际环境修改）
-export MYSQL_HOST=localhost
-export MYSQL_PORT=3306
-export MYSQL_DB=flowoa
-export MYSQL_USER=root
-export MYSQL_PASSWORD=your_password
+**旧库** 从 `53c837f` 升级时，先停服并备份数据库，核对表结构后对业务库执行一次 [增量脚本](docs/upgrade-53c837f-mysql.sql)。已包含新增列的库请勿重复执行。MySQL 的 DDL 会自动提交。
 
-# 3. 使用 mysql profile 启动
+```bash
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-53c837f-mysql.sql
+```
+
+连接参数如下。将密码通过部署环境注入，避免写入代码、命令历史或配置文件。
+
+| 变量 | 用途 |
+| --- | --- |
+| `MYSQL_USER`、`MYSQL_PASSWORD` | 必填，应用连接账号和密码 |
+| `MYSQL_HOST`、`MYSQL_PORT`、`MYSQL_DB` | 默认 localhost、3306、flowoa |
+| `MYSQL_SSL_MODE` | 默认 VERIFY_IDENTITY，需配置受信任的服务器证书及匹配的主机名 |
+| `OA_BOOTSTRAP_PASSWORD` | 仅新库首次启动需要，12 至 64 位随机密码 |
+| `REDIS_DATABASE`、`REDIS_PASSWORD` | 演示库默认 0，MySQL 环境默认 1。不同部署请使用独立 Redis 实例或库 |
+
+```bash
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=mysql
 ```
 
-Windows PowerShell 设置环境变量示例：
+Windows 可使用 `./mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=mysql"`。空库首次启动只创建总经办、初始管理员 `admin` 和五套流程模板。首次登录需改密，随后移除部署环境中的 `OA_BOOTSTRAP_PASSWORD`。在员工与部门管理中配置审批人后再开放申请。
 
-```powershell
-$env:MYSQL_HOST = "localhost"
-$env:MYSQL_DB = "flowoa"
-$env:MYSQL_USER = "root"
-$env:MYSQL_PASSWORD = "your_password"
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=mysql"
-```
-
-MySQL 模式下同样会在空库首次启动时自动初始化演示数据。
+旧库没有保存提交时的档案。升级时只按当时可用的姓名、工号、部门和岗位补录一次，不能还原更早的变更。请为已有部门指定负责人和代理经理，特别是原来依赖自动跨部门代审的部门。已有演示账号不会自动删除，正式部署前请核对并停用。
 
 ## Redis 缓存设计
 
 | 缓存空间 | 键示例 | 内容 | TTL | 主动失效时机 |
 |----------|--------|------|-----|--------------|
-| `dashboardStats` | `oa:cache:dashboardStats::{员工ID}` | 工作台统计 | 5 分钟 | 提交/审批/撤回、员工/部门变动、消息已读状态变化 |
+| `dashboardStats` | `oa:cache:dashboardStats::company` 或 `mine:{员工ID}` | 工作台统计 | 5 分钟 | 提交/审批/撤回、员工/部门变动 |
 | `flows` | `oa:cache:flows::{申请类型}` | 各类申请的流程节点视图 | 60 分钟 | 管理员保存流程配置 |
 | `departments` | `oa:cache:departments::options` | 部门下拉选项与负责人 | 60 分钟 | 部门/员工变动 |
 | `unreadCounts` | `oa:cache:unreadCounts::{员工ID}` | 未读消息数 | 3 分钟 | 创建消息、标记已读、清理消息、审批流转 |
@@ -255,9 +260,9 @@ MySQL 模式下同样会在空库首次启动时自动初始化演示数据。
 
 - 缓存键统一使用 `oa:cache:` 前缀，值使用 JSON 序列化，便于通过 Redis 客户端排查；
 - `RedisCacheManager` 开启 `transactionAware()`，缓存失效在事务提交后执行，避免并发读到回滚前的状态；
-- 自定义 `CacheErrorHandler` 捕获 Redis 连接错误并降级到数据库，不让缓存故障中断业务；
+- Redis 超时后 3 秒内直接查询数据库。下一次访问恢复前，先用 SCAN 清理本应用前缀下可能过期的键。读取消息仅失效本人的未读缓存。
 - 短 TTL 作为主动失效之外的兜底，降低极端情况下数据不一致的持续时间；
-- `/admin/cache` 页面通过 Redis `INFO`、`KEYS` 展示内存、客户端连接、运行时长、命中/未命中次数及各业务缓存键数量。
+- `/admin/cache` 页面通过 Redis `INFO`、`SCAN` 展示内存、客户端连接、运行时长、命中/未命中次数及各业务缓存键数量。
 
 ## 项目结构
 

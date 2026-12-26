@@ -1,6 +1,7 @@
 -- FlowOA 企业员工 OA 审批管理系统 · MySQL 8.x 建表脚本
 -- 默认开发环境使用 H2 文件数据库，无需执行本脚本；切换到 mysql profile 时可先执行本文件。
--- 首次启动时应用会自动初始化部门、员工、流程模板和示例申请数据。
+-- 仅创建缺失的表，不执行清库、删表或覆盖已有数据。旧表升级需另行迁移。
+-- MySQL 空库首次启动只创建初始管理员和流程模板，不写入演示账号或单据。
 
 CREATE DATABASE IF NOT EXISTS `flowoa`
     DEFAULT CHARACTER SET utf8mb4
@@ -9,23 +10,15 @@ CREATE DATABASE IF NOT EXISTS `flowoa`
 USE `flowoa`;
 
 SET NAMES utf8mb4;
-SET FOREIGN_KEY_CHECKS = 0;
 
-DROP TABLE IF EXISTS `audit_logs`;
-DROP TABLE IF EXISTS `notifications`;
-DROP TABLE IF EXISTS `approval_tasks`;
-DROP TABLE IF EXISTS `applications`;
-DROP TABLE IF EXISTS `approval_flow_steps`;
-DROP TABLE IF EXISTS `approval_flows`;
-DROP TABLE IF EXISTS `employees`;
-DROP TABLE IF EXISTS `departments`;
-
-SET FOREIGN_KEY_CHECKS = 1;
+-- 部门和员工互相引用。仅在创建空部门表时暂时允许引用稍后创建的员工表。
+SET @oa_previous_checks = @@SESSION.foreign_key_checks;
+SET SESSION foreign_key_checks = 0;
 
 -- ---------------------------------------------------------------------------
 -- 1. 部门表
 -- ---------------------------------------------------------------------------
-CREATE TABLE `departments` (
+CREATE TABLE IF NOT EXISTS `departments` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
     `code` VARCHAR(30) NOT NULL COMMENT '部门编码',
     `name` VARCHAR(80) NOT NULL COMMENT '部门名称',
@@ -37,13 +30,16 @@ CREATE TABLE `departments` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_department_code` (`code`),
     UNIQUE KEY `uk_department_name` (`name`),
-    KEY `idx_department_manager` (`manager_id`)
+    KEY `idx_department_manager` (`manager_id`),
+    CONSTRAINT `fk_department_delegate` FOREIGN KEY (`delegate_id`) REFERENCES `employees` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_department_manager` FOREIGN KEY (`manager_id`) REFERENCES `employees` (`id`) ON DELETE SET NULL
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '部门';
+SET SESSION foreign_key_checks = @oa_previous_checks;
 
 -- ---------------------------------------------------------------------------
 -- 2. 员工表（同时承担登录账号与角色权限）
 -- ---------------------------------------------------------------------------
-CREATE TABLE `employees` (
+CREATE TABLE IF NOT EXISTS `employees` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
     `employee_no` VARCHAR(20) NULL COMMENT '员工编号，如 EMP0001',
     `username` VARCHAR(40) NOT NULL COMMENT '登录账号',
@@ -68,16 +64,10 @@ CREATE TABLE `employees` (
     CONSTRAINT `fk_employee_department` FOREIGN KEY (`department_id`) REFERENCES `departments` (`id`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '员工账号';
 
-ALTER TABLE `departments`
-    ADD CONSTRAINT `fk_department_delegate`
-        FOREIGN KEY (`delegate_id`) REFERENCES `employees` (`id`) ON DELETE SET NULL,
-    ADD CONSTRAINT `fk_department_manager`
-        FOREIGN KEY (`manager_id`) REFERENCES `employees` (`id`) ON DELETE SET NULL;
-
 -- ---------------------------------------------------------------------------
 -- 3. 审批流程模板与步骤
 -- ---------------------------------------------------------------------------
-CREATE TABLE `approval_flows` (
+CREATE TABLE IF NOT EXISTS `approval_flows` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
     `type` VARCHAR(30) NOT NULL COMMENT '申请类型：LEAVE/EXPENSE/TRIP/PROCUREMENT/SEAL',
     `name` VARCHAR(100) NOT NULL COMMENT '流程名称',
@@ -89,7 +79,7 @@ CREATE TABLE `approval_flows` (
     UNIQUE KEY `uk_flow_type` (`type`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '审批流程模板';
 
-CREATE TABLE `approval_flow_steps` (
+CREATE TABLE IF NOT EXISTS `approval_flow_steps` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
     `flow_id` BIGINT NOT NULL COMMENT '所属流程',
     `step_order` INT NOT NULL COMMENT '节点顺序，从 1 开始',
@@ -103,7 +93,7 @@ CREATE TABLE `approval_flow_steps` (
 -- ---------------------------------------------------------------------------
 -- 4. 申请主表
 -- ---------------------------------------------------------------------------
-CREATE TABLE `applications` (
+CREATE TABLE IF NOT EXISTS `applications` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
     `applicant_name` VARCHAR(50),
     `applicant_no` VARCHAR(20),
@@ -139,7 +129,7 @@ CREATE TABLE `applications` (
 -- ---------------------------------------------------------------------------
 -- 5. 审批任务（一次申请提交时按流程快照生成）
 -- ---------------------------------------------------------------------------
-CREATE TABLE `approval_tasks` (
+CREATE TABLE IF NOT EXISTS `approval_tasks` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
     `application_id` BIGINT NOT NULL COMMENT '所属申请',
     `step_order` INT NOT NULL COMMENT '节点顺序',
@@ -161,7 +151,7 @@ CREATE TABLE `approval_tasks` (
 -- ---------------------------------------------------------------------------
 -- 6. 站内消息
 -- ---------------------------------------------------------------------------
-CREATE TABLE `notifications` (
+CREATE TABLE IF NOT EXISTS `notifications` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
     `recipient_id` BIGINT NOT NULL COMMENT '接收人',
     `title` VARCHAR(160) NOT NULL COMMENT '消息标题',
@@ -178,7 +168,7 @@ CREATE TABLE `notifications` (
 -- ---------------------------------------------------------------------------
 -- 7. 审计日志
 -- ---------------------------------------------------------------------------
-CREATE TABLE `audit_logs` (
+CREATE TABLE IF NOT EXISTS `audit_logs` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
     `actor_id` BIGINT NULL COMMENT '操作人；系统任务为 NULL',
     `action` VARCHAR(40) NOT NULL COMMENT '操作类型',

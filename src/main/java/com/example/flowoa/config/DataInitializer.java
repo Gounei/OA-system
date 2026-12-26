@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.core.env.Environment;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -36,7 +37,7 @@ import com.example.flowoa.repository.EmployeeRepository;
 import com.example.flowoa.repository.NotificationRepository;
 
 /**
- * 首次启动时初始化演示数据：部门、员工、流程模板、示例申请与消息。
+ * 演示数据仅用于本机 H2 演示或测试库。其他空库通过环境变量创建首个管理员。
  * 仅在员工表为空时执行，重复启动不会覆盖已有数据。
  */
 @Component
@@ -51,6 +52,7 @@ public class DataInitializer implements CommandLineRunner {
     private final ApprovalApplicationRepository applicationRepository;
     private final ApprovalTaskRepository taskRepository;
     private final NotificationRepository notificationRepository;
+    private final Environment environment;
     private final PasswordEncoder passwordEncoder;
 
     public DataInitializer(DepartmentRepository departmentRepository, EmployeeRepository employeeRepository,
@@ -58,7 +60,8 @@ public class DataInitializer implements CommandLineRunner {
                            ApprovalApplicationRepository applicationRepository,
                            ApprovalTaskRepository taskRepository,
                            NotificationRepository notificationRepository,
-                           PasswordEncoder passwordEncoder) {
+                           PasswordEncoder passwordEncoder, Environment environment) {
+        this.environment = environment;
         this.departmentRepository = departmentRepository;
         this.employeeRepository = employeeRepository;
         this.flowRepository = flowRepository;
@@ -76,6 +79,13 @@ public class DataInitializer implements CommandLineRunner {
             return;
         }
 
+        boolean demo = environment.matchesProfiles("(demo | test) & !mysql & !prod")
+                && environment.getRequiredProperty("spring.datasource.url").startsWith("jdbc:h2:");
+        if (!demo) {
+            bootstrap();
+            return;
+        }
+
         Map<String, Department> departments = seedDepartments();
         Map<String, Employee> employees = seedEmployees(departments);
         for (Department department : departments.values()) {
@@ -87,6 +97,19 @@ public class DataInitializer implements CommandLineRunner {
 
         seedFlows();
         seedApplications(employees);
+    }
+
+    private void bootstrap() {
+        String password = environment.getProperty("OA_BOOTSTRAP_PASSWORD");
+        if (password == null || password.isBlank() || password.length() < 12 || password.length() > 64) {
+            throw new IllegalStateException("首次启动空库请设置 12 至 64 位的 OA_BOOTSTRAP_PASSWORD");
+        }
+        Department office = departmentRepository.findByCode("GM")
+                .orElseGet(() -> department("GM", "总经办", "组织管理"));
+        Employee admin = employee("admin", password, "系统管理员", "admin@flowoa.local", null,
+                "系统管理员", Role.ADMIN, office);
+        admin.setPasswordChangeRequired(true);
+        if (flowRepository.count() == 0) seedFlows();
     }
 
     private Map<String, Department> seedDepartments() {
