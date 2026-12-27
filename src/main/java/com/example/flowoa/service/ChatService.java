@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.example.flowoa.domain.DirectMessage;
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.exception.BusinessException;
@@ -26,13 +27,17 @@ import com.example.flowoa.repository.EmployeeRepository;
 public class ChatService {
     // 员工主键均为正数。0 只在会话接口中代表固定的全员群。
     public static final long COMPANY = 0L;
+    public static final long APPROVALS = -1L;
     static final int PAGE = 40;
     private final DirectMessageRepository messages;
     private final EmployeeRepository employees;
     private final CompanyChatService company;
+    private final ApprovalChat approvals;
     private final ApplicationEventPublisher events;
 
-    public ChatService(DirectMessageRepository messages, EmployeeRepository employees, CompanyChatService company, ApplicationEventPublisher events) {
+    public ChatService(DirectMessageRepository messages, EmployeeRepository employees, CompanyChatService company,
+                       ApprovalChat approvals, ApplicationEventPublisher events) {
+        this.approvals = approvals;
         this.events = events;
         this.messages = messages;
         this.employees = employees;
@@ -51,9 +56,15 @@ public class ChatService {
         }
     }
 
-    public record Conversation(Peer peer, String preview, LocalDateTime time, long unread, Long firstUnread) {}
+    public record Conversation(Peer peer, String preview, LocalDateTime time, long unread, Long firstUnread,
+                               @JsonInclude(JsonInclude.Include.NON_NULL) ApprovalChat.Revision revision) {
+        public Conversation(Peer peer, String preview, LocalDateTime time, long unread, Long firstUnread) {
+            this(peer, preview, time, unread, firstUnread, null);
+        }
+    }
     public record Line(long id, boolean mine, String body, LocalDateTime time, String clientId,
-                       long senderId, String senderName) {}
+                       long senderId, String senderName,
+                       @JsonInclude(JsonInclude.Include.NON_NULL) ApprovalChat.Card result) {}
     public record Batch(Long actor, List<Line> lines, boolean more) {}
     public record Context(Long actor, List<Line> lines, boolean older, boolean newer) {}
     public record Readers(long firstId, long through, long count) {}
@@ -61,10 +72,11 @@ public class ChatService {
                        boolean moreNew, List<Readers> readers) {}
 
     public long unread(Long actor) {
-        return messages.countByRecipientIdAndReadAtIsNull(actor) + company.unread(actor);
+        return messages.countByRecipientIdAndReadAtIsNull(actor) + company.unread(actor) + approvals.unread(actor);
     }
 
     public Peer peer(Long actor, Long peer) {
+        if (peer == APPROVALS) return ApprovalChat.ROOM;
         if (peer == COMPANY) return company.room();
         if (actor.equals(peer)) throw new BusinessException("请选择其他同事");
         var employee = employees.findById(peer).orElseThrow(() -> new BusinessException("找不到该同事"));
@@ -83,6 +95,7 @@ public class ChatService {
                 DirectMessageRepository.Unread::getPeer, count -> count));
         var result = new LinkedHashMap<Long, Conversation>();
         result.put(COMPANY, company.recent(actor));
+        approvals.recent(actor).ifPresent(room -> result.put(APPROVALS, room));
         for (var m : messages.latest(actor)) {
             if (result.containsKey(m.getPeer())) continue;
             var peer = new Peer(m.getPeer(), m.getName(), m.getDepartment(), m.getPosition(), m.getEnabled(), null);
@@ -123,21 +136,34 @@ public class ChatService {
         if (peer == COMPANY) {
             return new Sync(actor, chats, batch, 0, company.seenThrough(actor), moreNew, company.readers(actor));
         }
+        if (peer == APPROVALS) {
+            // 通知中心允许跳读单条，不能把最新已读当作此前所有消息的回执。
+            long seen = chats.stream().filter(c -> c.peer().id() == APPROVALS && c.firstUnread() != null)
+                    .mapToLong(c -> c.firstUnread() - 1).findFirst().orElse(0);
+            return new Sync(actor, chats, batch, 0, seen, moreNew, List.of());
+        }
         var progress = messages.progress(actor, peer);
         return new Sync(actor, chats, batch, progress.getReadThrough(), progress.getSeenThrough(), moreNew, List.of());
     }
 
+    public Batch approvalCards(Long actor, List<Long> ids) {
+        return approvals.refresh(actor, ids);
+    }
+
     public Batch history(Long actor, Long peer, long before) {
+        if (peer == APPROVALS) return approvals.history(actor, before);
         if (peer == COMPANY) return company.history(actor, before);
         return slice(actor, messages.history(actor, peer, before, PageRequest.of(0, PAGE + 1)), true, PAGE);
     }
 
     public Batch newer(Long actor, Long peer, long after) {
+        if (peer == APPROVALS) return approvals.newer(actor, after);
         if (peer == COMPANY) return company.newer(actor, after);
         return slice(actor, messages.newer(actor, peer, after, PageRequest.of(0, PAGE + 1)), false, PAGE);
     }
 
     public Batch search(Long actor, Long peer, String keyword, long before) {
+        if (peer == APPROVALS) return approvals.search(actor, keyword, before);
         if (peer == COMPANY) return company.search(actor, keyword, before);
         return slice(actor, messages.search(actor, peer, searchPattern(keyword), before, PageRequest.of(0, 21)), false, 20);
     }
@@ -149,6 +175,7 @@ public class ChatService {
     }
 
     public Context context(Long actor, Long peer, long id) {
+        if (peer == APPROVALS) return approvals.context(actor, id);
         if (peer == COMPANY) return company.context(actor, id);
         var target = messages.inConversation(actor, peer, id)
                 .orElseThrow(() -> new BusinessException("当前会话中找不到这条消息"));
@@ -171,7 +198,7 @@ public class ChatService {
     static Line line(Long actor, ChatLine message) {
         boolean mine = actor.equals(message.senderId());
         return new Line(message.id(), mine, message.body(), message.sentAt(),
-                mine ? message.clientId() : null, message.senderId(), message.senderName());
+                mine ? message.clientId() : null, message.senderId(), message.senderName(), null);
     }
 
     static String validateMessage(String text, String clientId) {
@@ -185,6 +212,7 @@ public class ChatService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public long send(Long actor, Long peer, String text, String clientId) {
+        if (peer == APPROVALS) throw new BusinessException("审批消息仅由系统发送");
         if (peer == COMPANY) return company.send(actor, text, clientId);
         if (actor.equals(peer)) throw new BusinessException("请重新选择同事后发送");
         String value = validateMessage(text, clientId);
@@ -220,6 +248,10 @@ public class ChatService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void read(Long actor, Long peer, long through) {
+        if (peer == APPROVALS) {
+            approvals.read(actor, through);
+            return;
+        }
         if (peer == COMPANY) {
             company.read(actor, through);
             return;

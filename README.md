@@ -43,6 +43,10 @@ FlowOA 是一套企业协同办公系统，把审批、日历、任务、消息�
 
 [查看这笔报销的流程配置](docs/GUIDE.md#审批协作) · [加审条件](docs/screenshots/route-preview.png) · [财务会签进度](docs/screenshots/joint-approval.png) · [抄送人看到的内容](docs/screenshots/copy-summary.png)
 
+### 在消息里处理审批
+
+在「消息 → OA 审批」中，当前审批人可以查看申请摘要、打开原单，或直接同意和驳回。请假卡片列出假期类型、起止日期与天数，会议室卡片列出场地、时间和人数。最后一关通过或申请被驳回后，申请人会在自己的会话里收到结果和审批意见。
+
 ## 会开完了，谁在跟进？
 
 在[日历](docs/screenshots/calendar.png)里选好时间，从通讯录添加参会人，查看同事忙闲和[可用会议室](docs/screenshots/meeting-booking.png)。时间有冲突时，点[查找共同空闲时间](docs/screenshots/meeting-suggestions.png)，保留参会人、会议室和会议时长，直接换到合适的时段。

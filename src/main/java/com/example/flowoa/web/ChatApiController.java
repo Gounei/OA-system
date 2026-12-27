@@ -1,6 +1,7 @@
 package com.example.flowoa.web;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpSession;
@@ -47,6 +48,11 @@ public class ChatApiController {
             @RequestParam(defaultValue = "false") boolean resume) {
         return new ChatSync(chat.sync(viewer.getId(), peer, after, resume),
                 settings.chatWatermarkEnabled() ? viewer.getWatermarkLabel() : null);
+    }
+
+    @GetMapping("/approvals/cards")
+    public ChatService.Batch approvalCards(@AuthenticationPrincipal OaUserDetails user, @RequestParam List<Long> ids) {
+        return chat.approvalCards(user.getId(), ids);
     }
 
     // 检索词可能包含私聊正文，仅通过 POST 请求体传递。

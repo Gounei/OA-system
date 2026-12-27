@@ -3,6 +3,9 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
     const $ = id => root.querySelector('#' + id);
     const watermark = root.querySelector('.chat-watermark');
     const watermarkLabel = watermark.querySelector('text');
+    const APPROVALS = -1;
+    const chatPath = id => '/chat/' + (id === APPROVALS ? 'approvals' : id || 'company');
+    const approvals = createApprovalCards({root, $, node, api, sync, message, signal});
     let peer = Number(root.dataset.peer);
     let company = peer === 0;
     let url = '/api/chat/' + peer;
@@ -64,7 +67,7 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
             if (result.status === 204) return;
             const data = await result.json();
             lifetime.throwIfAborted();
-            if (!result.ok) throw new Error(data.error || '请求未完成，请重试');
+            if (!result.ok) throw new Error(data.error || data.message || '请求未完成，请重试');
             if (data.actor != null && String(data.actor) !== root.dataset.actor) {
                 disconnect();
                 window.location.replace('/chat');
@@ -90,7 +93,7 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
             const p = chat.peer;
             if (![p.name, p.position, p.department].join(' ').toLowerCase().includes(term)) continue;
             const link = node('a', '', 'chat-person');
-            link.href = p.id === 0 ? '/chat/company' : '/chat/' + p.id;
+            link.href = chatPath(p.id);
             if (p.id === peer && inRoom()) link.setAttribute('aria-current', 'page');
             const summary = node('span', '', 'chat-person-main');
             const heading = node('span');
@@ -99,7 +102,7 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
             preview.append(node('small', chat.preview || (p.id === 0 ? p.memberCount + ' 人' : '暂无消息')));
             if (chat.unread) preview.append(node('b', chat.unread > 99 ? '99+' : String(chat.unread)));
             summary.append(heading, preview);
-            const avatar = p.id === 0 ? $('companyAvatar').content.cloneNode(true)
+            const avatar = p.id === APPROVALS ? $('approvalAvatar').content.cloneNode(true) : p.id === 0 ? $('companyAvatar').content.cloneNode(true)
                 : node('span', p.name.charAt(0), 'avatar peer-' + (p.id % 3));
             link.append(avatar, summary);
             nodes.push(link);
@@ -124,7 +127,7 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
         $('peerInfo').textContent = person.subtitle ?? (person.id === 0 ? person.memberCount + ' 人'
             : [person.department, person.position].filter(Boolean).join(' · '));
         form.hidden = !person.enabled;
-        $('peerDisabled').hidden = person.enabled;
+        $('peerDisabled').hidden = person.enabled || person.id === APPROVALS;
         input.placeholder = '发消息给' + person.name;
     }
 
@@ -187,6 +190,10 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
         row.dataset.messageId = line.id;
         row.title = timestamp(line.time, true);
         if (selected) row.classList.add('is-located');
+        if (line.result) {
+            approvals.render(row, line.result);
+            return row;
+        }
         const name = line.senderName;
         const avatar = node('span', line.mine ? root.dataset.self : name.charAt(0),
             line.mine ? 'avatar' : 'avatar peer-' + (line.senderId % 3));
@@ -354,7 +361,30 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
             watermark.hidden = !label;
             failures = 0;
             $('chatStatus').hidden = true;
-            if (initialPeer.id && !data.chats.some(c => c.peer.id === initialPeer.id)) {
+            const prior = chats.find(c => c.peer.id === APPROVALS);
+            const updated = data.chats.find(c => c.peer.id === APPROVALS);
+            if (chats.length && (prior?.unread !== updated?.unread ||
+                    prior?.revision?.closed !== updated?.revision?.closed)) {
+                document.dispatchEvent(new Event('approvalchatupdated'));
+            }
+            if (peer === APPROVALS) {
+                const before = prior?.revision, after = updated?.revision;
+                await approvals.reconcile(before, after, lineNode);
+                if (session.aborted) return;
+                // 不同申请可能逆序提交。若未读插到了已加载的游标之前，重新从未读边界补齐。
+                if (after && data.batch && last !== null && !target && !data.moreNew
+                        && after.total > (before?.total || 0) + data.batch.lines.length) {
+                    navigation = 'unread';
+                    queued = true;
+                    return;
+                }
+                if (before && !after) {
+                    $('messages').replaceChildren();
+                    first = incoming = seenThrough = 0;
+                    last = lastTime = null;
+                }
+            }
+            if (initialPeer.id > 0 && !data.chats.some(c => c.peer.id === initialPeer.id)) {
                 data.chats.splice(1, 0, {peer: initialPeer, preview: '暂无消息', unread: 0});
             }
             if (JSON.stringify(chats) !== JSON.stringify(data.chats) || !$('recent').children.length) {
@@ -369,7 +399,7 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
                     readThrough = data.readThrough;
                     root.querySelectorAll('[data-sent].unread').forEach(receipt);
                 }
-                seenThrough = Math.max(seenThrough, data.seenThrough);
+                seenThrough = peer === APPROVALS ? data.seenThrough : Math.max(seenThrough, data.seenThrough);
                 catchingUp = data.moreNew;
                 render(data.batch, target);
                 if (!context.hidden) $('backLive').textContent = current()?.unread
@@ -534,7 +564,7 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
             };
         }
         document.addEventListener('keydown', event => {
-            if (event.key !== 'Escape') return;
+            if (event.key !== 'Escape' || $('chatDecision').open) return;
             if (!finder.hidden) finderVisible(false);
             else if (!context.hidden) returnLive();
         }, {signal});
@@ -642,6 +672,7 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
     setupComposer();
 
     function stopRoom() {
+        approvals.close();
         room.abort();
         clearTimeout(timer);
         clearTimeout(readTimer);
@@ -694,7 +725,7 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
 
         recent.querySelector('[aria-current]')?.removeAttribute('aria-current');
         recent.scrollTop = recentTop;
-        const linkFor = id => recent.querySelector('[href="/chat/' + (id || 'company') + '"]');
+        const linkFor = id => recent.querySelector('[href="' + chatPath(id) + '"]');
         if (inRoom()) {
             linkFor(peer)?.setAttribute('aria-current', 'page');
             if (mobile.matches) scroll.focus({preventScroll: true});
@@ -706,9 +737,9 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
     }
 
     function route(address, fromHistory) {
-        const match = /^\/chat(?:\/(company|\d+))?$/.exec(address.pathname);
+        const match = /^\/chat(?:\/(company|approvals|\d+))?$/.exec(address.pathname);
         if (!match) return false;
-        const id = Number(match[1]) || 0;
+        const id = match[1] === 'approvals' ? APPROVALS : Number(match[1]) || 0;
         const person = chats.find(chat => chat.peer.id === id)?.peer
             ?? (initialPeer.id === id ? initialPeer : null)
             ?? (id === 0 ? {id, enabled: true, name: '全员群', subtitle: ''} : null);

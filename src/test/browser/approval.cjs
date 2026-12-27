@@ -269,6 +269,14 @@ async function checkCollaboration(browser, owner, manager, finance, admin) {
 }
 
 async function checkChat(owner, guest, other) {
+    // 前面的真实审批已产生个人待办和结果，私聊和群聊的已读不能改变这部分未读。
+    const approvals = new Map();
+    for (const page of [owner, guest, other]) {
+        const {chats} = await (await page.request.get('/api/chat')).json();
+        assert.deepEqual(chats.map(c => c.peer.id), [0, -1]);
+        assert.equal(chats[1].peer.name, 'OA 审批');
+        approvals.set(page, chats[1].unread);
+    }
     const text = '你收到评审资料了吗？<b>测试</b>';
     const reply = '已收到，明天一起核对。';
     await owner.goto('/contacts');
@@ -276,18 +284,21 @@ async function checkChat(owner, guest, other) {
     await owner.locator('.staff-line').filter({hasText: '周启航'}).getByText('发消息').click();
     await owner.waitForURL(/\/chat\/\d+$/);
     const direct = new URL(owner.url()).pathname;
+    const fromOwner = '#recent a[href="/chat/' + await owner.getAttribute('#chat', 'data-actor') + '"]';
     await owner.fill('#chatBody', text);
     await owner.press('#chatBody', 'Enter');
     await owner.locator('.mine .bubble').filter({hasText: text}).first().waitFor();
     assert.equal(await owner.locator('.bubble b').count(), 0);
     await other.goto('/chat');
     await other.locator('#recent a[href="/chat/company"]').waitFor();
-    assert.equal(await other.locator('#recent a').count(), 1);
+    assert.deepEqual(await other.locator('#recent a').evaluateAll(links => links.map(a => a.getAttribute('href'))),
+        ['/chat/company', '/chat/approvals']);
+    await checkApprovalBadge(other, approvals.get(other));
     assert.doesNotMatch(await other.innerText('main'), /评审资料/);
     await guest.setViewportSize({width: 375, height: 812});
     await guest.goto('/chat');
-    await guest.locator('#recent b').first().waitFor();
-    await guest.locator('.chat-person strong').filter({hasText: '张伟'}).click();
+    assert.equal(await guest.innerText(fromOwner + ' b'), '1');
+    await guest.locator(fromOwner + ' strong').filter({hasText: '张伟'}).click();
     await guest.locator('.bubble').filter({hasText: text}).first().waitFor();
     assert.ok(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const replyRead = owner.waitForResponse(r => new URL(r.url()).pathname === '/api' + direct + '/read',
@@ -309,16 +320,26 @@ async function checkChat(owner, guest, other) {
     await owner.locator('#chatContext .bubble').filter({hasText: reply}).first().waitFor();
     await guest.click('.return-chats');
     await guest.locator('.chat-person').first().waitFor();
-    assert.equal(await guest.locator('#recent b').count(), 0);
+    assert.equal(await guest.locator('#recent a:not([href="/chat/approvals"]) b').count(), 0);
+    await checkApprovalBadge(guest, approvals.get(guest));
     console.log('PASS 通讯录私聊、跨账号收发、历史、已读、文本转义与移动端返回');
-    await checkCompanyChat(owner, guest, other, direct);
+    await checkCompanyChat(owner, guest, other, direct, fromOwner, approvals);
 }
 
-async function checkCompanyChat(owner, guest, other, direct) {
+async function checkApprovalBadge(page, count) {
+    const link = page.locator('#recent a[href="/chat/approvals"]');
+    assert.equal(await link.locator('strong').innerText(), 'OA 审批');
+    assert.deepEqual(await link.locator('b').allTextContents(), count ? [String(count)] : []);
+}
+
+async function checkCompanyChat(owner, guest, other, direct, fromOwner, approvals) {
     const group = '#recent a[href="/chat/company"]';
     const text = '全员季度分享会 <b>周五</b>';
     const personal = '周五记得带上评审资料。';
-    const unread = async page => (await (await page.request.get('/api/notifications/unread-count')).json()).chat;
+    const unread = async page => {
+        const {chat} = await (await page.request.get('/api/notifications/unread-count')).json();
+        return chat - approvals.get(page);
+    };
     const send = async body => {
         await owner.fill('#chatBody', body);
         await owner.click('#compose button');
@@ -339,8 +360,11 @@ async function checkCompanyChat(owner, guest, other, direct) {
     // 手机只看会话列表时，不应提前确认任何消息。
     await guest.goto('/chat');
     await guest.locator(group + ' b').waitFor();
-    assert.equal(await guest.locator('#recent b').count(), 2);
-    assert.equal(await guest.innerText('.mobile-dock [data-chat-badge]'), '2');
+    assert.equal(await guest.locator('#recent a:not([href="/chat/approvals"]) b').count(), 2);
+    assert.equal(await guest.innerText(group + ' b'), '1');
+    assert.equal(await guest.innerText(fromOwner + ' b'), '1');
+    await checkApprovalBadge(guest, approvals.get(guest));
+    assert.equal(await guest.innerText('.mobile-dock [data-chat-badge]'), String(approvals.get(guest) + 2));
     const read = guest.waitForResponse(r => new URL(r.url()).pathname === '/api/chat/0/read');
     await guest.click(group);
     assert.equal((await read).status(), 204);
@@ -353,10 +377,10 @@ async function checkCompanyChat(owner, guest, other, direct) {
     await owner.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await receipt.filter({hasText: /1\s*人已读/}).waitFor();
     await guest.click('.return-chats');
-    await guest.locator('#recent a[href^="/chat/"] b').waitFor();
+    await guest.locator(fromOwner + ' b').waitFor();
     assert.equal(await guest.locator(group + ' b').count(), 0);
     const directRead = guest.waitForResponse(r => /\/api\/chat\/[1-9]\d*\/read$/.test(r.url()));
-    await guest.locator('.chat-person').filter({hasText: personal}).click();
+    await guest.locator(fromOwner).filter({hasText: personal}).click();
     assert.equal((await directRead).status(), 204);
     assert.equal(await unread(guest), 0);
     await send('分享会地点调整到三楼。');
@@ -374,6 +398,7 @@ async function checkCompanyChat(owner, guest, other, direct) {
     await other.click('#backLive');
     assert.equal((await back).status(), 204);
     assert.equal(await unread(other), 0);
+    for (const [page, count] of approvals) await checkApprovalBadge(page, count);
     console.log('PASS 默认全员群、发送人、文本转义、跨账号已读和群聊与单聊独立计数');
 }
 

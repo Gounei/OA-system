@@ -182,7 +182,7 @@ class RoleRouteTests {
                 "/api/people", "/api/people?q=张&page=1", "/contacts", "/contacts?group=upstream",
                 "/contacts?group=downstream", "/contacts/new", "/applications", "/applications/ledger",
                 "/applications/ledger?seal=true", "/applications/new", "/applications/drafts", "/approvals",
-                "/approvals/history", "/copies", "/chat", "/chat/company", "/chat/10", "/notifications",
+                "/approvals/history", "/copies", "/chat", "/chat/company", "/chat/approvals", "/chat/10", "/notifications",
                 "/notifications?scope=received&state=unread", "/api/notifications/unread-count?dashboard=true",
                 "/login/sso-status", "/mail")) getPage(path);
         denied(get("/403"));
@@ -195,6 +195,7 @@ class RoleRouteTests {
 
     private void messaging() throws Exception {
         getPage("/api/chat?peer=10");
+        getPage("/api/chat/approvals/cards?ids=1");
         assertThat(getPage("/api/chat/updates").getRequest().isAsyncStarted()).isTrue();
         for (String peer : List.of("10", "0")) {
             var path = "/api/chat/" + peer;

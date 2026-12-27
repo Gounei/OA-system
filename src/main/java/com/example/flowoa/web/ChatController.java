@@ -20,6 +20,11 @@ public class ChatController {
         this.settings = settings;
     }
 
+    @GetMapping("/chat/approvals")
+    public String approvals(@AuthenticationPrincipal OaUserDetails user, Model model) {
+        return chat(user, ChatService.APPROVALS, model);
+    }
+
     @GetMapping({"/chat", "/chat/company", "/chat/{peer}"})
     public String chat(@AuthenticationPrincipal OaUserDetails user, @PathVariable(required = false) Long peer, Model model) {
         model.addAttribute("chatWatermarkEnabled", settings.chatWatermarkEnabled());

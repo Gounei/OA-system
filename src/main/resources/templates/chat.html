@@ -21,6 +21,9 @@
                     <template id="companyAvatar">
                         <span class="avatar company" aria-hidden="true"><svg class="icon"><use href="/icons.svg#users"></use></svg></span>
                     </template>
+                    <template id="approvalAvatar">
+                        <span class="avatar approval-avatar" aria-hidden="true"><svg><use href="/icons.svg#quick-stamp"></use></svg></span>
+                    </template>
                     <nav id="recent" aria-label="最近会话"></nav>
                     <p class="chat-quiet" id="noChats" hidden></p>
                 </aside>
@@ -76,8 +79,21 @@
                             <button type="submit" class="btn btn-primary" disabled>发送</button>
                         </footer>
                     </form>
-                    <p class="chat-quiet" id="peerDisabled" th:hidden="${peer.enabled}">该同事的账号已停用，无法发送消息。</p>
+                    <p class="chat-quiet" id="peerDisabled" th:hidden="${peer.enabled or peer.id < 0}">该同事的账号已停用，无法发送消息。</p>
                 </section>
+                <dialog id="chatDecision" class="confirm-dialog" aria-labelledby="chatDecisionTitle">
+                    <h2 id="chatDecisionTitle"></h2>
+                    <p id="chatDecisionSubject"></p>
+                    <form method="dialog" novalidate>
+                        <label for="chatComment">审批意见</label>
+                        <textarea id="chatComment" rows="3" maxlength="500" aria-describedby="chatDecisionError"></textarea>
+                        <span id="chatDecisionError" role="alert"></span>
+                        <div>
+                            <button type="button" class="btn btn-secondary">取消</button>
+                            <button type="submit" class="btn btn-primary">确认</button>
+                        </div>
+                    </form>
+                </dialog>
                 <p id="chatStatus" role="status" hidden></p>
                 <th:block th:replace="~{fragments/watermark :: overlay(${chatWatermarkEnabled ? loginUser.watermarkLabel : null})}"></th:block>
             </section>
@@ -86,6 +102,7 @@
 </div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
 
+<script th:src="@{/js/chat-approvals.js}"></script>
 <script th:src="@{/js/chat.js}"></script>
 </body>
 </html>

@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.Set;
 
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,7 @@ import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.Notification;
 import com.example.flowoa.domain.NotificationType;
 import com.example.flowoa.exception.BusinessException;
+import com.example.flowoa.repository.ApprovalChatRepository;
 import com.example.flowoa.repository.NotificationRepository;
 
 @Service
@@ -28,9 +30,11 @@ public class NotificationService {
     private final NotificationRepository notificationRepository;
 
     private final ApprovalTaskRepository tasks;
+    private final ApplicationEventPublisher events;
 
     public NotificationService(NotificationRepository notificationRepository, ApprovalTaskRepository tasks,
-                               CounterEvictions counters) {
+                               CounterEvictions counters, ApplicationEventPublisher events) {
+        this.events = events;
         this.counters = counters;
         this.tasks = tasks;
         this.notificationRepository = notificationRepository;
@@ -62,7 +66,7 @@ public class NotificationService {
             throw new BusinessException("请在当前页选择要标为已读的消息");
         }
         int changed = notificationRepository.markRead(userId, ids.stream().distinct().toList());
-        if (changed > 0) counters.unread(userId);
+        if (changed > 0) approvalsChanged(userId);
         return changed;
     }
 
@@ -79,19 +83,35 @@ public class NotificationService {
         if (!notification.isRead()) {
             notification.setRead(true);
             notificationRepository.save(notification);
-            counters.unread(userId);
+            if (notification.getApprovalTaskId() != null) approvalsChanged(userId);
+            else counters.unread(userId);
         }
         return safeLink(notification.getLink());
     }
 
     @Transactional
     public void markAllRead(Long userId) {
-        if (notificationRepository.markAllRead(userId) > 0) counters.unread(userId);
+        if (notificationRepository.markAllRead(userId) > 0) approvalsChanged(userId);
     }
 
     @Transactional
     public int clearRead(Long userId) {
-        return notificationRepository.deleteAllRead(userId);
+        int deleted = notificationRepository.deleteAllRead(userId);
+        if (deleted > 0) approvalsChanged(userId);
+        return deleted;
+    }
+
+    // 只通知当前收件人的会话在事务提交后同步，不在事件里传递申请内容。
+    void approvalsChanged(Long recipient) {
+        counters.unread(recipient);
+        events.publishEvent(new ChatUpdates.Change(0, recipient));
+    }
+
+    @Transactional
+    public void notifyDecision(ApprovalTask task, String title, String content) {
+        var app = task.getApplication();
+        save(app.getApplicant(), title, content, NotificationType.APPROVAL, "/applications/" + app.getId(),
+                ApprovalChatRepository.RESULT, app.getId(), task.getId());
     }
 
     /**
@@ -114,7 +134,8 @@ public class NotificationService {
         notification.setLink(safeLink(link));
         notification.setRead(false);
         notificationRepository.save(notification);
-        counters.unread(recipient.getId());
+        if (taskId != null) approvalsChanged(recipient.getId());
+        else counters.unread(recipient.getId());
     }
 
     @Transactional
@@ -138,7 +159,7 @@ public class NotificationService {
                 remaining.add(notice.getRecipient().getId());
                 continue;
             }
-            if (!notice.isRead()) counters.unread(notice.getRecipient().getId());
+            approvalsChanged(notice.getRecipient().getId());
             notice.setRead(true);
             notice.setType(NotificationType.APPROVAL);
             notice.setTitle(truncate(result + " · " + application.getTitle(), 160));

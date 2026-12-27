@@ -50,16 +50,17 @@ public interface ApprovalTaskRepository extends JpaRepository<ApprovalTask, Long
     boolean existsByApproverIdAndStatusInAndAddPositionIsNotNull(Long id, Collection<TaskStatus> statuses);
     boolean existsByApproverIdAndStatusInAndJointReviewTrue(Long id, Collection<TaskStatus> statuses);
 
-    String ELIGIBLE = """
-            from ApprovalTask t where t.status = :status
+    // 待办队列与消息卡片共用指派、回避和角色池规则，执行操作时仍由审批服务加锁复核。
+    String ASSIGNMENT = """
               and t.application.applicant.id <> :employeeId
-              and t.approverRole = :role
               and (t.approver.id = :employeeId or (t.approver is null
                    and t.approverRole <> com.example.flowoa.domain.Role.MANAGER))
               and not exists (select prev.id from ApprovalTask prev
                   where prev.application = t.application and prev.approver.id = :employeeId
                     and prev.status = com.example.flowoa.domain.TaskStatus.APPROVED)
             """;
+
+    String ELIGIBLE = "from ApprovalTask t where t.status = :status and t.approverRole = :role " + ASSIGNMENT;
 
     // 未指名的角色池按 ELIGIBLE 的申请人、历史处理人条件排除，只查 ID。
     @Query("""

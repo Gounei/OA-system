@@ -1,5 +1,6 @@
 package com.example.flowoa;
 
+import static com.example.flowoa.service.ChatService.APPROVALS;
 import static com.example.flowoa.service.ChatService.COMPANY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -48,6 +49,18 @@ class CompanyChatServiceTest {
         return employees.findByUsername(name).orElseThrow();
     }
 
+    // 经理另有一条未读审批。群聊回执不能清掉这张待办，也不能改变私聊计数。
+    private void assertManagerUnread(Long manager, long group, long direct) {
+        var rooms = chat.sync(manager, null, 0).chats();
+        assertThat(rooms.getFirst().peer().id()).isEqualTo(COMPANY);
+        assertThat(rooms.getFirst().unread()).isEqualTo(group);
+        assertThat(rooms).filteredOn(c -> c.peer().id() == APPROVALS)
+                .extracting(ChatService.Conversation::unread).containsExactly(1L);
+        assertThat(rooms.stream().filter(c -> c.peer().id() > 0).mapToLong(ChatService.Conversation::unread).sum())
+                .isEqualTo(direct);
+        assertThat(chat.unread(manager)).isEqualTo(group + direct + 1);
+    }
+
     @Test
     void companyIsAlwaysFirstAndIndependentOfDirectHistory() {
         var sender = employee("zhangwei");
@@ -72,12 +85,12 @@ class CompanyChatServiceTest {
             assertThat(line.mine()).isFalse();
         });
         assertThat(chat.unread(a)).isZero();
-        assertThat(chat.unread(b)).isEqualTo(2);
+        assertManagerUnread(b, 1, 1);
         assertThat(chat.unread(c)).isOne();
         assertThat(chat.search(c, COMPANY, "个人安排", Long.MAX_VALUE).lines()).isEmpty();
         assertThat(chat.search(b, a, "项目安排", Long.MAX_VALUE).lines()).isEmpty();
         chat.read(b, COMPANY, id);
-        assertThat(chat.unread(b)).isOne();
+        assertManagerUnread(b, 0, 1);
         assertThat(chat.sync(b, a, 0).seenThrough()).isZero();
         assertThat(chat.unread(c)).isOne();
         assertThat(chat.sync(a, COMPANY, id).readers()).containsExactly(new ChatService.Readers(id, id, 1));
@@ -97,7 +110,7 @@ class CompanyChatServiceTest {
         assertThat(messages.findById(second).orElseThrow().getSentAt()).isEqualTo(time);
         chat.read(b, COMPANY, Long.MAX_VALUE);
         chat.read(b, COMPANY, own);
-        assertThat(chat.unread(b)).isEqualTo(2);
+        assertManagerUnread(b, 2, 0);
         chat.read(b, COMPANY, first);
         var partial = chat.sync(b, COMPANY, null, true);
         assertThat(partial.chats().getFirst().firstUnread()).isEqualTo(second);
@@ -109,7 +122,7 @@ class CompanyChatServiceTest {
         chat.read(b, COMPANY, first);
         chat.read(c, COMPANY, second);
         assertThat(chat.sync(b, COMPANY, 0).seenThrough()).isEqualTo(second);
-        assertThat(chat.unread(b)).isZero();
+        assertManagerUnread(b, 0, 0);
         assertThat(chat.unread(c)).isOne();
         assertThat(chat.sync(a, COMPANY, 0).readers()).containsExactly(new ChatService.Readers(first, second, 2));
         employee("manager").setEnabled(false);
@@ -183,7 +196,7 @@ class CompanyChatServiceTest {
         var context = chat.context(b, COMPANY, ids.get(18));
         assertThat(context.older() && context.newer()).isTrue();
         assertThat(context.lines()).extracting(ChatService.Line::id).containsExactlyElementsOf(ids.subList(6, 31));
-        assertThat(chat.unread(b)).isEqualTo(45);
+        assertManagerUnread(b, 45, 0);
         assertThatThrownBy(() -> chat.context(b, COMPANY, Long.MAX_VALUE)).isInstanceOf(BusinessException.class);
     }
 
@@ -227,7 +240,7 @@ class CompanyChatServiceTest {
             for (var read : reads) read.get(10, TimeUnit.SECONDS);
             assertThat(cursors.count()).isOne();
             assertThat(chat.sync(b, COMPANY, 0).seenThrough()).isEqualTo(next);
-            assertThat(chat.unread(b)).isZero();
+            assertManagerUnread(b, 0, 0);
         } finally {
             cursors.deleteAllInBatch();
             messages.deleteAllInBatch();

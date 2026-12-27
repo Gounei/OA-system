@@ -1,4 +1,4 @@
-// 仅用于隔离演示库。在本机创建 125 条历史消息和五组会话，邮件接口使用浏览器模拟数据，绝不投递。
+// 仅用于隔离演示库。创建历史消息、五组会话并驳回一笔新报销，邮件接口使用浏览器模拟数据，绝不投递。
 // OA_E2E_URL=http://127.0.0.1:18971 node src/test/browser/communications.cjs
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
@@ -172,6 +172,74 @@ async function conversations(browser) {
         await sender.close();
         console.log('PASS', current[0], '群聊发言及私聊 →', next[0], '手机接收、阅读回执与转任务');
     }
+}
+
+async function approvalChat(browser) {
+    const applicant = await login(browser, 'zhangwei', '123456');
+    const manager = await login(browser, 'manager', 'manager123');
+    const title = '会务费报销 ' + randomUUID().slice(0, 8);
+    const reason = '发票抬头有误，请更正';
+    const groupLink = 'a.chat-person[href="/chat/company"]';
+    const approvalLink = 'a.chat-person[href="/chat/approvals"]';
+    const inbox = manager.locator(approvalLink);
+    await manager.goto('/chat/company');
+    await manager.waitForSelector(groupLink);
+    // 经理可能已经有其他待办，只校验新申请带来的增量。
+    const unread = Number((await inbox.locator('b').allTextContents())[0] || 0);
+    await applicant.goto('/applications/new/expense');
+    await applicant.fill('#title', title);
+    await applicant.fill('#reason', '报销客户交流会的会务费用');
+    await applicant.fill('#amount', '86.50');
+    await applicant.click('[data-application] button[type=submit]');
+    await applicant.waitForURL(/\/applications\/\d+$/);
+    const path = new URL(applicant.url()).pathname;
+
+    // 申请人停留在全员群，审批结果应单独到达，且不打断输入。
+    await applicant.goto('/chat/company');
+    const group = applicant.locator(groupLink);
+    const results = applicant.locator(approvalLink);
+    await group.waitFor();
+    await applicant.fill('#chatBody', '尚未发出的群消息');
+
+    await inbox.locator('b').filter({hasText: new RegExp('^' + (unread + 1) + '$')}).waitFor();
+    assert.match(await inbox.innerText(), /OA 审批/);
+    assert.equal(await manager.locator('#messages .approval-result').count(), 0);
+    await inbox.click();
+    const task = manager.locator('#messages .chat-line').filter({hasText: title});
+    const card = task.locator('.approval-result');
+    const id = await task.getAttribute('data-message-id');
+    assert.ok(id);
+    await card.locator('button[value=reject]').click();
+    const dialog = manager.locator('#chatDecision');
+    await dialog.locator('textarea').fill(reason);
+    await dialog.locator('button[type=submit]').click();
+    await dialog.waitFor({state: 'hidden'});
+    await card.filter({hasText: '已驳回'}).waitFor();
+    assert.equal(await task.getAttribute('data-message-id'), id, '审批后原卡片应就地更新');
+    assert.equal(await card.locator('button[value=approve]:visible, button[value=reject]:visible').count(), 0);
+    assert.equal(new URL(manager.url()).pathname, '/chat/approvals');
+
+    await results.locator('b').filter({hasText: /^1$/}).waitFor();
+    assert.match(await results.innerText(), /OA 审批/);
+    assert.equal(await applicant.locator('#messages .approval-result').count(), 0);
+    await results.click();
+    const row = applicant.locator('#messages .chat-line').filter({hasText: title});
+    await row.locator('.approval-result').waitFor();
+    assert.match(await row.innerText(), /已驳回/);
+    assert.ok((await row.innerText()).includes(reason));
+    assert.ok(await applicant.isHidden('#compose'));
+    assert.ok(await applicant.isHidden('#peerDisabled'));
+    await results.locator('b').waitFor({state: 'hidden'});
+
+    await group.click();
+    await applicant.waitForSelector('#chatBody');
+    assert.equal(await applicant.inputValue('#chatBody'), '尚未发出的群消息');
+    await results.click();
+    await row.locator('a[href="' + path + '"]').click();
+    await applicant.waitForURL(baseURL + path);
+    assert.ok((await applicant.innerText('#overview h1')).includes(title));
+    await Promise.all([applicant.close(), manager.close()]);
+    console.log('PASS 会话收到审批待办、直接驳回并更新原卡片、申请人收到结果与回执、群聊草稿和申请详情');
 }
 
 function checkBounds(actual, expected, stage) {
@@ -489,6 +557,7 @@ async function mail(browser) {
         await chatWatermark(browser);
         await chat(browser);
         await conversations(browser);
+        await approvalChat(browser);
         assert.deepEqual(errors, []);
     } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

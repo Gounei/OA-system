@@ -19,7 +19,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 /** 只推送刷新提示。消息、回执和水印始终通过当前登录账号的同步接口读取。 */
 @Component
 public class ChatUpdates implements HttpSessionListener {
-    // 0 是全员群。0/0 表示公共变化，actor/0 表示该员工的群阅读进度推进。
+    // 0/0 为公共变化，员工/0 为群阅读进度，0/员工只通知该员工，员工/员工为私聊。
     record Change(long actor, long peer) {
         static final Change ALL = new Change(0, 0);
     }

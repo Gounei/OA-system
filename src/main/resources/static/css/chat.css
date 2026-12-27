@@ -137,3 +137,43 @@
 @media (max-width: 520px) {
     #chat:not([data-peer="0"]) .chat-room header > span { display: none; }
 }
+
+/* OA 审批与个人会话共用时间线，便签底部仅显示当前节点可办理的操作。 */
+#chat .approval-avatar { background: #fff0d9; }
+.approval-avatar svg { width: 73%; height: 73%; }
+#chat[data-peer="-1"] #jump { bottom: 20px; }
+.approval-result {
+    --card-inset: 18px;
+    width: 392px; max-width: 100%; padding: 0; overflow: hidden;
+    border-radius: 10px; white-space: normal; font-size: 14px; color: var(--ink);
+}
+.approval-bar { display: flex; align-items: baseline; gap: 10px; padding: 10px var(--card-inset); background: var(--surface-soft); }
+.approval-bar strong { flex: none; font-size: 15px; font-weight: 600; }
+.approval-bar span { margin-left: auto; font-size: 12px; color: var(--muted); text-align: right; }
+.approval-result[data-state=PENDING] .approval-bar { background: #fff1df; color: #a95708; }
+.approval-result[data-state=APPROVED] .approval-bar { background: var(--green-soft); color: var(--green); }
+.approval-result[data-state=REJECTED] .approval-bar { background: var(--red-soft); color: var(--red); }
+.approval-content { padding: 14px var(--card-inset); }
+.approval-content > strong { display: block; font-size: 15px; font-weight: 600; }
+.approval-content dl { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: 6px 16px; margin: 10px 0 0; }
+.approval-content dt { color: var(--muted); }
+.approval-content dd { margin: 0; white-space: pre-wrap; color: var(--ink-2); }
+.approval-content .panel-link { display: inline-block; margin-top: 10px; font-size: 13px; }
+.approval-actions { display: flex; gap: 12px; padding: 0 var(--card-inset) 16px; }
+.approval-actions button {
+    flex: 1; height: 36px; font-size: 14px; font-weight: 550; border: 0;
+    background: var(--surface-soft); color: var(--ink-2); border-radius: 7px;
+}
+.approval-actions button:hover { background: var(--red-soft); color: var(--red); }
+.approval-actions [value=approve] { color: var(--primary); background: var(--primary-soft); }
+.approval-actions [value=approve]:hover { color: white; background: var(--primary); }
+#chatDecision form { display: block; }
+#chatDecision form > div { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+#chatDecision p { margin: 8px 0 16px; }
+#chatDecision textarea { width: 100%; min-height: 96px; resize: vertical; }
+#chatDecisionError { color: var(--red); font-size: 13px; }
+@media (max-width: 520px) {
+    .approval-result { --card-inset: 14px; font-size: 13px; }
+    .approval-content dl { column-gap: 10px; }
+    .approval-actions button { height: 40px; }
+}

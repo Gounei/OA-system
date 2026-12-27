@@ -210,11 +210,10 @@ public class ApprovalService {
             application.setCompletedAt(now);
             applicationRepository.save(application);
 
-            notificationService.notifyEmployee(application.getApplicant(),
+            notificationService.notifyDecision(task,
                     "申请已通过：" + application.getTitle(),
                     "您提交的「" + application.getTitle() + "」已全部审批通过（共 "
-                            + application.getTotalSteps() + " 级审批）。",
-                    NotificationType.APPROVAL, link);
+                            + application.getTotalSteps() + " 级审批）。");
             auditService.record(actor, "审批通过", "申请", application.getId(),
                     "通过「" + application.getTitle() + "」的「" + task.getStepName()
                             + "」节点，申请审批完成" + (comment == null ? "" : "，审批意见：" + comment));
@@ -248,11 +247,14 @@ public class ApprovalService {
         application.setCompletedAt(now);
         applicationRepository.save(application);
 
-        notificationService.notifyEmployee(application.getApplicant(),
-                (correction ? "申请待补正：" : "申请被驳回：") + application.getTitle(),
-                "您提交的「" + application.getTitle() + "」在「" + task.getStepName()
-                        + "」节点" + result + "，审批意见：" + comment,
-                NotificationType.APPROVAL, "/applications/" + application.getId());
+        String content = "您提交的「" + application.getTitle() + "」在「" + task.getStepName()
+                + "」节点" + result + "，审批意见：" + comment;
+        if (correction) {
+            notificationService.notifyEmployee(application.getApplicant(), "申请待补正：" + application.getTitle(),
+                    content, NotificationType.APPROVAL, "/applications/" + application.getId());
+        } else {
+            notificationService.notifyDecision(task, "申请被驳回：" + application.getTitle(), content);
+        }
         auditService.record(actor, correction ? result : "审批驳回", "申请", application.getId(),
                 result + "「" + application.getTitle() + "」的「" + task.getStepName() + "」节点，审批意见：" + comment);
     }

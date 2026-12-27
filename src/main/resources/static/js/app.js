@@ -256,6 +256,7 @@
                 polling = false;
             }
         }
+        document.addEventListener('approvalchatupdated', poll, {signal});
         const timer = window.setInterval(poll, 30000);
         cleanup(() => clearInterval(timer));
         // 其他标签页更改日程或提交申请不一定产生未读消息。
