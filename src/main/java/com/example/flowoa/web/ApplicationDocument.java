@@ -16,6 +16,7 @@ import com.example.flowoa.repository.ApplicationFileRepository;
 import com.example.flowoa.repository.ApprovalApplicationRepository;
 import com.example.flowoa.repository.EmployeeRepository;
 import com.example.flowoa.security.OaUserDetails;
+import com.example.flowoa.service.ApplicationService;
 import com.example.flowoa.service.ExecutionService;
 import com.example.flowoa.service.FulfillmentService;
 import com.example.flowoa.service.RequestDocuments;
@@ -23,6 +24,7 @@ import com.example.flowoa.service.RequestDocuments;
 /** 单据页和审批预览共用正文与附件权限，审批预览无需读取抄送名单或加签候选。 */
 @Component
 public class ApplicationDocument {
+    private final ApplicationService applicationService;
     private final RequestDocuments documents;
     private final ApprovalApplicationRepository applications;
     private final ApplicationFileRepository files;
@@ -32,13 +34,29 @@ public class ApplicationDocument {
 
     public ApplicationDocument(RequestDocuments documents, ApprovalApplicationRepository applications,
             ApplicationFileRepository files, ExecutionService execution, EmployeeRepository employees,
-            FulfillmentService fulfillment) {
+            FulfillmentService fulfillment, ApplicationService applicationService) {
+        this.applicationService = applicationService;
         this.documents = documents;
         this.applications = applications;
         this.files = files;
         this.execution = execution;
         this.employees = employees;
         this.fulfillment = fulfillment;
+    }
+
+    boolean preview(Long id, Long taskId, OaUserDetails user, Model model) {
+        ApplicationDetailView view;
+        try {
+            view = applicationService.detail(id, user.getId());
+        } catch (BusinessException denied) {
+            return false;
+        }
+        // 可查阅整份单据的用户也需有权处理这一项具体任务。
+        if (!taskId.equals(view.getActionableTaskId())) return false;
+        populate(view, user, model);
+        model.addAttribute("canAddSigner", view.getTasks().stream()
+                .anyMatch(t -> !t.isExtra() && taskId.equals(t.getId())));
+        return true;
     }
 
     void populate(ApplicationDetailView view, OaUserDetails user, Model model) {

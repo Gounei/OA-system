@@ -17,6 +17,7 @@ async function check(browser, username, password) {
     await page.click('.login-submit');
     await page.waitForURL('**/dashboard');
     if (username === 'admin') {
+        assert.equal(await page.locator('[src*="/tom-select/"], [href*="/tom-select/"]').count(), 0);
         const script = await page.locator('script[src^="/js/navigation-"]').getAttribute('src');
         assert.match(script, /^\/js\/navigation-[0-9a-f]{32}\.js$/);
         const asset = await page.request.get(script);
@@ -42,6 +43,7 @@ async function check(browser, username, password) {
     }
 
     await visit('/tasks');
+    assert.ok(await page.locator('#due').evaluate(el => !!el.tomselect));
     await page.fill('.work-search input', '季度核对 ' + username);
     await page.press('.work-search input', 'Enter');
     await page.waitForURL(url => url.searchParams.get('keyword') === '季度核对 ' + username);

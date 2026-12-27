@@ -60,6 +60,9 @@
                         </a>
                     </div>
                 </nav>
+                <template th:if="${embeddedPreview == true}" data-next-preview>
+                    <th:block th:replace="~{approvals/preview}"></th:block>
+                </template>
                 <section class="panel reader" aria-label="当前申请详情" hidden>
                     <div class="reader-head">
                         <strong>申请详情</strong>

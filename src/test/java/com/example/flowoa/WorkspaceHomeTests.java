@@ -55,6 +55,22 @@ class WorkspaceHomeTests {
     }
 
     @Test
+    void dashboardPollReturnsOnlyCountersUntilTheQueueChanges() throws Exception {
+        var version = java.util.regex.Pattern.compile("data-version=\"(-?[0-9]+)\"")
+                .matcher(html("/dashboard/queue"));
+        assertThat(version.find()).isTrue();
+        var same = mvc.perform(get("/dashboard/queue").param("version", version.group(1)))
+                .andExpect(status().isNoContent()).andReturn().getResponse();
+        assertThat(same.getContentAsByteArray()).isEmpty();
+        assertThat(same.getHeader("X-Flow-Actor")).isEqualTo(actor("zhangwei").getId().toString());
+        assertThat(same.getHeader("X-Flow-Unread")).isNotNull();
+        var changed = html("/dashboard/queue?version=" + (Integer.parseInt(version.group(1)) ^ 1));
+        assertThat(changed).contains("class=\"awaiting panel\"").doesNotContain("id=\"sidebar\"");
+        assertThat(html("/api/notifications/unread-count?includeChat=false"))
+                .contains("\"unread\"", "\"pending\"").doesNotContain("\"chat\"");
+    }
+
+    @Test
     void shortcutsAreBoundToOwnerAndAvailableCatalog() throws Exception {
         assertThat(html("/apps")).contains("预订会议", "草稿箱").doesNotContain("员工管理", "付款台账");
         mvc.perform(get("/manage")).andExpect(status().isForbidden());

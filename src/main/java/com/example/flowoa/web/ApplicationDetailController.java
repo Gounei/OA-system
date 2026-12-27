@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import com.example.flowoa.dto.ApplicationDetailView;
-import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.ApplicationService;
 import com.example.flowoa.service.ApprovalRouting;
@@ -50,17 +49,7 @@ public class ApplicationDetailController {
     @GetMapping("/{id}/preview")
     public String preview(@PathVariable Long id, @RequestParam Long taskId,
                           @AuthenticationPrincipal OaUserDetails user, Model model) {
-        ApplicationDetailView view;
-        try {
-            view = applicationService.detail(id, user.getId());
-        } catch (BusinessException denied) {
-            throw new AccessDeniedException("待办不可用");
-        }
-        // 可查阅整份单据的用户也需有权处理这一项具体任务。
-        if (!taskId.equals(view.getActionableTaskId())) throw new AccessDeniedException("待办已变更");
-        document.populate(view, user, model);
-        model.addAttribute("canAddSigner", view.getTasks().stream()
-                .anyMatch(t -> !t.isExtra() && taskId.equals(t.getId())));
+        if (!document.preview(id, taskId, user, model)) throw new AccessDeniedException("待办不可用");
         return "approvals/preview";
     }
 

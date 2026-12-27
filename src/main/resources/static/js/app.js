@@ -184,12 +184,28 @@
             try {
                 const queue = feed?.querySelector('.awaiting');
                 const kind = queue?.dataset.kind || 'all';
-                const params = feed ? '?dashboard=true&queueKind=' + encodeURIComponent(kind) : '';
-                const result = await fetch('/api/notifications/unread-count' + params, {
-                    signal, headers: { Accept: 'application/json' }, cache: 'no-store'
-                });
-                if (!result.ok || result.redirected) return;
-                const { unread, pending, queueVersion, chat, today, actor: current } = await result.json();
+                const full = refreshDesk;
+                let result, counts;
+                if (queue) {
+                    const path = full ? '/dashboard' : '/dashboard/queue';
+                    const query = new URLSearchParams({queueKind: kind});
+                    if (!full) query.set('version', queue.dataset.version);
+                    result = await fetch(path + '?' + query, {
+                        signal, cache: 'no-store', headers: {'X-Flow-Refresh': '1'}
+                    });
+                    if (!result.ok || result.redirected || !result.headers.has('X-Flow-Actor')) return;
+                    const header = name => result.headers.get('X-Flow-' + name);
+                    counts = {actor: header('Actor'), today: header('Day'), chat: Number(header('Chat')),
+                        pending: Number(header('Pending')), unread: Number(header('Unread'))};
+                } else {
+                    const params = document.querySelector('#chat') ? '?includeChat=false' : '';
+                    result = await fetch('/api/notifications/unread-count' + params, {
+                        signal, headers: { Accept: 'application/json' }, cache: 'no-store'
+                    });
+                    if (!result.ok || result.redirected) return;
+                    counts = await result.json();
+                }
+                const { unread, pending, chat, today, actor: current } = counts;
                 if (signal.aborted) return;
                 if (actor && current != null && String(current) !== actor) {
                     // 其他标签页切换了账号。编辑中的表单不自动刷新，也不混入新账号的消息。
@@ -202,20 +218,17 @@
                     notice.classList.remove('is-hidden');
                 }
                 if (Number.isInteger(chat) && !document.querySelector('#chat')) update('chat', chat);
-                if (feed && document.querySelector('.week-strip [data-date]')?.dataset.date !== today) {
+                if (queue && !full && document.querySelector('.week-strip [data-date]')?.dataset.date !== today) {
                     refreshDesk = true;
+                    queueMicrotask(poll);
+                    return;
                 }
                 update('unread', unread);
                 update('pending', pending);
                 const readAll = document.querySelector('[data-read-all]');
                 if (readAll) readAll.disabled = unread === 0;
-                if (queue?.isConnected && !queue.hasAttribute('aria-busy') && Number.isInteger(queueVersion)
-                        && (refreshDesk || Number(queue.dataset.version) !== queueVersion)) {
-                    const full = refreshDesk;
-                    const path = full ? '/dashboard' : '/dashboard/queue';
-                    const page = await fetch(path + '?queueKind=' + encodeURIComponent(kind), { signal, cache: 'no-store' });
-                    if (!page.ok || page.redirected) return;
-                    const doc = new DOMParser().parseFromString(await page.text(), 'text/html');
+                if (queue?.isConnected && !queue.hasAttribute('aria-busy') && result.status === 200) {
+                    const doc = new DOMParser().parseFromString(await result.text(), 'text/html');
                     const next = doc.querySelector('.awaiting');
                     if (signal.aborted || !next || !queue.isConnected || queue.hasAttribute('aria-busy')) return;
                     if (next.dataset.actor !== queue.dataset.actor) return location.reload();

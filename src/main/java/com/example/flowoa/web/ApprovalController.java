@@ -10,6 +10,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -26,12 +27,16 @@ public class ApprovalController {
 
     private final ApprovalService approvalService;
 
-    public ApprovalController(ApprovalService approvalService) {
+    private final ApplicationDocument document;
+
+    public ApprovalController(ApprovalService approvalService, ApplicationDocument document) {
+        this.document = document;
         this.approvalService = approvalService;
     }
 
     @GetMapping
     public String pending(@AuthenticationPrincipal OaUserDetails user,
+                          @RequestHeader(name = "X-Flow-Preview", defaultValue = "false") boolean preview,
                           @RequestParam(defaultValue = "0") int page,
                           @RequestParam(defaultValue = "") String keyword,
                           @RequestParam(required = false) Long selected, @RequestParam Map<String, String> params,
@@ -43,6 +48,12 @@ public class ApprovalController {
         if (selected != null && tasks.getContent().stream().noneMatch(t -> selected.equals(t.getApplication().getId()))) {
             if (origin != null) return "redirect:" + origin.detail(selected);
             return "redirect:/applications/" + selected + "#decision";
+        }
+        // 连续审批只预取同一页定位到的下一单，仍逐单验证当前审批权。
+        if (preview && !tasks.isEmpty()) {
+            var next = tasks.stream().filter(t -> selected == null || selected.equals(t.getApplication().getId()))
+                    .findFirst().orElseThrow();
+            model.addAttribute("embeddedPreview", document.preview(next.getApplication().getId(), next.getId(), user, model));
         }
         model.addAttribute("keyword", keyword.strip());
         model.addAttribute("tasks", tasks);

@@ -3,6 +3,7 @@ package com.example.flowoa.web;
 import java.time.LocalDate;
 import java.time.YearMonth;
 
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -24,6 +25,7 @@ import com.example.flowoa.service.ScheduleService;
 public class DashboardController {
 
     private final DashboardService dashboardService;
+    private final NavigationCounts badges;
     private final ApplicationService applications;
     private final TodoService todos;
     private final FulfillmentService fulfillment;
@@ -36,7 +38,8 @@ public class DashboardController {
     public DashboardController(DashboardService dashboardService, TodoService todos,
                                FulfillmentService fulfillment, WorkspaceService workspace,
                                ScheduleService schedule, RequestDocuments documents,
-                               ApplicationService applications) {
+                               ApplicationService applications, NavigationCounts badges) {
+        this.badges = badges;
         this.applications = applications;
         this.schedule = schedule;
         this.documents = documents;
@@ -76,8 +79,17 @@ public class DashboardController {
 
     @GetMapping("/dashboard/queue")
     public String queue(@AuthenticationPrincipal OaUserDetails user, Model model,
-                        @RequestParam(defaultValue = "all") String queueKind) {
-        model.addAttribute("deskQueue", todos.overview(user, PREVIEW_SIZE, queueKind));
+                        @RequestParam(defaultValue = "all") String queueKind,
+                        @RequestParam(required = false) Integer version, HttpServletResponse response) {
+        var queue = todos.overview(user, PREVIEW_SIZE, queueKind);
+        if (version != null) {
+            badges.forUser(user.getId()).writeHeaders(response, user.getId(), LocalDate.now());
+            if (version == queue.hashCode()) {
+                response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+                return null;
+            }
+        }
+        model.addAttribute("deskQueue", queue);
         return "dashboard :: queue";
     }
 }

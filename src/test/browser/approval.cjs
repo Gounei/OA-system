@@ -992,7 +992,7 @@ async function check(browser) {
     const before = { unread: await count('unread'), pending: await count('pending') };
     const path = await submit(owner, title);
     await manager.bringToFront();
-    const poll = manager.waitForResponse(r => new URL(r.url()).pathname === '/api/notifications/unread-count', {timeout: 40000});
+    const poll = manager.waitForResponse(r => ['/dashboard/queue', '/dashboard'].includes(new URL(r.url()).pathname) && r.request().headers()['x-flow-refresh'] === '1' && r.status() === 200, {timeout: 40000});
 
     await admin.goto('/departments');
     await admin.locator('.org-actions a[href$="/edit"]').first().click();

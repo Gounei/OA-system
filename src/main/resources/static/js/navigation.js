@@ -67,7 +67,10 @@ const FlowPage = (() => {
                     node.remove();
                     reject(new Error('资源加载失败 ' + path));
                 };
-                document.head.append(node);
+                // 插件样式排在业务覆盖样式之前，确保首次导航加载与整页打开的样式顺序一致。
+                const before = node.tagName === 'LINK' && path.startsWith('/webjars/tom-select/')
+                    ? document.head.querySelector('link[href^="/css/"]') : null;
+                document.head.insertBefore(node, before);
             }));
         }
         return loaded.get(path);
@@ -215,7 +218,7 @@ const FlowPage = (() => {
         try {
             const response = await fetch(url, {
                 signal, mode: 'same-origin', method: body ? 'POST' : 'GET', body, cache: 'no-store',
-                headers: {Accept: 'text/html'}
+                headers: {Accept: 'text/html', ...(context?.queue && {'X-Flow-Preview': 'true'})}
             });
             signal.throwIfAborted();
             const target = response.redirected ? new URL(response.url) : url;

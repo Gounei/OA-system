@@ -81,6 +81,11 @@ async function queue(owner, manager) {
     assert.equal(await manager.inputValue('#comment'), '第一份的独立意见');
     assert.equal(await manager.locator('.reader [data-document]').count(), 1);
     assert.equal(await manager.locator('.reader .sidebar,.reader #copyForm').count(), 0);
+    const previews = [];
+    const trackPreview = request => {
+        if (new URL(request.url()).pathname.endsWith('/preview')) previews.push(request.url());
+    };
+    manager.on('request', trackPreview);
     const topbar = await manager.locator('.topbar').elementHandle();
     const result = manager.waitForResponse(r => r.url().includes('/decide?inline=true'));
     await manager.click('.reader-tools button[value=approve]');
@@ -88,6 +93,8 @@ async function queue(owner, manager) {
     assert.equal(response.status(), 200);
     assert.match(response.headers()['content-type'], /application\/json/);
     await wait(second);
+    manager.off('request', trackPreview);
+    assert.deepEqual(previews, [], '连续审批应在队列响应中复用下一单的预览');
     assert.ok(await topbar.evaluate(node => node.isConnected), '连续审批应保留顶栏');
     assert.equal(await manager.inputValue('#comment'), '第二份的独立意见');
     assert.equal(await manager.locator('.task-link[data-id="' + first + '"]').count(), 0);

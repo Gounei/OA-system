@@ -34,13 +34,13 @@ public class ApiController {
     public Map<String, Object> unreadCount(@AuthenticationPrincipal OaUserDetails user,
                                             @RequestParam(defaultValue = "false") boolean preview,
                                             @RequestParam(defaultValue = "false") boolean dashboard,
+                                            @RequestParam(defaultValue = "true") boolean includeChat,
                                             @RequestParam(defaultValue = "all") String queueKind) {
         Map<String, Object> result = new HashMap<>();
-        var counts = badges.forUser(user.getId());
         result.put("actor", user.getId());
-        result.put("chat", counts.chat());
-        result.put("unread", counts.unread());
-        result.put("pending", counts.pending());
+        if (includeChat) result.put("chat", badges.messages().unread(user.getId()));
+        result.put("unread", badges.notifications().unreadCount(user.getId()));
+        result.put("pending", approvals.pendingCount(user.getId()));
         if (preview) result.put("preview", approvals.previewIds(user.getId(), user.getRole()));
         if (dashboard) {
             var queue = todos.overview(user, DashboardController.PREVIEW_SIZE, queueKind);

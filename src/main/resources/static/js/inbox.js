@@ -60,17 +60,22 @@ FlowPage.register('inbox', ({signal, cleanup, context, replace, navigate, before
     }
 
     async function preview(link, signal) {
-        const response = await fetch(link.dataset.preview, { cache: 'no-store', signal });
-        signal.throwIfAborted();
-        if (response.redirected && new URL(response.url).pathname === '/login') {
-            location.assign('/login');
-            throw new Error('请重新登录');
+        let fragment = inbox.querySelector('template[data-next-preview]');
+        if (fragment) {
+            fragment.remove();
+        } else {
+            fragment = document.createElement('template');
+            const response = await fetch(link.dataset.preview, { cache: 'no-store', signal });
+            signal.throwIfAborted();
+            if (response.redirected && new URL(response.url).pathname === '/login') {
+                location.assign('/login');
+                throw new Error('请重新登录');
+            }
+            if (!response.ok || response.redirected || !response.headers.get('content-type')?.includes('text/html')) {
+                throw new Error('待办不可用');
+            }
+            fragment.innerHTML = await response.text();
         }
-        if (!response.ok || response.redirected || !response.headers.get('content-type')?.includes('text/html')) {
-            throw new Error('待办不可用');
-        }
-        const fragment = document.createElement('template');
-        fragment.innerHTML = await response.text();
         const panel = fragment.content.firstElementChild;
         if (!panel?.matches('[data-approval-preview]') || panel.dataset.actor !== inbox.dataset.actor ||
                 panel.dataset.id !== link.dataset.id || panel.dataset.task !== link.dataset.task) {
