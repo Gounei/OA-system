@@ -68,6 +68,37 @@ class EmployeeControlTests {
     }
 
     @Test
+    void employeeSearchTreatsWildcardsLiterallyAndBoundsThePage() {
+        var target = person("finance2");
+        target.setPosition("成本_复核!50%");
+        employees.flush();
+        for (String keyword : List.of("_", "%", "复核!50%")) {
+            var found = people.search(keyword, null, null, null, Integer.MAX_VALUE);
+            assertThat(found.getNumber()).isZero();
+            assertThat(found.getContent()).containsExactly(target);
+        }
+        var last = people.search("", null, null, null, 999);
+        assertThat(last.getNumber()).isEqualTo(last.getTotalPages() - 1);
+        assertThat(last.getContent()).isNotEmpty();
+        assertThat(people.search("没有此员工", null, null, null, 42).getNumber()).isZero();
+    }
+
+    @Test
+    void editingAnEmployeeKeepsListFiltersSeparateFromSubmittedFields() throws Exception {
+        var target = person("finance2");
+        String path = "/employees/" + target.getId();
+        String dept = target.getDepartment().getId().toString();
+        mvc.perform(post(path + "/assignment").with(csrf())
+                        .param("fromKeyword", "a+b & %").param("fromRole", "FINANCE")
+                        .param("fromDepartment", dept).param("fromEnabled", "true").param("page", "1")
+                        .param("revision", String.valueOf(target.getRevision())).param("role", "EMPLOYEE")
+                        .param("position", "工程师").param("departmentId", dept))
+                .andExpect(redirectedUrl("/employees?keyword=a%2Bb%20%26%20%25&role=FINANCE&departmentId="
+                        + dept + "&enabled=true&page=1"));
+        assertThat(target.getRole()).isEqualTo(Role.EMPLOYEE);
+    }
+
+    @Test
     void formsAreIndependentAndReplayingTheOldProfileCannotRestoreFinance() throws Exception {
         var target = person("finance2");
         var path = "/employees/" + target.getId();

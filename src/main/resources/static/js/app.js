@@ -165,7 +165,8 @@
         const actor = document.getElementById('sidebar')?.dataset.actor;
         let refreshDesk = false;
         const notice = document.querySelector('[data-list-changed]');
-        const count = kind => Number(document.querySelector('[data-' + kind + '-count]')?.textContent);
+        const approvals = document.body.matches('.inbox-page');
+        const listCount = notice && document.querySelector(approvals ? '[data-pending-count]' : '[data-unread-count]');
         function update(kind, value) {
             document.querySelectorAll('[data-' + kind + '-badge]').forEach(badge => {
                 badge.textContent = value > 99 ? '99+' : String(value);
@@ -196,8 +197,7 @@
                     return;
                 }
                 if (!Number.isInteger(unread) || !Number.isInteger(pending)) return;
-                if (notice && (document.body.matches('.inbox-page')
-                        ? count('pending') !== pending : count('unread') !== unread)) {
+                if (listCount && Number(listCount.textContent) !== (approvals ? pending : unread)) {
                     // 不覆盖正在填写的审批意见。
                     notice.classList.remove('is-hidden');
                 }

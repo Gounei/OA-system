@@ -54,9 +54,8 @@ FlowPage.register('participants', ({cleanup}) => {
     }
 
     function draw() {
-        const term = search.value.trim().toLowerCase();
-        const people = only ? [...selected.values()].filter(person =>
-            Object.values(person.dataset).join(' ').toLowerCase().includes(term)) : results;
+        const people = only ? [...selected.values()].filter(option =>
+            !search.value.trim() || results.some(match => match.value === option.value)) : results;
         const rows = people.map(option => {
             const {name, unit, code, job} = option.dataset;
             const row = node('label');
@@ -92,6 +91,8 @@ FlowPage.register('participants', ({cleanup}) => {
         try {
             const params = new URLSearchParams({q: search.value, page});
             if (department) params.set('dept', department);
+            // 已选名单也由服务端匹配邮箱，不把员工邮箱下发给选人控件。
+            if (only) params.set('include', [...selected.keys()].join(','));
             const data = await FlowUI.people('/api/people?' + params, current.signal);
             if (current.signal.aborted) return;
             for (const person of data.items) {
@@ -121,7 +122,7 @@ FlowPage.register('participants', ({cleanup}) => {
         more.hidden = true;
         list.parentElement.scrollTop = 0;
         draw();
-        if (only) return;
+        if (only && (!search.value.trim() || !selected.size)) return;
         byId('peopleEmpty').hidden = true;
         timer = setTimeout(load, delay);
     }

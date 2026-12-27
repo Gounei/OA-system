@@ -10,14 +10,16 @@ FlowPage.register('workflow', ({signal}) => {
     const thresholdHint = document.getElementById('thresholdHint');
     const maxSteps = 6;
     const initial = text.value.split(/\r?\n/).filter(line => line.trim()).map(line => line.split('|'));
-    const roles = Array.from(template.content.querySelector('select').options).map(o => o.value);
+    const choices = Array.from(template.content.querySelectorAll('select'),
+        select => new Set(Array.from(select.options, option => option.value)));
     enabled.addEventListener('change', () => {
         document.querySelector('[data-enabled-caption]').textContent = enabled.checked ? '启用流程' : '停用流程';
         document.querySelector('[data-stop-impact]').hidden = enabled.checked;
     });
+    // 旧表单缺失的选择回填为必选占位，未知编码保留原文供核对。
     if (initial.length > maxSteps || initial.some(parts =>
-        ![2, 4].includes(parts.length) ||
-        (parts.length === 4 && (!['ALL', 'ANY'].includes(parts[2]) || !['BOTH', 'HIGH', 'LOW'].includes(parts[3]))) || !parts[1] || !roles.includes(parts[1]) || parts[0].length > 60)) return;
+        ![2, 4].includes(parts.length) || parts[0].length > 60 ||
+        parts.slice(1).some((value, index) => !choices[index].has(value)))) return;
 
     function sync() {
         const entries = Array.from(rows.children);
@@ -90,26 +92,51 @@ FlowPage.register('workflow', ({signal}) => {
     const trial = document.getElementById('trial');
     const result = document.getElementById('trialResult');
     let revision = 0;
+    function conditionError(value, routes) {
+        if (routes.includes('')) return '';
+        if (!value) return routes.some(route => route !== 'BOTH') ? '设置分支节点后需填写加审阈值。' : '';
+        if (threshold.inputMode === 'decimal') {
+            if (!/^\d{1,10}(\.\d{1,2})?$/.test(value) || Number(value) <= 0) {
+                return '请输入大于 0 的金额，整数最多 10 位，小数最多 2 位。';
+            }
+        } else {
+            if (!/^\d{1,5}$/.test(value) || Number(value) <= 0) return '请输入 1 至 99999 之间的整数。';
+            const max = Number(threshold.dataset.maxDays);
+            if (max && Number(value) > max) return '加审阈值不能超过 ' + max + ' 天。';
+        }
+        if (!routes.includes('HIGH')) return '请将至少一个节点设为「仅加审路径」。';
+        if (routes.every(route => route === 'HIGH')) return '常规路径至少需要一个通用节点或仅常规路径节点。';
+        return '';
+    }
     function resetTrial() {
         revision++;
         result.replaceChildren();
         const hasThreshold = !!threshold.value.trim();
         document.getElementById('trialCondition').hidden = !hasThreshold;
         const routes = Array.from(rows.querySelectorAll('[data-route]'), select => select.value);
-        const hint = hasThreshold
-            ? (routes.includes('HIGH') ? '达到阈值走加审路径，否则走常规路径。两条路径均经过通用节点。'
-                : '请将至少一个节点设为「仅加审路径」。')
-            : (routes.some(route => route !== 'BOTH') ? '设置分支节点后需填写加审阈值。' : '');
-        thresholdHint.hidden = !hint;
+        const error = conditionError(threshold.value.trim(), routes);
+        threshold.setCustomValidity(error);
+        threshold.dispatchEvent(new Event('validitychange', {bubbles: true}));
+        const hint = error || (hasThreshold && !routes.includes('')
+            ? '达到阈值走加审路径，否则走常规路径。两条路径均经过通用节点。' : '');
+        thresholdHint.hidden = !hint || (!!error && threshold.classList.contains('is-invalid'));
         if (thresholdHint.textContent !== hint) thresholdHint.textContent = hint;
     }
     resetTrial();
+    // 字段错误出现后隐藏相同的辅助说明，直到下一次修改。
+    threshold.addEventListener('invalid', () => { thresholdHint.hidden = true; });
+    threshold.addEventListener('blur', event => {
+        if (threshold.value && !threshold.validity.valid && !event.relatedTarget?.matches('button[type=submit]')) {
+            thresholdHint.hidden = true;
+        }
+    });
     text.form.addEventListener('input', resetTrial);
     text.form.addEventListener('change', resetTrial);
     rows.addEventListener('click', e => { if (e.target.closest('button')) resetTrial(); });
     add.addEventListener('click', resetTrial);
     trial.addEventListener('click', async () => {
         sync();
+        if (!text.form.reportValidity()) return;
         const revisionAtStart = revision;
         trial.disabled = true;
         result.textContent = '正在试算…';

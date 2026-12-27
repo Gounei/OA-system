@@ -27,15 +27,18 @@ public class PeopleController {
     @GetMapping("/api/people")
     public ResponseEntity<Result> search(@AuthenticationPrincipal OaUserDetails user,
                          @RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "0") int page,
-                         @RequestParam(required = false) Long dept, @RequestParam(required = false) List<Long> exclude) {
-        if (q.length() > 120 || page < 0 || page > 100000 || (exclude != null && exclude.size() > 250)) {
+                         @RequestParam(required = false) Long dept, @RequestParam(required = false) List<Long> exclude,
+                         @RequestParam(required = false) List<Long> include) {
+        if (q.length() > 120 || page < 0 || page > 100000 || (exclude != null && exclude.size() > 250)
+                || (include != null && (include.isEmpty() || include.size() > 50 || dept != null))) {
             return ResponseEntity.badRequest().build();
         }
         var omit = new ArrayList<Long>();
         omit.add(user.getId());
         if (exclude != null) omit.addAll(exclude);
         var term = "%" + q.strip().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-        var rows = people.candidates(dept, term, omit, PageRequest.of(page, 25));
+        var rows = include == null ? people.candidates(dept, term, omit, PageRequest.of(page, 25))
+                : people.selectedCandidates(include, term, omit, PageRequest.of(page, 50));
         var items = rows.stream().map(e -> new Person(e.getId(), e.getFullName(), e.getEmployeeNo(),
                 e.getDepartment().getName(), e.getPosition())).toList();
         return ResponseEntity.ok(new Result(user.getId(), items, rows.hasNext()));

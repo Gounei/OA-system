@@ -7,7 +7,7 @@
     <div class="main-area">
         <header th:replace="~{fragments/layout :: topbar('员工档案')}"></header>
         <main class="page-content">
-            <a class="back-link" th:href="@{/employees(page=${page})}">
+            <a class="back-link" th:href="${origin.listUrl()}">
                 <svg class="icon"><use href="/icons.svg#arrow-left"></use></svg>返回员工列表
             </a>
             <div class="page-head">
@@ -18,8 +18,7 @@
             </div>
             <div class="form-layout">
                 <form class="panel form-main" method="post" th:object="${form}"
-                      th:action="@{/employees/{id}/toggle(id=${person.id})}">
-                    <input type="hidden" name="page" th:value="${page}">
+                      th:action="${origin.formUrl(person.id, 'toggle')}">
                     <input type="hidden" name="expectedEnabled" value="true">
                     <input type="hidden" name="revision" th:value="${person.revision}">
                     <div class="section-note danger" role="alert" th:if="${formError != null}" th:text="${formError}"></div>
@@ -61,7 +60,7 @@
                     </div>
                     <div class="form-actions">
                         <button type="submit" class="btn btn-danger-solid" th:disabled="${impact.blocked > 0}">停用账号</button>
-                        <a class="btn btn-ghost" th:href="@{/employees(page=${page})}">返回</a>
+                        <a class="btn btn-ghost" th:href="${origin.listUrl()}">返回</a>
                     </div>
                 </form>
                 <aside class="form-side">

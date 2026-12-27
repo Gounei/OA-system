@@ -214,7 +214,7 @@ async function arrangeComposer(page) {
 async function mail(browser) {
     const page = await login(browser, 'zhangwei', '123456');
     const me = {name: '张伟', email: 'zhangwei@flowoa.test'};
-    const contacts = Array.from({length: 23}, (_, i) => ({
+    const contacts = Array.from({length: 51}, (_, i) => ({
         id: i + 1, name: i === 10 ? '王芳' : '同事' + (i + 1), email: 'user' + (i + 1) + '@flowoa.test', department: '产品部'
     }));
     const lists = [], saves = [], searches = [];
@@ -339,6 +339,48 @@ async function mail(browser) {
     page.off('request', track);
     assert.deepEqual(navigations, []);
     console.log('PASS 切换模块保护未存草稿、无刷新返回阅读区和重新初始化写信窗口');
+
+    // 不按回车，直接从输入框转到通讯录。失焦请求解析出的地址应进入同一份已选名单。
+    await page.click('#mailCompose');
+    for (const [kind, index] of [['To', 0], ['Cc', 2]]) {
+        if (kind === 'Cc') await page.click('#mailShowCc');
+        await page.fill('#mail' + kind, contacts[index].email);
+        await page.click('#mailPick' + kind);
+        const checks = page.locator('#mailOptions input');
+        await checks.first().waitFor();
+        assert.equal(await page.innerText('#mailSelectedCount'), '1');
+        assert.ok(await checks.nth(index).isChecked());
+        await checks.nth(index + 1).check();
+        await page.click('#mailPickDone');
+    }
+    await page.locator('#mailSaveState').filter({hasText: '已保存'}).waitFor();
+    assert.deepEqual(saves.at(-1).to, contacts.slice(0, 2).map(p => p.email));
+    assert.deepEqual(saves.at(-1).cc, contacts.slice(2, 4).map(p => p.email));
+    await page.fill('#mailTo', contacts.slice(4, 27).map(p => p.name).join(','));
+    await page.press('#mailTo', 'Enter');
+    await page.locator('.mail-tag').nth(26).waitFor();
+    await page.fill('#mailTo', contacts.slice(27, 50).map(p => p.name).join(','));
+    await page.click('#mailPickTo');
+    await page.waitForSelector('#mailLimit');
+    await page.click('#mailMoreContacts');
+    await page.locator('.contact-option').nth(39).waitFor();
+    await page.click('#mailMoreContacts');
+    const checks = page.locator('#mailOptions input');
+    await checks.nth(50).waitFor();
+    assert.ok(await checks.nth(50).isDisabled());
+    assert.ok(await checks.nth(2).isEnabled(), '允许从抄送移到收件人');
+    await checks.first().uncheck();
+    assert.ok(await checks.nth(50).isEnabled());
+    await page.click('#mailPickCancel');
+    await page.fill('#mailCc', contacts[50].email);
+    await page.press('#mailCc', 'Enter');
+    await page.locator('#mailEditError').filter({hasText: '50 人'}).waitFor();
+    assert.equal(await page.locator('.mail-tag').count(), 50);
+    await page.fill('#mailCc', '');
+    await page.click('#mailSave');
+    await box.waitFor({state: 'hidden'});
+    assert.equal(saves.at(-1).to.length + saves.at(-1).cc.length, 50);
+    console.log('PASS 手输地址后连续选人、收件抄送合计上限、跨栏转移和取消保留');
 
     await page.setViewportSize(mobile);
     await page.goto('/mail?composeTo=11');

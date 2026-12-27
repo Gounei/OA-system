@@ -1,5 +1,7 @@
 package com.example.flowoa.web;
 
+import java.beans.PropertyEditorSupport;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.List;
@@ -62,6 +64,21 @@ public class ApplicationFormController {
     @InitBinder("form")
     void prepare(WebDataBinder binder) {
         binder.setAutoGrowCollectionLimit(32);
+        // 普通数字转换会合并内嵌空格、接受科学计数法，草稿和正式提交都要保留原始金额的语义。
+        binder.registerCustomEditor(BigDecimal.class, "amount", new PropertyEditorSupport() {
+            @Override
+            public void setAsText(String text) {
+                if (text == null || text.isBlank()) {
+                    setValue(null);
+                    return;
+                }
+                String value = text.strip();
+                if (!value.matches("-?[0-9]{1,10}(\\.[0-9]{0,2})?")) {
+                    throw new IllegalArgumentException("金额格式有误");
+                }
+                setValue(new BigDecimal(value));
+            }
+        });
     }
 
     @GetMapping("/new")
@@ -132,6 +149,7 @@ public class ApplicationFormController {
 
     private String renderForm(Model model, ApplicationType type, OaUserDetails user) {
         ApplicationForm form = (ApplicationForm) model.getAttribute("form");
+        model.addAttribute("unsaved", model.containsAttribute("formError"));
         model.addAttribute("savedFiles", documents.draftFiles(user.getId(), form.getSubmissionId()));
         if (form.getPreviousId() != null && applications.findById(form.getPreviousId())
                 .filter(a -> a.getApplicant().getId().equals(user.getId())).isPresent()) {
@@ -178,6 +196,9 @@ public class ApplicationFormController {
                             Model model, RedirectAttributes flash) {
         if (form.getType() == null || result.hasFieldErrors("type")) return "redirect:/applications/new";
         try {
+            if (form.getAmount() != null && form.getAmount().signum() <= 0) {
+                result.rejectValue("amount", "amount.positive", "金额必须大于 0");
+            }
             if (result.hasErrors()) throw new BusinessException("请检查草稿中的日期与金额格式");
             documents.save(user.getId(), form);
             flash.addFlashAttribute("success", "已保存至草稿箱");

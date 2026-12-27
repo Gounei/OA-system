@@ -115,7 +115,9 @@
                 </label>
                 <div class="mail-directory">
                     <div id="mailOptions"></div>
-                    <aside><h3>已选择 <span id="mailSelectedCount"></span></h3><div id="mailChosen"></div></aside>
+                    <aside><h3>已选择 <span id="mailSelectedCount"></span></h3>
+                        <p class="field-hint" id="mailLimit" role="status" hidden>收件人和抄送人合计已达 50 人</p>
+                        <div id="mailChosen"></div></aside>
                 </div>
                 <footer><button id="mailPickCancel" class="btn btn-secondary">取消</button><button id="mailPickDone" class="btn btn-primary">确定</button></footer>
             </dialog>

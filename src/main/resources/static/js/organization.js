@@ -42,7 +42,7 @@ FlowPage.register('organization', ({cleanup}) => {
 });
 
 FlowPage.register('organization', ({cleanup}) => {
-    const preview = document.querySelector('[data-approval-preview]');
+    const preview = document.querySelector('[data-lead-check]');
     if (!preview) return;
     const manager = document.getElementById('managerId');
     const delegate = document.getElementById('delegateId');
@@ -54,9 +54,16 @@ FlowPage.register('organization', ({cleanup}) => {
 
     async function check() {
         pending?.abort();
+        if (manager.value && manager.value === delegate.value) {
+            message.textContent = '部门负责人与代理经理不能为同一人';
+            message.classList.add('danger');
+            preview.hidden = false;
+            submit.disabled = true;
+            return;
+        }
         preview.hidden = true;
         submit.disabled = false;
-        if ([manager.value, delegate.value].join('/') === initial) return;
+        if (!preview.dataset.approvalPreview || [manager.value, delegate.value].join('/') === initial) return;
         const request = new AbortController();
         pending = request;
         const params = new URLSearchParams({managerId: manager.value, delegateId: delegate.value});
@@ -81,4 +88,5 @@ FlowPage.register('organization', ({cleanup}) => {
 
     manager.addEventListener('change', check);
     delegate.addEventListener('change', check);
+    check();
 });

@@ -28,14 +28,17 @@
     </div>
     <div class="form-field" th:if="${expense}">
         <input type="text" aria-label="票号" placeholder="票号（选填）" maxlength="48" pattern="[A-Za-z0-9\-]{4,48}"
+               data-pattern-message="票号需为 4–48 位字母、数字或短横线"
                data-key="invoice" th:name="|details.lines[${index}].invoice|" th:value="${entry?.invoice}">
     </div>
     <div class="form-field" th:unless="${expense}">
         <input type="text" aria-label="数量" placeholder="数量" inputmode="numeric" required maxlength="5"
+               data-pattern-message="数量应为 1 至 99999 的整数"
                pattern="[1-9][0-9]{0,4}" data-key="quantity" th:name="|details.lines[${index}].quantity|" th:value="${entry?.quantity}">
     </div>
     <div class="form-field">
         <input type="text" inputmode="decimal" th:aria-label="${expense ? '金额' : '单价'}"
+               th:data-pattern-message="|${expense ? '金额' : '单价'}须大于 0，整数最多 10 位，小数最多 2 位|"
                th:placeholder="${expense ? '金额（元）' : '单价（元）'}" required maxlength="13" pattern="[0-9]{1,10}(\.[0-9]{1,2})?"
                data-key="price" th:name="|details.lines[${index}].price|" th:value="${entry?.price}">
     </div>

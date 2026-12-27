@@ -49,7 +49,7 @@
                                 <th:block th:replace="~{applications/fragments/actions :: context}"></th:block>
                                 <div class="form-field">
                                     <label for="position">加签位置</label>
-                                    <select id="position" name="position">
+                                    <select id="position" name="position" required>
                                         <option value="BEFORE">前加签 · 对方先审，我再审</option>
                                         <option value="AFTER">后加签 · 本级通过后再审</option>
                                     </select>

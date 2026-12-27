@@ -23,7 +23,8 @@
     <div class="form-field">
         <label for="details.estimate">预估费用（元）</label>
         <input type="text" inputmode="decimal" th:field="*{details.estimate}" maxlength="13"
-               placeholder="用于核对后续报销金额" pattern="[0-9]{1,10}(\.[0-9]{1,2})?">
+               data-pattern-message="预估费用须大于 0，整数最多 10 位，小数最多 2 位"
+               placeholder="用于核对后续报销金额" pattern="(?!0+(?:\.0+)?$)[0-9]{1,10}(\.[0-9]{1,2})?">
     </div>
     <div th:replace="~{applications/fragments/fields :: period('出发日期', '返回日期')}"></div>
     <div th:replace="~{applications/fragments/fields :: reason('出差事由与行程', '说明出差目的和主要行程安排')}"></div>

@@ -29,6 +29,8 @@ FlowPage.register('planner', ({signal, cleanup}) => {
     function availabilityFields() {
         const data = new FormData(form);
         for (const key of ['notes', 'title', 'location']) data.delete(key);
+        // 已选会议室若被占用，浏览器会从 FormData 略过禁用项。查找空闲时段仍需指定该会议室。
+        if (roomSelect?.value) data.set('roomId', roomSelect.value);
         return data;
     }
 
@@ -128,17 +130,73 @@ FlowPage.register('planner', ({signal, cleanup}) => {
         check();
     }
 
+    function refreshError(field) {
+        if (field.classList.contains('is-invalid')) {
+            field.dispatchEvent(new CustomEvent('validitychange', {bubbles: true, detail: 'planner'}));
+        }
+    }
+
+    let occupied, roomPeriod;
+    function updateRooms(count) {
+        if (!roomSelect) return;
+        const control = roomSelect.tomselect;
+        let conflict = '';
+        for (const btn of roomButtons) {
+            const id = btn.dataset.room;
+            const option = rooms.get(id);
+            const full = Number(option.dataset.capacity) < count;
+            const reason = full ? '容量不足' : occupied?.has(Number(id)) ? '已预订' : '';
+            const chosen = roomSelect.value === id;
+            btn.classList.toggle('chosen', chosen);
+            btn.querySelector('strong').textContent = reason || (occupied ? '空闲' : '—');
+            btn.disabled = !!reason || !occupied;
+            if (chosen && reason) {
+                conflict = full ? '会议室容量不足，请更换会议室' : '会议室已预订，请更换会议室或时间';
+                if (full) options.hidden = true;
+            }
+            if (option.dataset.reason === reason) continue;
+            option.dataset.reason = reason;
+            option.disabled = !!reason;
+            if (control) {
+                const text = option.text + (reason ? ' · ' + reason : '');
+                control.updateOption(id, {...control.options[id], text, disabled: !!reason});
+            }
+        }
+        roomSelect.setCustomValidity(conflict);
+        refreshError(roomSelect);
+        return conflict;
+    }
+
+    const expiredMessage = '会议或有参与人的日程须在当前时间之后结束';
     let lastQuery;
     function update() {
         const allDay = fields.allDay?.checked === true;
         const selected = [...guestSelect?.selectedOptions || []].map(o => Number(o.value));
+        const first = fields.startDate.value;
+        const last = fields.endDate.value;
+        const a = first + 'T' + (allDay ? '00:00' : fields.startTime.value);
+        const b = last + 'T' + (allDay ? '00:00' : fields.endTime.value);
+        // 全天日程含结束当天，按北京时间次日零点结束。
+        const end = Date.parse(b + ':00+08:00') + (allDay ? 86400000 : 0);
+        const minutes = (end - Date.parse(a + ':00+08:00')) / 60000;
+        const expired = (!!roomSelect || selected.length > 0) && end <= Date.now();
+        const endDateValid = fields.endDate.validity.valid || fields.endDate.validationMessage === expiredMessage;
+        if (endDateValid) {
+            fields.endDate.setCustomValidity(allDay && expired ? expiredMessage : '');
+            refreshError(fields.endDate);
+        }
         // 日期输入在获得和失去焦点时都会校验，未发生变化时保留正在点击的时段按钮。
         const query = JSON.stringify([fields.startDate.value, fields.startDate.validity.valid,
-            fields.endDate.value, fields.endDate.validity.valid, fields.startTime.value, fields.endTime.value,
-            allDay, selected, roomSelect?.value, fields.inviteParticipants?.value]);
+            fields.endDate.value, endDateValid, fields.startTime.value, fields.endTime.value,
+            allDay, selected, roomSelect?.value, fields.inviteParticipants?.value, expired]);
         if (query === lastQuery) return;
         lastQuery = query;
-        if (roomSelect) fields.location.placeholder = roomSelect.value ? '选填' : '未选会议室时必填';
+        if (roomSelect) {
+            fields.location.placeholder = roomSelect.value ? '选填' : '未选会议室时必填';
+            fields.location.required = !roomSelect.value;
+            fields.location.dataset.requiredMessage = roomSelect.value ? '' : '请选择会议室，或填写地点或会议链接';
+            refreshError(fields.location);
+        }
         clearTimeout(timer);
         request?.abort();
         search?.abort();
@@ -155,25 +213,23 @@ FlowPage.register('planner', ({signal, cleanup}) => {
             field.setCustomValidity(invalid ? '请输入有效时间，例如 09:30' : '');
             if (invalid) valid = false;
         }
-        const first = fields.startDate.value;
-        const last = fields.endDate.value;
-        const a = first + 'T' + (allDay ? '00:00' : fields.startTime.value);
-        const b = last + 'T' + (allDay ? '00:00' : fields.endTime.value);
-        // 表单采用北京时间，避免浏览器所在地区切换夏令时时改变会议时长。
-        const minutes = (Date.parse(b + ':00+08:00') - Date.parse(a + ':00+08:00')) / 60000 + (allDay ? 1440 : 0);
         summary.textContent = '';
         hint.textContent = '';
         const people = optionMap(guestSelect);
-        for (const btn of roomButtons) {
-            btn.classList.toggle('chosen', btn.dataset.room === roomSelect.value);
-            btn.querySelector('strong').textContent = '—';
-            btn.disabled = true;
+        if (roomPeriod !== a + '/' + b) {
+            roomPeriod = a + '/' + b;
+            occupied = null;
         }
-        if (!valid || !fields.startDate.validity.valid || !fields.endDate.validity.valid || !Number.isFinite(minutes)) return;
-        if (minutes <= 0) {
-            hint.textContent = '结束时间须晚于开始时间';
-            return;
+        updateRooms(selected.length + 1);
+        const validRange = valid && fields.startDate.validity.valid && endDateValid && Number.isFinite(minutes);
+        if (validRange && (minutes <= 0 || expired)) {
+            hint.textContent = minutes <= 0 ? '结束时间须晚于开始时间' : expiredMessage;
+            if (!allDay) fields.endTime.setCustomValidity(hint.textContent);
+            hint.classList.add('conflicting');
         }
+        refreshError(fields.startTime);
+        refreshError(fields.endTime);
+        if (!validRange || minutes <= 0 || expired) return;
         summary.textContent = (first === last ? first : first + ' 至 ' + last) + ' · ' +
             (allDay ? minutes / 1440 + ' 天' : (Math.floor(minutes / 60) ? Math.floor(minutes / 60) + ' 小时 ' : '') +
                 (minutes % 60 ? minutes % 60 + ' 分钟' : '')) +
@@ -192,21 +248,12 @@ FlowPage.register('planner', ({signal, cleanup}) => {
                 }
                 const names = data.busy.map(id => String(id) === form.dataset.actor ? '你' :
                     people.get(String(id))?.dataset.name || '参与人');
-                hint.textContent = names.length ? names.join('、') + ' 在此时段已有安排' : '所选时段暂无日程冲突';
-                hint.classList.toggle('conflicting', names.length > 0);
                 if (options) options.hidden = minutes > 270 || !(selected.length || roomSelect.value || names.length);
-                for (const btn of roomButtons) {
-                    const id = btn.dataset.room;
-                    const full = Number(rooms.get(id).dataset.capacity) < selected.length + 1;
-                    const taken = data.occupied.includes(Number(id));
-                    btn.querySelector('strong').textContent = taken ? '已预订' : full ? '容量不足' : '空闲';
-                    btn.disabled = taken || full;
-                    if (btn.disabled && roomSelect.value === id) {
-                        if (full) options.hidden = true;
-                        hint.textContent += full ? '。会议室容量不足' : '。请更换会议室或时间';
-                        hint.classList.add('conflicting');
-                    }
-                }
+                occupied = new Set(data.occupied);
+                const roomConflict = updateRooms(selected.length + 1);
+                const busy = names.length ? names.join('、') + ' 在此时段已有安排' : '';
+                hint.textContent = [busy, roomConflict].filter(Boolean).join('。') || '所选时段暂无日程冲突';
+                hint.classList.toggle('conflicting', !!(busy || roomConflict));
             } catch {
                 if (!signal.aborted) {
                     lastQuery = null;
@@ -218,7 +265,12 @@ FlowPage.register('planner', ({signal, cleanup}) => {
     }
 
     for (const name of ['input', 'change', 'validitychange']) form.addEventListener(name, event => {
+        if (event.detail === 'planner') return;
         if (['allDay', 'startDate', 'endDate', 'startTime', 'endTime', 'guestIds', 'roomId'].includes(event.target.name)) update();
+    });
+    form.addEventListener('submit', event => {
+        update();
+        if (!form.reportValidity()) event.preventDefault();
     });
     window.addEventListener('pageshow', event => {
         if (event.persisted) {

@@ -46,6 +46,7 @@
                           th:attr="data-confirm=|已向 ${item.applicantName} 全额支付 ¥${@fmt.money(item.amount)}？确认后将记录回执并通知申请人。|">
                         <div class="form-field">
                             <input aria-label="付款回执号" type="text" name="receipt" required maxlength="64"
+                                   data-pattern-message="付款回执号需为 4–64 位字母、数字、下划线或短横线"
                                    pattern="[0-9A-Za-z_\-]{4,64}" placeholder="输入付款回执号">
                         </div>
                         <button class="btn btn-primary">登记回执</button>

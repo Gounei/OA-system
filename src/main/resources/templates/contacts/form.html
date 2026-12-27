@@ -18,7 +18,7 @@
                 <div class="form-grid">
                     <div class="form-field">
                         <label for="direction">业务关系</label>
-                        <select th:field="*{direction}">
+                        <select th:field="*{direction}" required>
                             <option value="upstream">上游供应商</option>
                             <option value="downstream">下游客户</option>
                         </select>
@@ -50,7 +50,7 @@
                     </div>
                     <div class="form-field span-2">
                         <label for="visibility">可见范围</label>
-                        <select th:field="*{visibility}" aria-describedby="contactVisibility">
+                        <select th:field="*{visibility}" aria-describedby="contactVisibility" required>
                             <option value="PRIVATE">仅自己</option>
                             <option value="DEPARTMENT">本部门</option>
                             <option value="COMPANY">全公司</option>

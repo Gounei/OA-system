@@ -9,7 +9,7 @@
         <main class="page-content org-editor">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
 
-            <a class="back-link" th:href="@{/employees}">
+            <a class="back-link" th:href="${origin.listUrl()}">
                 <svg class="icon"><use href="/icons.svg#arrow-left"></use></svg>
                 返回员工列表
             </a>
@@ -21,14 +21,13 @@
                 </div>
                 <nav class="tabs" th:if="${editingId != null}" aria-label="员工档案">
                     <a class="tab" th:classappend="${!assignment} ? 'active'" th:aria-current="${!assignment} ? 'page'"
-                       th:href="@{/employees/{id}/edit(id=${editingId})}">基本资料</a>
+                       th:href="${origin.formUrl(editingId, 'edit')}">基本资料</a>
                     <a class="tab" th:classappend="${assignment} ? 'active'" th:aria-current="${assignment} ? 'page'"
-                       th:href="@{/employees/{id}/edit(id=${editingId},section='assignment')}">任职与权限</a>
+                       th:href="${origin.formUrl(editingId, 'editAssignment')}">任职与权限</a>
                 </nav>
             </div>
 
-            <form th:action="${editingId == null} ? @{/employees/new} : (${assignment} ?
-                        @{/employees/{id}/assignment(id=${editingId})} : @{/employees/{id}(id=${editingId})})"
+            <form th:action="${origin.formUrl(editingId, editingId == null ? 'new' : (assignment ? 'assignment' : ''))}"
                   method="post" th:object="${form}" th:with="stale=${editingId != null and person.revision != form.revision}">
                 <input type="hidden" th:if="${editingId != null}" name="revision" th:value="${person.revision}">
                 <section class="panel form-main">
@@ -56,6 +55,7 @@
                                 <input type="text" id="username" th:field="*{username}" th:errorclass="is-invalid"
                                        maxlength="30" required
                                        pattern="[A-Za-z0-9_.\-]{3,30}" autocomplete="off"
+                                       data-pattern-message="账号需为 3–30 位字母、数字、点、下划线或短横线"
                                        placeholder="3-30 位字母、数字、点、下划线或短横线">
                                 <p class="field-error" th:if="${#fields.hasErrors('username')}" th:errors="*{username}">账号有误</p>
                                 <p class="field-hint">账号创建后不可修改。</p>
@@ -159,7 +159,7 @@
                             <svg class="icon"><use href="/icons.svg#check"></use></svg>
                             <span th:text="${editingId == null ? '创建员工账号' : (stale ? '核对后保存' : (assignment ? '保存任职与权限' : '保存基本资料'))}">保存</span>
                         </button>
-                        <a class="btn btn-ghost" th:href="@{/employees}">取消</a>
+                        <a class="btn btn-ghost" th:href="${origin.listUrl()}">取消</a>
                     </div>
                 </section>
             </form>

@@ -58,14 +58,15 @@ public class EmployeeService {
         Specification<Employee> specification = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             if (keyword != null && !keyword.isBlank()) {
-                String pattern = "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%";
+                String pattern = "%" + keyword.trim().toLowerCase(Locale.ROOT)
+                        .replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
                 predicates.add(cb.or(
-                        cb.like(cb.lower(root.get("fullName")), pattern),
-                        cb.like(cb.lower(root.get("username")), pattern),
-                        cb.like(cb.lower(cb.coalesce(root.get("employeeNo"), "")), pattern),
-                        cb.like(cb.lower(root.get("email")), pattern),
-                        cb.like(cb.lower(cb.coalesce(root.get("phone"), "")), pattern),
-                        cb.like(cb.lower(cb.coalesce(root.get("position"), "")), pattern)));
+                        cb.like(cb.lower(root.get("fullName")), pattern, '!'),
+                        cb.like(cb.lower(root.get("username")), pattern, '!'),
+                        cb.like(cb.lower(cb.coalesce(root.get("employeeNo"), "")), pattern, '!'),
+                        cb.like(cb.lower(root.get("email")), pattern, '!'),
+                        cb.like(cb.lower(cb.coalesce(root.get("phone"), "")), pattern, '!'),
+                        cb.like(cb.lower(cb.coalesce(root.get("position"), "")), pattern, '!')));
             }
             if (role != null) {
                 predicates.add(cb.equal(root.get("role"), role));
@@ -78,8 +79,14 @@ public class EmployeeService {
             }
             return cb.and(predicates.toArray(new Predicate[0]));
         };
-        return employeeRepository.findAll(specification,
-                PageRequest.of(Math.max(page, 0), 10, Sort.by(Sort.Direction.DESC, "id")));
+        var request = PageRequest.of(Math.clamp(page, 0, Integer.MAX_VALUE / 10), 10,
+                Sort.by(Sort.Direction.DESC, "id"));
+        var results = employeeRepository.findAll(specification, request);
+        if (results.isEmpty() && request.getPageNumber() > 0) {
+            if (results.getTotalPages() == 0) return Page.empty(request.first());
+            return employeeRepository.findAll(specification, request.withPage(results.getTotalPages() - 1));
+        }
+        return results;
     }
 
     @Transactional(readOnly = true)

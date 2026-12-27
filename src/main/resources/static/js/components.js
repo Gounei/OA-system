@@ -59,12 +59,14 @@ const FlowUI = (() => {
             return;
         }
         const search = select.options.length > 5 || ['managerId', 'departmentId', 'action'].includes(select.name) || select.id === 'recipient';
-        const plugins = ['change_listener', 'no_backspace_delete'];
+        const plugins = ['no_backspace_delete'];
         if (search) plugins.push('dropdown_input');
         select.setAttribute('aria-label', label);
+        // 只保留模板明确提供的「全部」「暂不指定」等选项。切换单选时组件会临时生成空 option。
+        const empty = select.querySelector('option[value=""]');
         const choice = new TomSelect(select, {
             plugins,
-            allowEmptyOption: !select.required,
+            allowEmptyOption: !select.required && !!empty?.textContent.trim(),
             ...(!search && { controlInput: null }),
             openOnFocus: false,
             closeAfterSelect: true,
@@ -73,6 +75,16 @@ const FlowUI = (() => {
             dropdownParent: 'body',
             render: { no_results: () => '<div class="no-results">没有匹配的选项</div>' }
         });
+        // 组件会移动原生 option。仅同步外部修改的值，避免 change_listener 按新 DOM 顺序重建选项。
+        function syncValue() {
+            if (choice.getValue() !== select.value) choice.setValue(select.value, true);
+        }
+        select.addEventListener('change', syncValue);
+        choice.on('destroy', () => select.removeEventListener('change', syncValue));
+        // 已选会议室可能随参会人数变化而失效。键盘只在可用选项间移动。
+        const activate = choice.setActiveOption.bind(choice);
+        choice.hook('instead', 'setActiveOption', (option, scroll) =>
+            activate(option?.matches('[aria-disabled=true]') ? choice.selectable()[0] : option, scroll));
         // 搜索、滚动与窄屏下都按控件位置计算空间。长列表在菜单内部滚动。
         choice.hook('after', 'positionDropdown', () => {
             if (!choice.isOpen) return;
@@ -89,13 +101,13 @@ const FlowUI = (() => {
             choice.dropdown_content.style.maxHeight = Math.max(68, Math.min(space, 282)) + 'px';
         });
         // Tab 只移动焦点。使用点击、空格或方向键时才展开，搜索框不会截走 Tab。
-        choice.hook('instead', 'onClick', () => {
-            if (choice.isOpen) choice.close();
-            else {
-                choice.refreshOptions(false);
-                choice.open();
-            }
+        choice.hook('before', 'open', () => {
+            if (choice.isOpen) return;
+            // Escape 关闭或由表单改值后，方向键从当前选中项继续。
+            choice.clearActiveOption();
+            choice.refreshOptions(false);
         });
+        choice.hook('instead', 'onClick', () => choice.isOpen ? choice.close() : choice.open());
         choice.focus_node.addEventListener('keydown', event => {
             if (!choice.isOpen && (event.key === ' ' || event.key === 'Enter')) {
                 event.preventDefault();
@@ -239,7 +251,7 @@ const FlowUI = (() => {
         const validate = () => {
             const value = number();
             let error = '';
-            if (input.value) {
+            if (!input.readOnly && input.value) {
                 if (!/^\d+(\.\d*)?$/.test(value)) error = '请输入有效的金额';
                 else if (value.split('.')[0].length > 10) error = '金额整数部分最多 10 位';
                 else if (/\.\d{3}/.test(value)) error = '金额最多保留两位小数';
@@ -255,6 +267,7 @@ const FlowUI = (() => {
         };
         input.type = 'text';
         input.addEventListener('input', validate);
+        input.addEventListener('change', validate);
         input.addEventListener('focus', () => { input.value = number(); });
         input.addEventListener('blur', format);
         input.form.addEventListener('formdata', e => e.formData.set(input.name, number()));

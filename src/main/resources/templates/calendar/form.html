@@ -46,7 +46,7 @@
                         <input type="hidden" th:field="*{inviteParticipants}">
                         <select multiple th:field="*{guestIds}" data-native hidden aria-label="已选参与人">
                             <option th:each="p : ${people}" th:value="${p.id}" th:text="${p.fullName}"
-                                    th:attr="data-name=${p.fullName},data-unit=${p.department.name},data-code=${p.employeeNo},data-job=${p.position},data-email=${p.email}"></option>
+                                    th:attr="data-name=${p.fullName},data-unit=${p.department.name},data-code=${p.employeeNo},data-job=${p.position}"></option>
                         </select>
                         <div class="participant-line">
                             <div id="chosenPeople"></div>

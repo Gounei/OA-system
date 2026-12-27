@@ -40,6 +40,7 @@
                                 <label for="code">部门编码 <span class="required-mark">*</span></label>
                                 <input type="text" id="code" th:field="*{code}" th:errorclass="is-invalid"
                                        maxlength="30" required pattern="[A-Za-z0-9_\-]{2,30}"
+                                       data-pattern-message="部门编码需为 2–30 位字母、数字、下划线或短横线"
                                        placeholder="例如 TECH" autocomplete="off" style="text-transform: uppercase;">
                                 <p class="field-error" th:if="${#fields.hasErrors('code')}" th:errors="*{code}">编码有误</p>
                                 <p class="field-hint">2–30 位字母、数字、下划线或短横线，字母自动转为大写。</p>
@@ -78,8 +79,8 @@
                                 </select>
                                 <p class="field-hint">须与负责人不同，在负责人缺位或回避时接手审批。</p>
                             </div>
-                            <div class="span-2" th:if="${editingId != null}" hidden
-                                 th:attr="data-approval-preview=@{/departments/{id}/impact(id=${editingId})}">
+                            <div class="span-2" data-lead-check hidden
+                                 th:attr="data-approval-preview=${editingId == null} ? null : @{/departments/{id}/impact(id=${editingId})}">
                                 <div class="section-note" role="status" aria-live="polite"></div>
                             </div>
                             <div class="form-field span-2">
@@ -104,6 +105,6 @@
     </div>
 </div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-<script th:if="${editingId != null}" th:src="@{/js/organization.js}"></script>
+<script th:src="@{/js/organization.js}"></script>
 </body>
 </html>

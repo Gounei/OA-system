@@ -51,7 +51,11 @@ async function check(browser, username, password) {
     assert.equal(await page.inputValue('#startDate'), '2028-05-16');
     await page.click('.request-page button[type=submit].btn-primary');
     await page.waitForSelector('.field-error:not([hidden])');
-    await visit('/applications');
+    await page.click(nav('/applications'));
+    await page.click('#discardApplication [value=cancel]');
+    assert.equal(await page.inputValue('#startDate'), '2028-05-16');
+    await page.click(nav('/applications'));
+    await visit('/applications', '#discardApplication [value=discard]');
     await visit('/tasks');
     assert.equal(await page.locator('#due').evaluate(select => !!select.tomselect), true);
     await page.click('#menuToggle');
@@ -59,6 +63,22 @@ async function check(browser, username, password) {
     await visit('/notifications', '.topbar a[href="/notifications"]');
     assert.ok(await page.locator('body.sidebar-folded').count());
     await page.click('#menuToggle');
+    if (username === 'admin') {
+        await page.locator('.mail-tabs a[href*="scope=received"]').click();
+        await page.waitForURL(url => url.searchParams.get('scope') === 'received');
+        const count = page.waitForResponse('**/api/notifications/unread-count');
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await (await count).finished();
+        assert.ok(await page.locator('[data-list-changed]').isHidden());
+        await page.locator('.mail-tabs a[href="/notifications"]').click();
+        await page.waitForURL(baseURL + '/notifications');
+        await page.locator('select[name=state]').evaluate(s => s.tomselect.setValue('unread'));
+        await page.fill('.mail-filters input[name=keyword]', '无结果筛选回归' + Date.now());
+        await page.click('.mail-filters button[type=submit]');
+        await page.locator('.empty-state a').filter({hasText: '清除筛选'}).click();
+        await page.waitForURL(baseURL + '/notifications');
+        assert.equal(await page.inputValue('.mail-filters select[name=state]'), 'all');
+    }
     await visit('/calendar');
     await visit('/todos');
     await visit('/dashboard');
@@ -115,6 +135,11 @@ async function check(browser, username, password) {
         await page.fill('#requestSearch', '王芳');
         await page.press('#requestSearch', 'Enter');
         await page.waitForURL(url => url.pathname === '/search' && url.searchParams.get('q') === '王芳');
+        await page.fill('#requestSearch', '尚未提交的关键词');
+        await page.click('.search-categories a[href*="type=people"]');
+        await page.waitForURL(url => url.searchParams.get('type') === 'people');
+        assert.equal(await page.inputValue('#requestSearch'), '王芳');
+        assert.equal(await page.inputValue('#searchTerm'), '王芳');
         await visit('/dashboard');
         await page.setViewportSize({width: 390, height: 844});
         await visit('/calendar', '.mobile-dock [href="/calendar"]');

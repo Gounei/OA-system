@@ -18,7 +18,8 @@
                 <input type="hidden" name="line" th:value="${item.index}">
                 <input type="hidden" name="version" th:if="${progress.seal}" th:value="${progress.version}">
                 <div class="form-field"><input name="reference" type="text" required maxlength="64"
-                     pattern="[0-9A-Za-z_\-]+" aria-label="批次编号" th:placeholder="${progress.seal ? '登记编号' : '收货批次编号'}"></div>
+                     pattern="[0-9A-Za-z_\-]+" data-pattern-message="编号只能包含字母、数字、下划线或短横线"
+                     th:aria-label="${progress.seal ? '登记编号' : '收货批次编号'}" th:placeholder="${progress.seal ? '登记编号' : '收货批次编号'}"></div>
                 <div class="form-field"><input name="quantity" type="number" min="1" th:max="${item.remaining()}" required aria-label="数量" placeholder="数量"></div>
                 <button class="btn btn-primary" th:text="${progress.seal ? '登记用印' : '确认收货'}"></button>
             </form>

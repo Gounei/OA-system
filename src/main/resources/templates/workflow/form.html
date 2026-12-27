@@ -74,7 +74,9 @@
                             <div>
                                 <div class="form-field route-threshold">
                                     <label for="threshold" th:text="|加审阈值 · ${flow.type.conditionLabel}|"></label>
-                                    <input type="text" th:field="*{threshold}" maxlength="13" inputmode="decimal" placeholder="留空使用固定流程">
+                                    <input type="text" th:field="*{threshold}" maxlength="13" placeholder="留空使用固定流程"
+                                           th:inputmode="${flow.type.requiresAmount() ? 'decimal' : 'numeric'}"
+                                           th:data-max-days="${flow.type.maxDays}" aria-describedby="thresholdHint">
                                     <p class="field-hint" id="thresholdHint" aria-live="polite" hidden></p>
                                 </div>
                                 <div id="stepEditor" hidden>
@@ -89,7 +91,7 @@
                                         <span class="step-index"></span>
                                         <input type="text" required maxlength="60" placeholder="节点名称" aria-label="节点名称">
                                         <select required aria-label="审批角色">
-                                            <option value="">选择审批角色</option>
+                                            <option value="">请选择审批角色</option>
                                             <option th:each="r : ${approverRoles}" th:text="${r.label}" th:value="${r.name()}"></option>
                                         </select>
                                         <div class="step-buttons">
@@ -98,11 +100,13 @@
                                             <button type="button" data-remove class="btn-icon danger" aria-label="删除节点" data-tip="删除节点"><svg class="icon-sm"><use href="/icons.svg#trash"></use></svg></button>
                                         </div>
                                         <div class="step-settings">
-                                            <select aria-label="审批方式" data-mode>
+                                            <select aria-label="审批方式" data-mode required>
+                                                <option value="">请选择审批方式</option>
                                                 <option value="ANY">单人审批</option>
                                                 <option value="ALL">全员会签</option>
                                             </select>
-                                            <select aria-label="适用路径" data-route>
+                                            <select aria-label="适用路径" data-route required>
+                                                <option value="">请选择适用路径</option>
                                                 <option value="BOTH">通用节点</option>
                                                 <option value="LOW">仅常规路径</option>
                                                 <option value="HIGH">仅加审路径</option>

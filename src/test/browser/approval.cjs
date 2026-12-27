@@ -111,7 +111,11 @@ async function checkWorkspace(owner, manager, finance) {
     await finance.locator('.todo-entry').filter({hasText: subject}).first().click();
     await finance.waitForURL(/payments\?keyword=/);
     const row = finance.locator('.payment-row').filter({ hasText: subject }).first();
+    await row.locator('[name=receipt]').fill('xx');
+    await row.locator('[name=receipt]').blur();
+    assert.match(await row.locator('.field-error').innerText(), /付款回执号/);
     await row.locator('[name=receipt]').fill('PAY-' + unique);
+    assert.ok(await row.locator('.field-error').isHidden());
     await row.locator('button').click();
     await finance.click('#confirmDialog button[value=confirm]');
     await finance.waitForURL('**/payments?paid=true');
@@ -215,6 +219,10 @@ async function checkCollaboration(browser, owner, manager, finance, admin) {
     await manager.goto(path);
     await manager.click('#collaboration details:first-child summary');
     await pick(manager, '#position', 'AFTER');
+    await manager.click('#position + .ts-wrapper .ts-control');
+    const choices = manager.locator('.ts-dropdown:visible [data-selectable]');
+    assert.deepEqual(await choices.evaluateAll(items => items.map(i => i.dataset.value)), ['BEFORE', 'AFTER']);
+    await manager.keyboard.press('Escape');
     await pick(manager, '#signer', '林晓雯');
     await manager.fill('#signReason', '请核实本次差旅的出勤记录。');
     await manager.click('#signerForm button[type=submit]');
@@ -763,8 +771,8 @@ async function checkEmployeeIsolation(browser, admin) {
     const save = '.form-main button[type=submit]';
     const open = async page => {
         await page.goto('/employees?keyword=finance2');
-        await page.locator('tbody tr').filter({hasText: '@finance2'}).locator('a[href$="/edit"]').click();
-        await page.waitForURL(/\/employees\/\d+\/edit$/);
+        await page.locator('tbody tr').filter({hasText: '@finance2'}).locator('a[href*="/edit"]').click();
+        await page.waitForURL(url => /^\/employees\/\d+\/edit$/.test(url.pathname));
     };
     const assign = async value => {
         await open(admin);

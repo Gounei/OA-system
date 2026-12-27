@@ -146,6 +146,9 @@ const FlowPage = (() => {
         for (const selector of ['#sidebar', '.topbar']) {
             sync(document.querySelector(selector), doc.querySelector(selector));
         }
+        // isEqualNode 只比较 HTML 属性，输入框中尚未提交的文字可能与本次查询不同。
+        const search = document.getElementById('requestSearch');
+        if (search && search.value !== search.defaultValue) search.value = search.defaultValue;
         const dock = document.querySelector('.mobile-dock');
         const next = doc.querySelector('.mobile-dock');
         if (next && dock) sync(dock, next);

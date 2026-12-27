@@ -6,6 +6,9 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
     const inputs = {to: $('mailTo'), cc: $('mailCc')};
     let draft, timer, busy = false, picking, chosen, matches = [], highlight = 0;
     const address = p => p.email.toLowerCase();
+    const maxRecipients = 50;
+    const limitMessage = '收件人和抄送人合计不能超过 ' + maxRecipients + ' 人';
+    const otherKind = kind => kind === 'to' ? 'cc' : 'to';
     const personName = p => p.name || p.email;
     let directoryRows = [], nextPage = 0, directoryVersion = 0, searchTimer, suggestionTimer, suggestionVersion = 0;
     const resolving = {};
@@ -112,7 +115,7 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
                 for (const key of ['to', 'cc']) {
                     if (!await acceptText(key)) {
                         inputs[key].focus();
-                        error('请核对收件人，从通讯录选择已开通邮箱的同事');
+                        if ($('mailEditError').hidden) error('请核对收件人，从通讯录选择已开通邮箱的同事');
                         return false;
                     }
                 }
@@ -245,16 +248,22 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
             input.placeholder = draft[kind].length ? '' : '姓名或邮箱';
         }
     }
-    function add(kind, people) {
-        const other = kind === 'to' ? 'cc' : 'to';
-        for (const person of people) {
-            draft[other] = draft[other].filter(p => address(p) !== address(person));
-            if (!draft[kind].some(p => address(p) === address(person))) draft[kind].push(person);
+    function add(kind, people, replace = false) {
+        const other = otherKind(kind);
+        const chosen = new Map((replace ? [] : draft[kind]).map(p => [address(p), p]));
+        for (const person of people) chosen.set(address(person), person);
+        const remaining = draft[other].filter(p => !chosen.has(address(p)));
+        if (chosen.size + remaining.length > maxRecipients) {
+            error(limitMessage);
+            return false;
         }
+        draft[kind] = [...chosen.values()];
+        draft[other] = remaining;
         inputs[kind].value = '';
         suggestions.hidden = true;
         renderTags();
         changed();
+        return true;
     }
     // 失焦与点击发送通常会连续触发。复用同一份解析请求，避免重复写入或串到下一封草稿。
     function acceptText(kind) {
@@ -263,10 +272,13 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
         const pending = resolving[kind];
         if (pending?.editing === editing && pending.value === value) return pending.task;
         const terms = value.split(/[,;，；、\s]+/).filter(Boolean);
+        if (terms.length > maxRecipients) {
+            error(limitMessage);
+            return false;
+        }
         const task = request('contacts/resolve', 'POST', terms).then(people => {
             if (signal.aborted || draft !== editing || value !== input.value.trim()) return false;
-            add(kind, people);
-            return true;
+            return add(kind, people);
         }).catch(() => false).finally(() => {
             if (resolving[kind]?.task === task) delete resolving[kind];
         });
@@ -310,6 +322,7 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
     for (const [kind, input] of Object.entries(inputs)) {
         input.oninput = e => {
             if (e.isComposing) return;
+            error();
             $('mailSaveState').textContent = '';
             if (/[,;，；、\s]$/.test(input.value)) {
                 suggestions.hidden = true;
@@ -337,7 +350,7 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
                 e.preventDefault();
                 if (!suggestions.hidden && matches.length) add(kind, [matches[highlight]]);
                 else Promise.resolve(acceptText(kind)).then(valid => {
-                    if (!valid && document.activeElement === input) error('请从通讯录选择同事');
+                    if (!valid && document.activeElement === input && $('mailEditError').hidden) error('请从通讯录选择同事');
                 });
             } else if (e.key === 'Backspace' && !input.value && draft[kind].length) {
                 draft[kind].pop();
@@ -347,7 +360,20 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
         };
     }
 
-    function openPicker(kind) {
+    async function openPicker(kind) {
+        if (!draft || busy || validating) return;
+        // 点击选人会先触发输入框失焦。两个栏位都解析完成后，才能快照已选名单。
+        validating = true;
+        try {
+            for (const key of ['to', 'cc']) {
+                if (!await acceptText(key) && inputs[key].value.trim()) {
+                    if ($('mailEditError').hidden) error('请核对已输入的姓名或邮箱');
+                    inputs[key].focus();
+                    return;
+                }
+            }
+        } finally { validating = false; }
+        if (signal.aborted || !draft || box.classList.contains('minimized')) return;
         picking = kind;
         chosen = new Map(draft[kind].map(p => [address(p), p]));
         $('mailPickTitle').textContent = kind === 'to' ? '选择收件人' : '选择抄送人';
@@ -387,6 +413,9 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
 
     function renderDirectory() {
         $('mailSelectedCount').textContent = chosen.size;
+        const other = new Set(draft[otherKind(picking)].map(address));
+        const full = new Set([...other, ...chosen.keys()]).size >= maxRecipients;
+        $('mailLimit').hidden = !full;
         const options = $('mailOptions'), selected = $('mailChosen');
         const scroll = options.scrollTop;
         options.replaceChildren();
@@ -401,6 +430,7 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
             const input = element('input');
             input.type = 'checkbox';
             input.checked = chosen.has(address(p));
+            input.disabled = full && !input.checked && !other.has(address(p));
             input.onchange = () => {
                 if (input.checked) chosen.set(address(p), p);
                 else chosen.delete(address(p));
@@ -488,9 +518,7 @@ function createMailComposer({$, state, request, toast, icon, element, size, full
     };
     $('mailPickClose').onclick = $('mailPickCancel').onclick = () => picker.close();
     $('mailPickDone').onclick = () => {
-        draft[picking] = [];
-        add(picking, Array.from(chosen.values()));
-        picker.close();
+        if (add(picking, chosen.values(), true)) picker.close();
     };
     $('mailClose').onclick = $('mailSave').onclick = () => complete('save');
     $('mailDiscard').onclick = () => complete('discard');

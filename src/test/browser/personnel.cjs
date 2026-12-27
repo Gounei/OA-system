@@ -56,11 +56,12 @@ async function record(operator, name) {
 
 async function assignment(operator, name, department, role) {
     const row = await record(operator, name);
-    await row.locator('a[href$="/edit"]').click();
+    await row.locator('a[href*="/edit"]').click();
     await operator.getByRole('link', {name: '任职与权限'}).click();
     await pick(operator, '#departmentId', department);
     await pick(operator, '#role', role);
     await saved(operator);
+    assert.equal(await operator.inputValue('#keyword'), name);
 }
 
 async function disable(operator, name) {
@@ -70,6 +71,15 @@ async function disable(operator, name) {
     await operator.click(save);
     await saved(operator, confirm);
     assert.match(await operator.innerText('.flash-success'), /账号已停用/);
+    assert.equal(await operator.inputValue('#keyword'), name);
+}
+
+async function checkLeadConflict(operator) {
+    await pick(operator, '#delegateId', '周启航');
+    assert.ok(await operator.isDisabled(save));
+    assert.match(await operator.innerText('[data-lead-check]'), /不能为同一人/);
+    await pick(operator, '#delegateId', '赵文博');
+    assert.ok(await operator.isEnabled(save));
 }
 
 async function expired(page) {
@@ -92,10 +102,11 @@ async function exercise(browser, actor, password) {
     await operator.fill('#code', 'ORG_' + id);
     await pick(operator, '#parentId', '技术部');
     await pick(operator, '#managerId', '周启航');
-    await pick(operator, '#delegateId', '赵文博');
+    await checkLeadConflict(operator);
     await saved(operator);
     const unit = operator.locator('.org-unit').filter({hasText: team});
     await unit.locator('a[href$="/edit"]').click();
+    await checkLeadConflict(operator);
     await pick(operator, '#parentId', '产品部');
     await operator.fill('#description', '组织调整回归');
     await saved(operator);
@@ -114,11 +125,16 @@ async function exercise(browser, actor, password) {
     assert.equal((await employee.request.get('/employees')).status(), 403);
     assert.equal((await employee.request.get('/departments')).status(), 403);
 
-    const profile = await record(operator, name);
-    await profile.locator('a[href$="/edit"]').click();
+    const filters = new URLSearchParams({keyword: name, role: 'EMPLOYEE', enabled: 'true'});
+    await operator.goto('/employees?' + filters);
+    await operator.locator('tbody .table-actions a[href*="/edit"]').first().click();
+    await operator.click('.form-actions a');
+    await operator.waitForURL(baseURL + '/employees?' + filters);
+    await operator.locator('tbody .table-actions a[href*="/edit"]').first().click();
     await operator.fill('#fullName', '调整后员工');
     await operator.fill('#phone', '13888880000');
     await saved(operator);
+    assert.equal(new URL(operator.url()).searchParams.toString(), filters.toString());
     await employee.goto('/profile');
     assert.equal(await employee.textContent('.account-label strong'), '调整后员工');
     assert.equal(await employee.innerText('.profile-name'), '调整后员工');
@@ -169,7 +185,7 @@ async function exercise(browser, actor, password) {
     assert.equal(await unit.count(), 0);
 
     const admin = await record(operator, 'admin');
-    assert.equal(await admin.locator('a[href$="/edit"]').count(), actor === 'hr' ? 0 : 1);
+    assert.equal(await admin.locator('a[href*="/edit"]').count(), actor === 'hr' ? 0 : 1);
     assert.equal((await operator.request.get('/audit')).status(), actor === 'hr' ? 403 : 200);
     await employee.context().close();
     await operator.context().close();

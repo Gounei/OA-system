@@ -21,7 +21,7 @@
 <div th:fragment="dateField(key, caption)" class="form-field">
     <label th:for="${key}"><span th:text="${caption}">开始日期</span> <span class="required-mark">*</span></label>
     <div class="date-control">
-        <input type="date" th:field="*{__${key}__}" th:errorclass="is-invalid" required aria-describedby="duration">
+        <input th:type="${#fields.hasErrors(key) ? 'text' : 'date'}" th:field="*{__${key}__}" th:errorclass="is-invalid" required aria-describedby="duration">
         <span class="date-picker" hidden>
             <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#calendar"></use></svg>
             <input type="date" tabindex="-1" th:aria-label="|选择${caption}|">
@@ -40,7 +40,7 @@
     <label for="amount"><span th:text="${label}">申请金额</span>（元）<span class="required-mark">*</span></label>
     <div class="money-control">
         <span aria-hidden="true">¥</span>
-        <input type="number" id="amount" th:field="*{amount}" th:errorclass="is-invalid" step="0.01" min="0.01"
+        <input th:type="${#fields.hasErrors('amount') ? 'text' : 'number'}" id="amount" th:field="*{amount}" th:errorclass="is-invalid" step="0.01" min="0.01"
                max="9999999999.99" inputmode="decimal" placeholder="0.00" required aria-describedby="amountHint">
     </div>
     <p class="field-error" th:errors="*{amount}"></p>

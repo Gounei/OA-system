@@ -81,6 +81,10 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, JpaSp
     org.springframework.data.domain.Slice<Employee> candidates(Long dept, String term, List<Long> exclude, Pageable page);
 
     @EntityGraph(attributePaths = "department")
+    @Query(DIRECTORY + " and e.id in :ids and e.id not in :exclude" + DIRECTORY_ORDER)
+    org.springframework.data.domain.Slice<Employee> selectedCandidates(List<Long> ids, String term, List<Long> exclude, Pageable page);
+
+    @EntityGraph(attributePaths = "department")
     List<Employee> findByEnabledTrueAndIdInAndIdNot(List<Long> ids, Long actor);
 
     interface Unit {

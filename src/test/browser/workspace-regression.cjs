@@ -62,6 +62,10 @@ async function work(owner, manager) {
     const box = 'textarea[name=note]';
     await owner.goto('/tasks/new?date=' + day);
     await owner.fill('#title', title);
+    await owner.fill('#dueDate', '2000-01-01');
+    assert.match(await owner.locator('#dueTime').evaluate(el => el.validationMessage), /截止时间须晚于/);
+    await owner.fill('#dueDate', day);
+    assert.ok(await owner.locator('#dueTime').evaluate(el => el.validity.valid));
     await select(owner, '#assigneeId', '周启航');
     await owner.click('.work-editor button[type=submit]');
     await owner.waitForURL(/\/tasks\/\d+$/);
@@ -268,7 +272,17 @@ async function guests(owner) {
     await owner.click('#onlySelected');
     assert.equal(await owner.locator('#peopleRows input:checked').count(), 2);
     await owner.fill('#findPeople', '王芳');
+    await owner.locator('#peopleRows input:checked').waitFor();
     assert.equal(await owner.locator('#peopleRows label').count(), 1);
+    const byEmail = owner.waitForResponse(r => {
+        const url = new URL(r.url());
+        return url.pathname === '/api/people' && url.searchParams.has('include') && url.searchParams.get('q') === '@';
+    });
+    await owner.fill('#findPeople', '@');
+    const selected = await (await byEmail).json();
+    assert.equal(selected.items.length, 2);
+    assert.ok(selected.items.every(p => !('email' in p)));
+    await owner.locator('#peopleRows input:checked').nth(1).waitFor();
     await owner.click('#applyPeople');
     assert.equal(await owner.locator('#chosenPeople button').count(), 2);
     assert.match(await owner.innerText('#slotSummary'), /共 3 人/);
@@ -277,6 +291,62 @@ async function guests(owner) {
     await owner.locator('#peopleRows label').first().click();
     await owner.click('#cancelPeople');
     assert.equal(await owner.locator('#chosenPeople button').count(), 2);
+}
+
+async function validateForms(owner) {
+    const valid = selector => owner.locator(selector).evaluate(el => el.validity.valid);
+    await owner.goto('/contacts/new?group=upstream');
+    for (const [field, value] of [['#direction', 'downstream'], ['#visibility', 'COMPANY']]) {
+        await select(owner, field, value);
+        assert.ok(await owner.locator(field).evaluate(el => el.required && !el.tomselect.options['']));
+    }
+    assert.ok(!await valid('#phone'));
+    await owner.fill('#email', 'test@example.org');
+    assert.ok(await valid('#phone'));
+    await owner.fill('#phone', '123abc');
+    assert.ok(!await valid('#phone'));
+    await owner.fill('#phone', '+86 123-456');
+    await owner.fill('#email', 'user@test');
+    assert.ok(!await valid('#email'));
+    await owner.fill('#email', '');
+    assert.ok(await valid('#phone') && await valid('#email'));
+
+    await owner.goto('/calendar/new?date=2000-01-01');
+    assert.ok(await valid('#endTime'), '允许补记个人日程');
+    await owner.click('#openPeople');
+    await owner.locator('#peopleRows label').first().click();
+    await owner.click('#applyPeople');
+    assert.ok(!await valid('#endTime'));
+    await owner.locator('.switch-track').click();
+    assert.ok(!await valid('#endDate'));
+    await owner.click('#chosenPeople button');
+    assert.ok(await valid('#endDate'));
+
+    await owner.goto('/calendar/new?meeting=true&date=' + day);
+    assert.ok(!await valid('#location'));
+    await owner.fill('#endTime', '09:00');
+    assert.ok(!await valid('#endTime'));
+    await owner.fill('#endTime', '10:00');
+    assert.ok(await valid('#endTime'));
+    const small = owner.locator('#roomList button').filter({hasText: '· 6 人'}).first();
+    await small.click();
+    assert.ok(await valid('#location'));
+    await owner.click('#openPeople');
+    for (let i = 0; i < 6; i++) await owner.locator('#peopleRows label').nth(i).click();
+    await owner.click('#applyPeople');
+    assert.ok(await small.isDisabled());
+    assert.ok(!await valid('#roomId'));
+    const disabled = () => owner.locator('#roomId').evaluate(el => !!el.tomselect.options[el.value].disabled);
+    assert.ok(await disabled());
+    await owner.locator('#roomId + .ts-wrapper .ts-control').focus();
+    await owner.keyboard.press('Enter');
+    await owner.locator('.ts-dropdown:visible .option.active[data-selectable]').waitFor();
+    await owner.keyboard.press('Escape');
+    await owner.locator('#chosenPeople button').first().click();
+    await owner.locator('#roomList button.chosen:enabled').waitFor();
+    assert.ok(!await disabled());
+    assert.ok(await valid('#roomId'));
+    console.log('PASS 联系方式、日程与会议时间、地点和会议室容量联动校验');
 }
 
 async function rooms(owner, admin, hr) {
@@ -330,6 +400,8 @@ async function rooms(owner, admin, hr) {
         el.tomselect.setValue([...el.options].find(o => o.textContent.includes(name)).value);
     }, updated);
     await suggest.locator('#slotHint.conflicting').waitFor();
+    assert.ok(await suggest.locator('#roomId').evaluate(el =>
+        !el.validity.valid && el.tomselect.options[el.value].disabled));
     // 日期失焦时按钮不能在按下和松开之间消失。只发一次真实鼠标点击，避免自动重试掩盖首击丢失。
     await suggest.focus('#endDate');
     const findTimes = suggest.locator('#suggestTimes');
@@ -351,6 +423,8 @@ async function rooms(owner, admin, hr) {
     const chosen = await slot.textContent();
     await slot.click();
     await suggest.locator('#slotHint:not(.conflicting)').waitFor();
+    assert.ok(await suggest.locator('#roomId').evaluate(el =>
+        el.validity.valid && !el.tomselect.options[el.value].disabled));
     const start = await suggest.inputValue('#startTime');
     assert.ok(chosen.includes(start) && chosen.includes(await suggest.inputValue('#endTime')));
     assert.notEqual((await suggest.inputValue('#startDate')) + start, day + '09:00');
@@ -387,6 +461,7 @@ async function rooms(owner, admin, hr) {
             login(browser, 'zhangwei', '123456'), login(browser, 'manager', 'manager123'),
             login(browser, 'hr', 'hr123'), login(browser, 'admin', 'admin123')
         ]);
+        await validateForms(owner);
         await work(owner, manager);
         await notices(owner, hr);
         await month(owner);

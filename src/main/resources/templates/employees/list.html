@@ -18,7 +18,7 @@
                     <h1 class="page-title">员工管理</h1>
                 </div>
                 <div class="page-actions">
-                    <a class="btn btn-primary" th:href="@{/employees/new}">
+                    <a class="btn btn-primary" th:href="${origin.formUrl(null, 'new')}">
                         <svg class="icon"><use href="/icons.svg#plus"></use></svg>
                         新增员工
                     </a>
@@ -112,27 +112,25 @@
                             <td>
                                 <div class="table-actions"
                                      th:if="${loginUser.role.name() == 'ADMIN' or emp.role.name() != 'ADMIN'}">
-                                    <a class="btn btn-secondary btn-sm" th:href="@{/employees/{id}/edit(id=${emp.id})}">
+                                    <a class="btn btn-secondary btn-sm" th:href="${origin.formUrl(emp.id, 'edit')}">
                                         <svg class="icon-sm"><use href="/icons.svg#edit"></use></svg>
                                         编辑
                                     </a>
-                                    <form th:if="${emp.id != loginUser.id}" th:action="@{/employees/{id}/reset-password(id=${emp.id})}" method="post"
+                                    <form th:if="${emp.id != loginUser.id}" th:action="${origin.formUrl(emp.id, 'reset-password')}" method="post"
                                           data-action="重置密码" th:attr="data-confirm=|为「${emp.fullName}」生成临时密码？原密码将失效，所有设备将退出登录。|">
-                                        <input type="hidden" name="page" th:value="${employees.number}">
                                         <input type="hidden" name="revision" th:value="${emp.revision}">
                                         <button type="submit" class="btn-icon" data-tip="重置密码" aria-label="重置密码">
                                             <svg class="icon-sm"><use href="/icons.svg#key"></use></svg>
                                         </button>
                                     </form>
                                     <a th:if="${emp.id != loginUser.id and emp.enabled}"
-                                       th:href="@{/employees/{id}/toggle(id=${emp.id},page=${employees.number})}"
+                                       th:href="${origin.formUrl(emp.id, 'toggle')}"
                                        class="btn-icon danger" data-action="停用账号" data-tip="停用账号" aria-label="停用账号">
                                         <svg class="icon-sm"><use href="/icons.svg#lock"></use></svg>
                                     </a>
                                     <form th:if="${emp.id != loginUser.id and !emp.enabled}"
-                                          th:action="@{/employees/{id}/toggle(id=${emp.id})}" method="post"
+                                          th:action="${origin.formUrl(emp.id, 'toggle')}" method="post"
                                           data-action="启用账号" data-safe="true" th:attr="data-confirm=|确认重新启用员工「${emp.fullName}」的账号吗？|">
-                                        <input type="hidden" name="page" th:value="${employees.number}">
                                         <input type="hidden" name="revision" th:value="${emp.revision}">
                                         <input type="hidden" name="expectedEnabled" value="false">
                                         <button type="submit" class="btn-icon" data-tip="启用账号" aria-label="启用账号">
@@ -148,7 +146,7 @@
                                 <div class="empty-state">
                                     <span class="empty-icon"><svg class="icon"><use href="/icons.svg#users"></use></svg></span>
                                     <h3>没有符合条件的员工</h3>
-                                    <a class="btn btn-primary btn-sm" th:href="@{/employees/new}">新增员工</a>
+                                    <a class="btn btn-primary btn-sm" th:href="${origin.formUrl(null, 'new')}">新增员工</a>
                                 </div>
                             </td>
                         </tr>
@@ -160,18 +158,18 @@
                     <span class="page-info" th:text="'第 ' + ${employees.number + 1} + ' / ' + ${employees.totalPages} + ' 页 · 共 ' + ${employees.totalElements} + ' 位员工'">共 0 位员工</span>
                     <div class="page-links">
                         <a class="page-link" th:if="${employees.hasPrevious()}"
-                           th:href="@{/employees(keyword=${keyword}, role=${selectedRole}, departmentId=${selectedDepartmentId}, enabled=${selectedEnabled}, page=${employees.number - 1})}"
+                           th:href="${origin.listUrl(employees.number - 1)}"
                            aria-label="上一页"><svg class="icon"><use href="/icons.svg#chevron-left"></use></svg></a>
                         <span class="page-link is-disabled" th:if="${!employees.hasPrevious()}" aria-hidden="true">
                             <svg class="icon"><use href="/icons.svg#chevron-left"></use></svg>
                         </span>
                         <th:block th:each="i : ${pageNumbers}">
                             <a class="page-link" th:classappend="${i == employees.number} ? ' is-current' : ''"
-                               th:href="@{/employees(keyword=${keyword}, role=${selectedRole}, departmentId=${selectedDepartmentId}, enabled=${selectedEnabled}, page=${i})}"
+                               th:href="${origin.listUrl(i)}"
                                th:text="${i + 1}">1</a>
                         </th:block>
                         <a class="page-link" th:if="${employees.hasNext()}"
-                           th:href="@{/employees(keyword=${keyword}, role=${selectedRole}, departmentId=${selectedDepartmentId}, enabled=${selectedEnabled}, page=${employees.number + 1})}"
+                           th:href="${origin.listUrl(employees.number + 1)}"
                            aria-label="下一页"><svg class="icon"><use href="/icons.svg#chevron-right"></use></svg></a>
                         <span class="page-link is-disabled" th:if="${!employees.hasNext()}" aria-hidden="true">
                             <svg class="icon"><use href="/icons.svg#chevron-right"></use></svg>

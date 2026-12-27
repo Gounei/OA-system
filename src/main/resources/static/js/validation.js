@@ -25,9 +25,7 @@
         }
         if (repeatsCurrentPassword(field)) return '新密码不能与原密码相同';
         if (state.typeMismatch) return '请输入正确的邮箱地址';
-        if (state.patternMismatch) return field.id === 'code'
-            ? '部门编码需为 2–30 位字母、数字、下划线或短横线'
-            : '账号需为 3–30 位字母、数字、点、下划线或短横线';
+        if (state.patternMismatch) return field.dataset.patternMessage || '请检查' + label + '的格式';
         if (state.tooShort || (field.value && field.minLength > field.value.length)) {
             return label + '至少需要 ' + field.minLength + ' 个字符';
         }
@@ -98,9 +96,15 @@
 
     function refresh(event) {
         const field = event.target;
-        if (!field.form || !field.willValidate || !field.matches('input, textarea, select')) return;
+        if (!field.form || !field.matches('input, textarea, select')) return;
+        if (!field.willValidate) {
+            // 手填金额切为自动合计等场景，不再沿用原字段的报错。
+            if (event.type === 'change' || event.type === 'validitychange') show(field, '');
+            return;
+        }
         const leftField = event.type === 'focusout' && field.value && !event.relatedTarget?.matches('button[type=submit]');
-        const invalidDate = event.type === 'validitychange' && field.value.length === 10 && !field.validity.valid;
+        const invalidDate = event.type === 'validitychange' && field.closest('.date-control')
+            && field.value.length === 10 && !field.validity.valid;
         if (errors.has(field) || field.classList.contains('is-invalid') || leftField || invalidDate
                 || repeatsCurrentPassword(field)) {
             show(field, message(field));

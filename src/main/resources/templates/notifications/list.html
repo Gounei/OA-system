@@ -128,13 +128,10 @@
                 <div class="empty-state" th:if="${notifications.empty}">
                     <th:block th:if="${filtered}">
                         <h3>没有符合条件的消息</h3>
-                        <a class="panel-link" th:href="${archive} ? @{/notifications(scope=${scope})} : @{/notifications(state=${filter.state})}">清除筛选</a>
+                        <a class="panel-link" th:href="${archive} ? @{/notifications(scope=${scope})} : @{/notifications}">清除筛选</a>
                     </th:block>
                     <h3 th:if="${!filtered and archive}" th:text="${scope == 'sent' ? '还没有发布过公告或制度' : '暂时没有收到公告或制度'}"></h3>
-                    <th:block th:if="${!filtered and !archive}">
-                        <h3 th:text="${filter.state == 'unread' ? '没有未读消息' : (filter.state == 'read' ? '还没有已读消息' : '暂时没有消息')}"></h3>
-                        <a class="panel-link" th:if="${filter.state != 'all'}" th:href="@{/notifications}">查看全部消息</a>
-                    </th:block>
+                    <h3 th:if="${!filtered and !archive}">暂时没有消息</h3>
                 </div>
                 <nav class="pagination" aria-label="消息分页" th:if="${!notifications.empty}"
                      th:with="state=${archive ? inbox.state : filter.state},kind=${archive ? inbox.kind : null},type=${archive ? null : filter.type}">
