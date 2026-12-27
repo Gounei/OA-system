@@ -10,36 +10,62 @@ const FlowUI = (() => {
         return page;
     }
 
-    function directoryOptions(select) {
+    function directoryOptions(select, plugins) {
+        const single = !select.multiple;
+        const controller = new AbortController();
         let failed = false;
+        let matchedQuery = '';
+        const matches = new Set();
+        const urlFor = (q, page) => '/api/people?' + new URLSearchParams({
+            q, page, ...(single && {self: true}), ...(select.dataset.exclude && {exclude: select.dataset.exclude})
+        });
         return {
-            plugins: {remove_button: {title: '移除'}, virtual_scroll: {}},
-            preload: 'focus', maxOptions: null, searchField: [], shouldLoad: () => true,
-            firstUrl: q => '/api/people?' + new URLSearchParams({
-                q, page: '0', ...(select.dataset.exclude && {exclude: select.dataset.exclude})
-            }),
+            plugins: single ? [...plugins, 'virtual_scroll'] : {remove_button: {title: '移除'}, virtual_scroll: {}},
+            preload: single ? false : 'focus', maxOptions: null, searchField: [],
+            shouldLoad: query => !single || query.length > 0,
+            onInitialize() {
+                this.on('destroy', () => controller.abort());
+                if (single) {
+                    // 首屏已由模板渲染，立即让虚拟滚动记录默认项，避免首个按键取消初始加载。
+                    this.setNextUrl('', urlFor('', 1));
+                    this.loadCallback([]);
+                }
+            },
+            // 单选保留首屏和已选人员。输入关键词后，只显示服务端命中的 ID。
+            ...(single && {score: q => item => matchedQuery === q && matches.has(item.value) ? 1 : 0}),
+            firstUrl: q => urlFor(q, 0),
             async load(query, done) {
+                if (controller.signal.aborted) return;
                 const url = new URL(this.getUrl(query), location.href);
+                const index = Number(url.searchParams.get('page'));
                 try {
-                    const page = await people(url);
+                    const page = await people(url, controller.signal);
                     if (!select.isConnected) return;
-                    failed = false;
-                    if (page.more) {
-                        url.searchParams.set('page', Number(url.searchParams.get('page')) + 1);
-                        this.setNextUrl(query, url.href);
+                    if (query === this.lastValue) failed = false;
+                    if (page.more) this.setNextUrl(query, urlFor(query, index + 1));
+                    if (single && query === this.lastValue) {
+                        if (index === 0) matches.clear();
+                        matchedQuery = query;
+                        page.items.forEach(p => matches.add(String(p.id)));
                     }
-                    done(page.items.map(p => ({value: String(p.id), text: [p.name, p.unit, p.code].filter(Boolean).join(' · ')})));
+                    done(page.items.map(p => ({
+                        value: String(p.id), text: [p.name, p.unit, p.code].filter(Boolean).join(' · ')
+                            + (select.name === 'assigneeId' && p.id === page.actor ? '（我）' : '')
+                    })));
                 } catch {
                     if (!select.isConnected) return;
-                    failed = true;
-                    this.setNextUrl(query, url.href);
-                    done();
+                    // 失败时停止自动翻页，用户修改搜索词或重新展开后再请求。
+                    if (query === this.lastValue) {
+                        failed = true;
+                        this.clearPagination();
+                    }
+                    done([]);
                 }
             },
             render: {
-                loading_more: () => '<div>继续滚动加载更多</div>',
-                no_more_results: () => '<div></div>',
-                no_results: () => failed ? '<div>查询失败，请重试</div>' : '<div>没有匹配的员工</div>'
+                loading_more: () => single ? null : '<div>继续滚动加载更多</div>',
+                no_more_results: () => null,
+                no_results: () => failed ? '<div class="no-results">查询失败，请重试</div>' : '<div class="no-results">没有匹配的员工</div>'
             }
         };
     }
@@ -73,7 +99,8 @@ const FlowUI = (() => {
             maxOptions: null,
             refreshThrottle: 0,
             dropdownParent: 'body',
-            render: { no_results: () => '<div class="no-results">没有匹配的选项</div>' }
+            render: { no_results: () => '<div class="no-results">没有匹配的选项</div>' },
+            ...(select.hasAttribute('data-directory') && directoryOptions(select, plugins))
         });
         // 组件会移动原生 option。仅同步外部修改的值，避免 change_listener 按新 DOM 顺序重建选项。
         function syncValue() {

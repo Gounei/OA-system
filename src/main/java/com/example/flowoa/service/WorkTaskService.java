@@ -13,10 +13,13 @@ import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.SliceImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.flowoa.domain.*;
+import com.example.flowoa.dto.EmployeeChoice;
 import com.example.flowoa.dto.WorkTaskForm;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.EmployeeRepository;
@@ -46,7 +49,7 @@ public class WorkTaskService {
 
     public record Action(Long id, String title, String owner, LocalDateTime dueAt, String status) {}
     public record Detail(WorkTask task, boolean creator, boolean mine, WorkTaskSources.Origin origin,
-                         List<WorkTaskSources.Person> people, Page<WorkTaskLog> history) {}
+                         Slice<EmployeeChoice> people, Page<WorkTaskLog> history) {}
 
     public List<Action> meetingActions(Long meetingId, Long actorId) {
         return tasks.actions(meetingId, actorId).stream()
@@ -89,7 +92,7 @@ public class WorkTaskService {
         var origin = sources.existing(task, actor, false);
         var history = logs.findByTaskIdOrderByIdDesc(id, PageRequest.of(Math.clamp(page, 0, 1000000), 20));
         return new Detail(task, creator, mine, origin,
-                creator && task.isActive() ? sources.choices(origin, task.getAssignee().getId()) : List.of(), history);
+                creator && task.isActive() ? sources.choices(origin, task.getAssignee().getId()) : new SliceImpl<>(List.of()), history);
     }
 
     @Transactional

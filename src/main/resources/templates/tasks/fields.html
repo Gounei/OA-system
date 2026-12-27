@@ -4,9 +4,9 @@
 <th:block th:fragment="assignment">
     <div class="form-field">
         <label for="assigneeId">负责人 <span class="required-mark">*</span></label>
-        <select th:field="*{assigneeId}" required>
+        <select th:field="*{assigneeId}" th:attr="data-directory=${people.hasNext() ? 'single' : null}" required>
             <option th:each="p : ${people}" th:value="${p.id}"
-                    th:text="|${p.name} · ${p.department} · ${p.code}${p.id == loginUser.id ? '（我）' : ''}|"></option>
+                    th:text="|${p.name} · ${p.unit} · ${p.code}${p.id == loginUser.id ? '（我）' : ''}|"></option>
         </select>
     </div>
     <div class="request-period">

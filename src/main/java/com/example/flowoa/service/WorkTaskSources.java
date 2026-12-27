@@ -1,14 +1,19 @@
 package com.example.flowoa.service;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.SliceImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.flowoa.domain.*;
+import com.example.flowoa.dto.EmployeeChoice;
 import com.example.flowoa.dto.WorkTaskForm;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.*;
@@ -35,21 +40,25 @@ public class WorkTaskSources {
     public record Origin(String label, String url, String suggestion, Set<Long> allowed) {
         boolean permits(Long employeeId) { return allowed == null || allowed.contains(employeeId); }
     }
-    public record Person(Long id, String name, String department, String code) {}
-    public record Editor(Origin origin, List<Person> people) {}
+    public record Editor(Origin origin, Slice<EmployeeChoice> people) {}
 
     public Editor editor(Long actor, WorkTaskForm form) {
         Origin origin = verify(actor, form.getMeetingId(), form.getMessageId(), form.getApplicationId(), false);
-        return new Editor(origin, choices(origin));
+        return new Editor(origin, choices(origin, origin.allowed() == null ? form.getAssigneeId() : null));
     }
 
-    List<Person> choices(Origin origin) {
-        return choices(origin, null);
-    }
-
-    List<Person> choices(Origin origin, Long current) {
-        return employees.directory().stream().filter(e -> origin.permits(e.getId()) || e.getId().equals(current))
-                .map(e -> new Person(e.getId(), e.getFullName(), e.getDepartment().getName(), e.getEmployeeNo())).toList();
+    Slice<EmployeeChoice> choices(Origin origin, Long current) {
+        if (origin.allowed() != null) {
+            // 只有已保存的负责人能在退出会议后继续回显，不能凭表单参数扩大候选范围。
+            var allowed = new HashSet<>(origin.allowed());
+            if (current != null) allowed.add(current);
+            return new SliceImpl<>(employees.choicesFor(allowed));
+        }
+        var page = employees.firstChoices();
+        if (current == null || !page.hasNext() || page.stream().anyMatch(p -> current.equals(p.id()))) return page;
+        var choices = new ArrayList<>(employees.choicesFor(List.of(current)));
+        choices.addAll(page.getContent());
+        return new SliceImpl<>(choices, page.getPageable(), true);
     }
 
     // 提交时从业务表重新确定可指派范围，不接受浏览器传入的来源名称、链接或可见名单。
@@ -71,7 +80,7 @@ public class WorkTaskSources {
     }
 
     private Origin meeting(CalendarEvent event) {
-        var ids = new java.util.HashSet<Long>();
+        var ids = new HashSet<Long>();
         ids.add(event.getOrganizer().getId());
         guests.findByEventIdOrderById(event.getId()).stream()
                 .filter(g -> !"DECLINED".equals(g.getResponse())).forEach(g -> ids.add(g.getEmployee().getId()));

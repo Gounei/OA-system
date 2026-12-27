@@ -146,9 +146,9 @@
                             <p class="field-hint">试算不会发布流程。</p>
                             <div class="form-field">
                                 <label for="person">申请人</label>
-                                <select name="employeeId" id="person">
+                                <select name="employeeId" id="person" th:attr="data-directory=${people.hasNext() ? 'single' : null}">
                                     <option value="">选择申请人</option>
-                                    <option th:each="p : ${people}" th:value="${p.id}" th:text="|${p.fullName} · ${p.department.name} · ${p.employeeNo}|"></option>
+                                    <option th:each="p : ${people}" th:value="${p.id}" th:text="|${p.name} · ${p.unit} · ${p.code}|"></option>
                                 </select>
                             </div>
                             <div class="form-field" id="trialCondition">

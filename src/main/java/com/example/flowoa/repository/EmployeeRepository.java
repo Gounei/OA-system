@@ -1,11 +1,14 @@
 package com.example.flowoa.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Lock;
@@ -15,6 +18,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.Role;
+import com.example.flowoa.dto.EmployeeChoice;
 
 public interface EmployeeRepository extends JpaRepository<Employee, Long>, JpaSpecificationExecutor<Employee> {
 
@@ -65,12 +69,12 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, JpaSp
     @Query("select e from Employee e join fetch e.department where e.enabled = true order by e.fullName, e.id")
     List<Employee> directory();
 
-    String DIRECTORY = """
-            select e from Employee e where e.enabled = true
-              and (lower(e.fullName) like :term escape '!' or lower(e.employeeNo) like :term escape '!'
+    String MATCH = """
+            (lower(e.fullName) like :term escape '!' or lower(e.employeeNo) like :term escape '!'
                or lower(e.position) like :term escape '!' or lower(e.department.name) like :term escape '!'
                or lower(e.email) like :term escape '!')
             """;
+    String DIRECTORY = "select e from Employee e where e.enabled = true and " + MATCH;
     String DIRECTORY_ORDER = " order by e.department.id, e.fullName, e.id";
 
     @EntityGraph(attributePaths = "department")
@@ -81,13 +85,27 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, JpaSp
     @Query(DIRECTORY + " and e.department.id in :departments" + DIRECTORY_ORDER)
     Page<Employee> colleaguesIn(List<Long> departments, String term, Pageable page);
 
-    @EntityGraph(attributePaths = "department")
-    @Query(DIRECTORY + " and (:dept is null or e.department.id = :dept) and e.id not in :exclude" + DIRECTORY_ORDER)
-    org.springframework.data.domain.Slice<Employee> candidates(Long dept, String term, List<Long> exclude, Pageable page);
+    int PICKER_SIZE = 25;
+    String CHOICE = """
+            select new com.example.flowoa.dto.EmployeeChoice(e.id, e.fullName, e.employeeNo, e.department.name, e.position)
+              from Employee e where e.enabled = true
+            """;
 
-    @EntityGraph(attributePaths = "department")
-    @Query(DIRECTORY + " and e.id in :ids and e.id not in :exclude" + DIRECTORY_ORDER)
-    org.springframework.data.domain.Slice<Employee> selectedCandidates(List<Long> ids, String term, List<Long> exclude, Pageable page);
+    @Query(CHOICE + " and " + MATCH + " and (:dept is null or e.department.id = :dept) and e.id not in :exclude" + DIRECTORY_ORDER)
+    Slice<EmployeeChoice> candidates(Long dept, String term, List<Long> exclude, Pageable page);
+
+    @Query(CHOICE + " and " + MATCH + " and e.id in :ids and e.id not in :exclude" + DIRECTORY_ORDER)
+    Slice<EmployeeChoice> selectedCandidates(List<Long> ids, String term, List<Long> exclude, Pageable page);
+
+    @Query(CHOICE + " and (:term is null or " + MATCH + ") order by e.fullName, e.id")
+    Slice<EmployeeChoice> picker(String term, Pageable page);
+
+    default Slice<EmployeeChoice> firstChoices() {
+        return picker(null, PageRequest.of(0, PICKER_SIZE));
+    }
+
+    @Query(CHOICE + " and e.id in :ids order by e.fullName, e.id")
+    List<EmployeeChoice> choicesFor(Collection<Long> ids);
 
     @EntityGraph(attributePaths = "department")
     List<Employee> findByEnabledTrueAndIdInAndIdNot(List<Long> ids, Long actor);

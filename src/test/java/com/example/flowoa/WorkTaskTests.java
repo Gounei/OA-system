@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
@@ -28,10 +29,13 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.flowoa.domain.ApplicationType;
+import com.example.flowoa.domain.Employee;
+import com.example.flowoa.domain.Role;
 import com.example.flowoa.domain.NotificationType;
 import com.example.flowoa.domain.WorkTask;
 import com.example.flowoa.domain.WorkTaskLog;
 import com.example.flowoa.dto.ApplicationForm;
+import com.example.flowoa.dto.EmployeeChoice;
 import com.example.flowoa.dto.EventForm;
 import com.example.flowoa.dto.WorkTaskForm;
 import com.example.flowoa.exception.BusinessException;
@@ -81,6 +85,49 @@ class WorkTaskTests {
         form.setDueDate(due.toString());
         form.setDueTime("11:30");
         return form;
+    }
+
+    @Test
+    @Transactional
+    @WithUserDetails("admin")
+    void pickerPagesNamesakesAndKeepsAnAssigneeOutsideFirstPage(@Autowired WebApplicationContext context)
+            throws Exception {
+        var department = employees.findById(admin).orElseThrow().getDepartment();
+        for (int i = 0; i < 30; i++) {
+            var employee = new Employee();
+            employee.setFullName("A同名员工");
+            employee.setEmployeeNo("PICK" + i);
+            employee.setUsername("picker" + i);
+            employee.setEmail("picker" + i + "@example.test");
+            employee.setRole(Role.EMPLOYEE);
+            employee.setDepartment(department);
+            employee.setPasswordHash("unused");
+            employees.save(employee);
+        }
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        var first = employees.firstChoices();
+        assertThat(first).hasSize(25).extracting(EmployeeChoice::id).doesNotContain(admin, assignee);
+        var editor = sources.editor(admin, form("新建任务", admin));
+        assertThat(editor.people()).hasSize(26).extracting(EmployeeChoice::id).containsOnlyOnce(admin);
+        assertThat(editor.people().hasNext()).isTrue();
+        var id = tasks.create(admin, form("指定非首屏负责人", assignee));
+        assertThat(tasks.detail(admin, id, 0).people()).hasSize(26)
+                .extracting(EmployeeChoice::id).containsOnlyOnce(assignee);
+        for (String path : List.of("/tasks/new", "/tasks/" + id, "/workflow/LEAVE/edit")) {
+            String html = mvc.perform(get(path)).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(html).contains("data-directory=\"single\"", "PICK24").doesNotContain("PICK25");
+        }
+        mvc.perform(get("/api/people").param("self", "true").param("q", "同名员工").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(5))
+                .andExpect(jsonPath("$.items[0].code").value("PICK25")).andExpect(jsonPath("$.more").value(false));
+        mvc.perform(get("/api/people").param("self", "true").param("q", "pick29"))
+                .andExpect(jsonPath("$.items.length()").value(1)).andExpect(jsonPath("$.items[0].code").value("PICK29"))
+                .andExpect(jsonPath("$.items[0].email").doesNotExist());
+        String code = employees.findById(admin).orElseThrow().getEmployeeNo();
+        mvc.perform(get("/api/people").param("q", code)).andExpect(jsonPath("$.items").isEmpty());
+        mvc.perform(get("/api/people").param("self", "true").param("q", code))
+                .andExpect(jsonPath("$.items[0].id").value(admin.intValue()));
     }
 
     @Test
@@ -303,12 +350,13 @@ class WorkTaskTests {
         var meeting = calendar.save(creator, null, f);
         var form = form("确认交付时间", other);
         form.setMeetingId(meeting);
-        assertThat(sources.editor(creator, form).people()).extracting(WorkTaskSources.Person::id)
+        assertThat(sources.editor(creator, form).people()).extracting(EmployeeChoice::id)
                 .containsExactlyInAnyOrder(creator, assignee, other);
         assertThatThrownBy(() -> tasks.create(assignee, form)).isInstanceOf(BusinessException.class);
         var revision = calendar.detail(meeting, creator).event().getRevision();
         calendar.respond(meeting, other, revision, "DECLINED");
         assertThatThrownBy(() -> tasks.create(creator, form)).isInstanceOf(BusinessException.class);
+        assertThat(sources.editor(creator, form).people()).extracting(EmployeeChoice::id).doesNotContain(other);
         form.setAssigneeId(assignee);
         var id = tasks.create(creator, form);
         assertThat(tasks.meetingActions(meeting, creator)).extracting(WorkTaskService.Action::id).containsExactly(id);
@@ -336,11 +384,12 @@ class WorkTaskTests {
         form.setMessageId(message);
         var editor = sources.editor(assignee, form);
         assertThat(editor.origin().suggestion()).isEqualTo("落实合同");
-        assertThat(editor.people()).extracting(WorkTaskSources.Person::id).containsExactlyInAnyOrder(creator, assignee);
+        assertThat(editor.people()).extracting(EmployeeChoice::id).containsExactlyInAnyOrder(creator, assignee);
         assertThatThrownBy(() -> sources.editor(admin, form)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> tasks.create(other, form)).isInstanceOf(BusinessException.class);
         form.setAssigneeId(other);
         assertThatThrownBy(() -> tasks.create(creator, form)).isInstanceOf(BusinessException.class);
+        assertThat(sources.editor(creator, form).people()).extracting(EmployeeChoice::id).doesNotContain(other);
         form.setAssigneeId(assignee);
         form.setApplicationId(1L);
         assertThatThrownBy(() -> tasks.create(creator, form)).isInstanceOf(BusinessException.class);
@@ -363,7 +412,7 @@ class WorkTaskTests {
         var original = applications.submit(creator, request);
         var form = form("跟进个人申请", assignee);
         form.setApplicationId(original);
-        assertThat(sources.editor(creator, form).people()).extracting(WorkTaskSources.Person::id).containsExactly(creator);
+        assertThat(sources.editor(creator, form).people()).extracting(EmployeeChoice::id).containsExactly(creator);
         assertThatThrownBy(() -> tasks.create(creator, form)).isInstanceOf(BusinessException.class);
         form.setAssigneeId(other);
         assertThatThrownBy(() -> tasks.create(other, form)).isInstanceOf(BusinessException.class);

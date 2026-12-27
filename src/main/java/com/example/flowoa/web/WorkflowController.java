@@ -78,7 +78,7 @@ public class WorkflowController {
 
     private void prepareForm(Model model, ApprovalFlow flow) {
         model.addAttribute("flow", flow);
-        model.addAttribute("people", employees.directory());
+        model.addAttribute("people", employees.firstChoices());
         model.addAttribute("history", workflowService.history(flow.getId()));
         model.addAttribute("approverRoles", List.of(Role.MANAGER, Role.HR, Role.FINANCE, Role.ADMIN));
     }
