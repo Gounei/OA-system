@@ -16,6 +16,15 @@ async function check(browser, username, password) {
     await page.fill('#password', password);
     await page.click('.login-submit');
     await page.waitForURL('**/dashboard');
+    if (username === 'admin') {
+        const script = await page.locator('script[src^="/js/navigation-"]').getAttribute('src');
+        assert.match(script, /^\/js\/navigation-[0-9a-f]{32}\.js$/);
+        const asset = await page.request.get(script);
+        assert.equal(asset.status(), 200);
+        assert.match(asset.headers()['cache-control'], /immutable/);
+        assert.match((await page.request.get('/js/navigation.js')).headers()['cache-control'], /no-cache/);
+        assert.match((await page.request.get('/dashboard')).headers()['cache-control'], /no-store/);
+    }
     await page.evaluate(() => {
         window.testShell = ['#sidebar', '.topbar', '#menuToggle'].map(s => document.querySelector(s));
     });

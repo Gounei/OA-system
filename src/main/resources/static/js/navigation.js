@@ -40,7 +40,7 @@ const FlowPage = (() => {
             onPop: fn => hooks.pop.push(fn)
         };
         for (const path of scripts) {
-            const name = path.match(/^\/js\/([\w-]+)\.js$/)?.[1];
+            const name = path.match(/^\/js\/([\w-]+?)(?:-[0-9a-f]{32})?\.js$/)?.[1];
             for (const init of modules.get(name) || []) init(scope);
         }
     }

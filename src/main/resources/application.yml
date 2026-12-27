@@ -1,5 +1,9 @@
 server:
   port: ${SERVER_PORT:8090}
+  compression:
+    enabled: true
+    min-response-size: 1KB
+    mime-types: text/css,text/javascript,application/javascript,image/svg+xml
   servlet:
     session:
       timeout: 60m
@@ -42,8 +46,15 @@ spring:
       connect-timeout: ${REDIS_CONNECT_TIMEOUT:400ms}
   cache:
     type: redis
+  web:
+    resources:
+      chain:
+        strategy:
+          content:
+            enabled: true
+            paths: /js/**,/css/**,/img/**
   thymeleaf:
-    cache: false
+    cache: true
     encoding: UTF-8
   messages:
     encoding: UTF-8
