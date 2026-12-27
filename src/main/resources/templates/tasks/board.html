@@ -37,7 +37,6 @@
                           th:if="${(mine and w.editable and (w.status == 'OPEN' or ready)) or (created and (w.review or w.status == 'DONE'))}">
                         <input type="hidden" name="fromBoard" value="true">
                         <input type="hidden" name="revision" th:value="${w.revision}">
-                        <input type="hidden" name="note" value="">
                         <button th:if="${mine and w.status == 'OPEN'}" name="operation" value="start" data-target="DOING">开始任务</button>
                         <button th:if="${mine and w.editable and ready}" name="operation" value="complete"
                                 th:attr="data-target=${w.reviewRequired ? 'REVIEW' : 'DONE'}"
@@ -57,16 +56,27 @@
             </div>
         </section>
     </div>
-    <dialog id="taskMoveDialog" class="confirm-dialog" aria-labelledby="taskMoveTitle">
+    <dialog id="taskMoveDialog" class="confirm-dialog" aria-labelledby="taskMoveTitle"
+            th:attr="data-card=${decision != null ? 'task-card-' + decision.task.id : null}">
         <h2 id="taskMoveTitle"></h2>
-        <p></p>
-        <form method="dialog">
+        <p th:text="${decision?.task?.title}"></p>
+        <div class="task-move-conflict" th:if="${decision != null}" th:with="latest=${decision.latest}">
+            <strong role="alert" th:text="${decision.message}"></strong>
+            <div th:if="${latest != null}">
+                <span th:text="|${latest.actorName} · ${latest.action} · ${@fmt.smartTime(latest.createdAt)}|"></span>
+                <p th:text="${latest.note}"></p>
+            </div>
+        </div>
+        <form method="post" th:action="@{${decision == null ? '/tasks' : selection.detailPath(decision.task.id)}}">
+            <input type="hidden" name="fromBoard" value="true">
+            <input type="hidden" name="revision" th:value="${decision?.task?.revision}">
             <div class="form-field">
                 <label for="taskMoveNote"></label>
-                <textarea id="taskMoveNote" rows="4" maxlength="1000" autofocus></textarea>
+                <textarea id="taskMoveNote" name="note" rows="4" maxlength="1000" autofocus
+                          th:readonly="${decision != null and !decision.retry}" th:text="${decision?.note}"></textarea>
             </div>
             <button type="button" class="btn btn-secondary">取消</button>
-            <button type="submit" class="btn btn-primary"></button>
+            <button type="submit" class="btn btn-primary" name="operation" th:value="${decision?.operation}"></button>
         </form>
     </dialog>
 </section>

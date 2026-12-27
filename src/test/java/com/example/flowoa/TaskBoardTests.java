@@ -97,6 +97,43 @@ class TaskBoardTests {
     }
 
     @Test
+    void boardDraftShowsLatestProgressAndRequiresASecondExplicitSubmission() throws Exception {
+        var id = add("交付材料验收", manager, me);
+        var old = revision(id);
+        tasks.change(manager, id, old, "comment", "新增清单 <附件>", null);
+        var latest = revision(id);
+        var draft = "交付说明</textarea>";
+        var page = mvc.perform(post("/tasks/" + id).with(csrf()).param("view", "board")
+                        .param("fromBoard", "true").param("operation", "complete").param("note", draft)
+                        .param("revision", Long.toString(old)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(page).contains("核对最新进展", "新增清单 &lt;附件&gt;", "交付说明&lt;/textarea&gt;")
+                .doesNotContain("交付说明</textarea>");
+        assertThat(revision(id)).isEqualTo(latest);
+        assertThat(tasks.detail(me, id, 0).task().getStatus()).isEqualTo("OPEN");
+        mvc.perform(post("/tasks/" + id).with(csrf()).param("view", "board")
+                        .param("fromBoard", "true").param("operation", "complete").param("note", draft)
+                        .param("revision", Long.toString(latest)))
+                .andExpect(status().is3xxRedirection()).andExpect(flash().attributeExists("success"));
+        assertThat(tasks.detail(me, id, 0).task().isReview()).isTrue();
+        assertThat(tasks.detail(me, id, 0).history().getContent().getFirst().getNote()).isEqualTo(draft);
+    }
+
+    @Test
+    void boardDecisionIsCopyOnlyOnceReviewHasEnded() throws Exception {
+        var id = add("已验收的任务", me, manager);
+        tasks.change(manager, id, revision(id), "complete", "", null);
+        var old = revision(id);
+        tasks.change(me, id, old, "accept", "", null);
+        var page = mvc.perform(post("/tasks/" + id).with(csrf()).param("view", "board").param("scope", "created")
+                        .param("fromBoard", "true").param("operation", "return").param("note", "补充交付记录")
+                        .param("revision", Long.toString(old)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(page).contains("无法继续提交", "补充交付记录", "readonly");
+        assertThat(tasks.detail(me, id, 0).task().getStatus()).isEqualTo("DONE");
+    }
+
+    @Test
     void collaborationAndChecklistRespectRolesInBothViews() throws Exception {
         add("采购单结算", manager, finance, me);
         add("采购单定价", manager, finance);

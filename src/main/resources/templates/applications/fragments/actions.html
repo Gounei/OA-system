@@ -7,14 +7,14 @@
     <label for="comment">审批意见</label>
     <div class="decision-note">
         <textarea id="comment" name="comment" maxlength="500"
-                  th:placeholder="${holdError == null ? '通过时选填，退回或驳回时必填' : '请填写退回或驳回原因'}"></textarea>
+                  th:placeholder="${originalError != null ? '请填写驳回原因' : (holdError == null ? '通过时选填，退回或驳回时必填' : '请填写退回或驳回原因')}"></textarea>
     </div>
     <div class="decision-actions">
         <button type="submit" name="decision" value="approve" th:if="${holdError == null}" class="btn btn-success">
             <svg class="icon"><use href="/icons.svg#check"></use></svg>
             通过
         </button>
-        <button type="submit" name="decision" value="return" data-comment-required="请说明需要补正的内容" class="btn btn-secondary">退回补正</button>
+        <button type="submit" name="decision" value="return" th:if="${originalError == null}" data-comment-required="请说明需要补正的内容" class="btn btn-secondary">退回补正</button>
         <button type="submit" name="decision" value="reject" data-comment-required="请填写驳回原因" class="btn btn-danger">
             <svg class="icon"><use href="/icons.svg#x"></use></svg>
             驳回

@@ -8,12 +8,12 @@
         <header th:replace="~{fragments/layout :: topbar('任务中心')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
-            <div class="work-sheet" th:with="back=${selection.board() ? selection.listPath() : '/tasks'}">
+            <div class="work-sheet" th:with="back=${selection.listPage != null or selection.board() ? selection.listPath() : '/tasks'}">
                 <a class="back-link" th:href="${origin.url ?: back}">
                     <svg class="icon-sm"><use href="/icons.svg#arrow-left"></use></svg>
                     <span th:text="${origin.url != null ? origin.label : '返回任务中心'}"></span>
                 </a>
-                <form class="panel work-editor" th:action="@{${back}}" method="post" th:object="${form}">
+                <form class="panel work-editor" th:action="@{${selection.createPath()}}" method="post" th:object="${form}">
                     <input type="hidden" th:field="*{clientId}">
                     <input type="hidden" th:field="*{meetingId}">
                     <input type="hidden" th:field="*{messageId}">

@@ -171,7 +171,7 @@ a.work-row:hover strong, .work-tabs a:hover, .work-tools a:hover { color: var(--
 .step-heading time { font-size: 12px; }
 #taskSteps .work-text { margin: 5px 0 0; color: var(--ink-2); font-size: 13px; line-height: 1.6; }
 #moreSteps { margin: 0 0 0 22px; border: 0; background: none; padding: 4px 0; font-weight: 500; }
-#moreSteps[hidden], .work-review-option[hidden] { display: none; }
+#moreSteps[hidden], .work-review-option[hidden], .work-buttons [hidden], #taskMoveDialog [hidden] { display: none; }
 #moreSteps[aria-expanded=true] { margin-top: 12px; }
 @container (max-width: 910px) {
     .work-detail { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "parts" "timeline" "history"; grid-template-rows: auto; }

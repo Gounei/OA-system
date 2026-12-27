@@ -357,7 +357,15 @@ class WorkTaskTests {
         String list = mvc.perform(get("/tasks").param("scope", "created").param("state", "open")
                         .param("due", "week").param("keyword", keyword).param("page", "1"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(list).contains("A&amp;B+C12", "明天 10:12", "listPage=1").doesNotContain("A&amp;B+C11");
+        String filters = "?scope=created&amp;state=open&amp;due=week&amp;keyword=A%26B%2BC";
+        assertThat(list).contains("A&amp;B+C12", "明天 10:12", "/tasks/new" + filters + "&amp;listPage=1")
+                .doesNotContain("A&amp;B+C11");
+        var editor = mvc.perform(get("/tasks/new").param("scope", "created").param("state", "open")
+                        .param("due", "week").param("keyword", keyword).param("listPage", "1"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(editor).contains("action=\"/tasks" + filters + "&amp;listPage=1\"")
+                .containsOnlyOnce(">取消</a>")
+                .containsSubsequence("/tasks" + filters + "&amp;page=1", "/tasks" + filters + "&amp;page=1");
         String task = "/tasks/" + id;
         var result = mvc.perform(post(task).with(csrf()).param("scope", "created").param("state", "open")
                         .param("due", "week").param("keyword", keyword).param("listPage", "1")
@@ -374,7 +382,8 @@ class WorkTaskTests {
         var stale = mvc.perform(post(task).with(csrf()).param("operation", "edit")
                         .param("revision", "-1").param("title", "暂存用户输入").param("details", "待重新校对"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(stale).contains("暂存用户输入", "待重新校对", "打开最新版本").doesNotContain("保存修改");
+        assertThat(stale).contains("暂存用户输入", "待重新校对", "value=\"addSubtask\"")
+                .containsOnlyOnce(">打开最新版本</a>").doesNotContain("保存修改");
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.example.flowoa.service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.cache.annotation.Cacheable;
@@ -18,6 +19,7 @@ import com.example.flowoa.domain.ApprovalTask;
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.NotificationType;
 import com.example.flowoa.domain.Role;
+import com.example.flowoa.domain.RoomBooking;
 import com.example.flowoa.domain.TaskStatus;
 import com.example.flowoa.dto.ApprovalDecisionResult;
 import com.example.flowoa.exception.BusinessException;
@@ -82,6 +84,18 @@ public class ApprovalService {
                 PageRequest.of(Math.max(page, 0), 8, Sort.by(Sort.Direction.DESC, "handledAt")));
     }
 
+    private Long prepareDecision(Long taskId) {
+        var ref = taskRepository.requestForTask(taskId)
+                .orElseThrow(() -> new BusinessException("审批任务不存在或已被删除"));
+        // 会议终审也会锁定参与人。与停用、取消会议统一为先锁员工，再锁申请和任务。
+        if (ref.getBookingGuests() != null) {
+            var people = new ArrayList<>(RoomBooking.parseGuestIds(ref.getBookingGuests()));
+            people.add(ref.getApplicantId());
+            employeeRepository.lockParticipants(people);
+        }
+        return ref.getApplicationId();
+    }
+
     /**
      * 处理审批任务。整个状态流转在单个事务中完成，并对申请和任务加悲观锁，避免重复审批。
      *
@@ -95,8 +109,7 @@ public class ApprovalService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ApprovalDecisionResult decide(Long taskId, Long actorId, String decision, String comment,
                                          Long expectedApplicationId) {
-        Long applicationId = taskRepository.findApplicationIdByTaskId(taskId)
-                .orElseThrow(() -> new BusinessException("审批任务不存在或已被删除"));
+        Long applicationId = prepareDecision(taskId);
         if (expectedApplicationId != null && !expectedApplicationId.equals(applicationId)) {
             throw new BusinessException("审批任务与当前单据不一致，请重新选择");
         }
@@ -135,6 +148,7 @@ public class ApprovalService {
         }
         boolean correction = "return".equalsIgnoreCase(decision);
         if (correction || "reject".equalsIgnoreCase(decision)) {
+            if (correction) bookings.checkReturn(application);
             if (normalizedComment.isEmpty()) {
                 throw new BusinessException(correction ? "请说明需要补正的内容" : "驳回申请时请填写审批意见");
             }
@@ -263,8 +277,7 @@ public class ApprovalService {
         if (reason == null || reason.isBlank() || reason.strip().length() > 300) {
             throw new BusinessException("请填写 1 至 300 字的加签原因");
         }
-        var id = taskRepository.findApplicationIdByTaskId(taskId)
-                .orElseThrow(() -> new BusinessException("任务不存在"));
+        var id = prepareDecision(taskId);
         var app = applicationRepository.findByIdForUpdate(id).orElseThrow();
         var task = taskRepository.findByIdForUpdate(taskId).orElseThrow();
         var actor = getEmployee(actorId);

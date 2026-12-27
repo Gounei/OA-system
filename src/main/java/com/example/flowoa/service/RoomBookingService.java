@@ -33,11 +33,7 @@ public class RoomBookingService {
     }
 
     public RoomBooking prepare(Long actor, Long eventId, EventForm form) {
-        var request = calendar.prepareBooking(actor, eventId, form);
-        if (eventId != null && bookings.hasChange(eventId, LocalDateTime.now())) {
-            throw new BusinessException("该会议已有改签申请，请先撤回原申请");
-        }
-        return request;
+        return calendar.prepareBooking(actor, eventId, form);
     }
 
     public void bind(ApprovalApplication app, RoomBooking booking) {
@@ -49,8 +45,18 @@ public class RoomBookingService {
         if (app.getType() != ApplicationType.ROOM) return;
         var booking = bookings.findById(app.getId())
                 .orElseThrow(() -> new BusinessException("未找到预约记录，请退回补正"));
-        var error = booking.holdError(LocalDateTime.now());
+        var now = LocalDateTime.now();
+        var originalError = booking.originalError(now);
+        if (originalError != null) throw new BusinessException(originalError + "，请驳回申请");
+        var error = booking.holdError(now);
         if (error != null) throw new BusinessException(error + "，请退回或驳回申请");
+    }
+
+    public void checkReturn(ApprovalApplication app) {
+        if (app.getType() != ApplicationType.ROOM) return;
+        bookings.findById(app.getId()).map(b -> b.originalError(LocalDateTime.now())).ifPresent(error -> {
+            throw new BusinessException(error + "，无法补正，请驳回申请");
+        });
     }
 
     public void confirm(ApprovalApplication app) {

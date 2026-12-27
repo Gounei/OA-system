@@ -27,6 +27,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
+import com.example.flowoa.domain.ApplicationStatus;
 import com.example.flowoa.domain.ApprovalTask;
 import com.example.flowoa.domain.CalendarEvent;
 import com.example.flowoa.domain.Employee;
@@ -102,12 +103,72 @@ class CalendarHandoverTests {
         return events.findById(id).orElseThrow();
     }
 
+    private void assertBookingWithdrawn(Long applicationId) {
+        var request = applications.findById(applicationId).orElseThrow();
+        assertThat(request.getStatus()).isEqualTo(ApplicationStatus.WITHDRAWN);
+        assertThat(request.getCompletedAt()).isNotNull();
+        assertThat(tasks.findByApplicationIdOrderByStepOrderAsc(applicationId)).isNotEmpty().allSatisfy(task -> {
+            assertThat(task.getStatus()).isEqualTo(TaskStatus.CANCELLED);
+            assertThat(task.getHandledAt()).isNotNull();
+        });
+        assertThat(notifications.approvalReminders(applicationId, null)).isEmpty();
+        assertThat(bookings.findById(applicationId).orElseThrow().getEventId()).isNull();
+    }
+
+    @Test
+    @Transactional
+    void disableClosesPendingRoomRequestAndReactivationDoesNotBlockReplacement() throws Exception {
+        var request = form(true);
+        var original = submissions.save(host, null, request).applicationId();
+        assertThat(notifications.approvalReminders(original, null)).isNotEmpty();
+        assertThat(calendar.availability(other, null, request).occupied()).contains(request.getRoomId());
+
+        var url = "/employees/" + host + "/toggle";
+        mvc.perform(post(url).with(csrf()).param("expectedEnabled", "true")
+                        .param("revision", String.valueOf(employee("zhangwei").getRevision())))
+                .andExpect(redirectedUrl("/employees?page=0"));
+        assertThat(employee("zhangwei").isEnabled()).isFalse();
+        assertBookingWithdrawn(original);
+        assertThat(calendar.availability(other, null, request).occupied()).doesNotContain(request.getRoomId());
+
+        var replacement = submissions.save(other, null, form(true)).applicationId();
+        mvc.perform(post(url).with(csrf()).param("expectedEnabled", "false")
+                        .param("revision", String.valueOf(employee("zhangwei").getRevision())))
+                .andExpect(redirectedUrl("/employees?page=0"));
+        assertThat(employee("zhangwei").isEnabled()).isTrue();
+        assertBookingWithdrawn(original);
+        var task = tasks.findByApplicationIdOrderByStepOrderAsc(replacement).getFirst();
+        approvals.decide(task.getId(), employee("hr").getId(), "approve", "会议安排复核");
+        var meeting = bookings.findById(replacement).orElseThrow().getEventId();
+        assertThat(event(meeting).getOrganizer().getId()).isEqualTo(other);
+        assertThat(event(meeting).getRoom().getId()).isEqualTo(request.getRoomId());
+        assertThat(bookings.hasHold(request.getRoomId(), LocalDateTime.now())).isFalse();
+    }
+
+    @Test
+    @Transactional
+    void reactivatingLegacyDisabledAccountClosesPreviouslyUnresolvedRoomRequest() {
+        var original = submissions.save(host, null, form(true)).applicationId();
+        // 模拟升级前已经停用、但审批单仍挂在待审状态的账号。
+        var disabled = employee("zhangwei");
+        disabled.setEnabled(false);
+        employees.saveAndFlush(disabled);
+        var replacement = submissions.save(other, null, form(true)).applicationId();
+        assertThat(people.toggleEnabled(host, admin, false, null, null)).isTrue();
+        assertBookingWithdrawn(original);
+        assertThat(applications.findById(replacement).orElseThrow().getStatus()).isEqualTo(ApplicationStatus.PENDING);
+    }
+
     @Test
     @Transactional
     void transferFromListPreservesBookingAndAnswersButDoesNotDisclosePrivateInfo() throws Exception {
         Long meeting = bookRoom(successor, other);
         var oldVersion = event(meeting).getRevision();
         calendar.respond(meeting, other, oldVersion, "ACCEPTED");
+        var edit = calendar.edit(meeting, host);
+        edit.setStartTime("11:00");
+        edit.setEndTime("12:00");
+        var change = submissions.save(host, meeting, edit).applicationId();
         Long shared = calendar.save(host, null, form(false, other));
         Long personal = calendar.save(host, null, form(false));
         Long past = calendar.save(host, null, form(false, other));
@@ -118,13 +179,15 @@ class CalendarHandoverTests {
         assertThat(preview.candidates()).extracting(Employee::getId).contains(successor).doesNotContain(host, admin);
         String url = "/employees/" + host + "/toggle";
         String html = mvc.perform(get(url)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(html).contains("2 项未结束", "交接方式", "接手人", "取消全部安排", "name=\"_csrf\"")
+        assertThat(html).contains("2 项未结束", "1 份在审会议室预约", "交接方式", "接手人", "取消全部安排", "name=\"_csrf\"")
                 .doesNotContain("未公开合作方案", "内部商谈纪要");
         mvc.perform(post(url).with(csrf()).param("page", "2").param("expectedEnabled", "true")
                         .param("revision", String.valueOf(employee("zhangwei").getRevision()))
                         .param("calendarAction", "transfer").param("successorId", successor.toString()))
                 .andExpect(redirectedUrl("/employees?page=2"));
         assertThat(employee("zhangwei").isEnabled()).isFalse();
+        assertBookingWithdrawn(change);
+        assertThat(event(meeting).getStartsAt()).isEqualTo(edit.getStartDate().atTime(9, 0));
         assertThat(event(meeting).getOrganizer().getId()).isEqualTo(successor);
         assertThat(event(shared).getOrganizer().getId()).isEqualTo(successor);
         assertThat(event(meeting).getRevision()).isGreaterThan(oldVersion);
@@ -211,6 +274,43 @@ class CalendarHandoverTests {
                     "取消日程".equals(log.getAction()) && shared.equals(log.getTargetId()));
         } finally {
             tasks.deleteById(task.getId());
+        }
+    }
+
+    @Test
+    void disablingAnApplicantDuringFinalReviewCannotReviveTheBooking() throws Exception {
+        var request = form(true, other);
+        request.setStartDate(request.getStartDate().plusDays(2));
+        request.setEndDate(request.getStartDate());
+        var id = submissions.save(host, null, request).applicationId();
+        var task = tasks.findByApplicationIdOrderByStepOrderAsc(id).getFirst().getId();
+        var hr = employee("hr").getId();
+        var barrier = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var approval = pool.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                try {
+                    approvals.decide(task, hr, "approve", "确认预订");
+                    return true;
+                } catch (BusinessException ex) {
+                    assertThat(ex.getMessage()).contains("已处理");
+                    return false;
+                }
+            });
+            var disable = pool.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return people.toggleEnabled(host, admin, true, "cancel", null);
+            });
+            assertThat(disable.get(15, TimeUnit.SECONDS)).isFalse();
+            if (approval.get(15, TimeUnit.SECONDS)) {
+                assertThat(event(bookings.findById(id).orElseThrow().getEventId()).isCancelled()).isTrue();
+            } else {
+                assertBookingWithdrawn(id);
+            }
+            assertThat(people.toggleEnabled(host, admin)).isTrue();
+            assertThat(calendar.availability(admin, null, request).occupied()).doesNotContain(request.getRoomId());
+        } finally {
+            if (!employee("zhangwei").isEnabled()) people.toggleEnabled(host, admin);
         }
     }
 

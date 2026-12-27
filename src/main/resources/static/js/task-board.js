@@ -45,16 +45,16 @@ FlowPage.register('task-board', ({signal, navigate, context, cleanup}) => {
         });
     }
 
-    async function move(button, message = '') {
+    async function move(button, cardId) {
         const form = button.form;
         if (!form.isConnected || form.hasAttribute('aria-busy')) return;
-        form.elements.note.value = message;
         const body = new URLSearchParams(new FormData(form, button));
+        const card = document.getElementById(cardId);
         form.setAttribute('aria-busy', 'true');
         button.disabled = true;
         try {
             await navigate(form.action, {form, body, replace: true, preserveScroll: true,
-                context: {lane: lanes.indexOf(button.closest('.task-lane')), card: button.closest('.task-card').id}});
+                context: {lane: card ? lanes.indexOf(card.closest('.task-lane')) : laneAt(), card: cardId}});
         } finally {
             if (!signal.aborted) {
                 form.removeAttribute('aria-busy');
@@ -62,31 +62,43 @@ FlowPage.register('task-board', ({signal, navigate, context, cleanup}) => {
             }
         }
     }
-    let pending;
+    const submit = dialog.querySelector('[type=submit]');
+    function showDecision() {
+        const returning = submit.value === 'return';
+        const label = returning ? '退回修改' : '提交验收';
+        dialog.querySelector('h2').textContent = label;
+        dialog.querySelector('label').textContent = returning ? '退回原因' : '完成说明（选填）';
+        submit.textContent = label;
+        submit.hidden = submit.disabled = note.readOnly;
+        note.required = returning && !note.readOnly;
+        note.setCustomValidity('');
+        note.dispatchEvent(new Event('validitychange', {bubbles: true}));
+        dialog.showModal();
+    }
+    // 冲突时服务端返回最新版本和当前用户的草稿。即使卡片已移出当前筛选，也能核对后再提交。
+    if (dialog.dataset.card) showDecision();
     track.addEventListener('submit', event => {
         const button = event.submitter;
         if (!button || !event.target.matches('.task-moves')) return;
         event.preventDefault();
-        const returning = button.value === 'return';
-        if (!returning && button.dataset.target !== 'REVIEW') return move(button);
-        pending = button;
-        dialog.querySelector('h2').textContent = button.textContent;
-        dialog.querySelector('p').textContent = button.closest('.task-card').querySelector('h3').textContent;
-        dialog.querySelector('label').textContent = returning ? '退回原因' : '完成说明（选填）';
-        dialog.querySelector('[type=submit]').textContent = button.textContent;
-        note.required = returning;
+        const card = button.closest('.task-card');
+        if (button.value !== 'return' && button.dataset.target !== 'REVIEW') return move(button, card.id);
+        dialog.querySelector('.task-move-conflict')?.remove();
+        dialog.dataset.card = card.id;
+        dialog.querySelector('p').textContent = card.querySelector('h3').textContent;
+        submit.form.action = button.form.action;
+        submit.form.elements.revision.value = button.form.elements.revision.value;
+        submit.value = button.value;
+        note.readOnly = false;
         note.value = '';
-        note.setCustomValidity('');
-        note.dispatchEvent(new Event('validitychange', {bubbles: true}));
-        dialog.showModal();
+        showDecision();
     });
     note.addEventListener('input', () => note.setCustomValidity(note.required && !note.value.trim() ? '请填写退回原因' : ''));
     dialog.querySelector('[type=button]').addEventListener('click', () => dialog.close());
     dialog.addEventListener('submit', event => {
         event.preventDefault();
-        if (!pending || !note.reportValidity()) return;
-        dialog.close();
-        move(pending, note.value.trim());
+        if (note.readOnly || !note.reportValidity()) return;
+        move(submit, dialog.dataset.card);
     });
 
     // 可移动目标直接取自卡片上有权使用的按钮；触屏、键盘也可使用同一操作。

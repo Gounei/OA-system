@@ -57,12 +57,11 @@ public class MeetingSubmissionService {
         if (existing.isPresent()) return retry(existing.get(), eventId, form);
 
         if (form.getPreviousId() != null) {
-            var previous = records.findById(form.getPreviousId())
+            // 补正可基于已核对的新版本。由 prepare 在日程锁内校验表单版本，不再与退回时的快照比较。
+            records.findById(form.getPreviousId())
                     .filter(b -> b.getApplicantId().equals(actor) && Objects.equals(b.getOriginalEventId(), eventId))
+                    .filter(b -> eventId != null || form.getRevision() == null)
                     .orElseThrow(() -> new BusinessException("请从原预约单重新发起申请"));
-            if (!Objects.equals(form.getRevision(), previous.getOriginalRevision())) {
-                throw new BusinessException("原会议已变更，请重新打开会议");
-            }
         } else if (!bookings.requiresApproval(actor, eventId, form)) {
             return new Result(null, events.save(actor, eventId, form));
         }

@@ -266,6 +266,7 @@ public class EmployeeService {
             impact.remove(target).requireCoverage();
             handover.onDisable(target, actor, calendarAction, accounts.successor());
         }
+        handover.releaseBookings(target, actor);
         target.setEnabled(!target.isEnabled());
         employeeRepository.save(target);
         if (!target.isEnabled()) {

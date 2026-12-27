@@ -11,6 +11,10 @@ public class EventForm {
     private UUID submissionId;
     private Long previousId;
     private Long flowRevision;
+    private Long pendingChangeId;
+
+    public Long getPendingChangeId() { return pendingChangeId; }
+    public void setPendingChangeId(Long pendingChangeId) { this.pendingChangeId = pendingChangeId; }
 
     public UUID getSubmissionId() { return submissionId; }
     public void setSubmissionId(UUID submissionId) { this.submissionId = submissionId; }

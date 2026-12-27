@@ -5,6 +5,8 @@ FlowPage.register('planner', ({signal, cleanup}) => {
     const roomSelect = fields.roomId;
     const submit = form.querySelector('[type="submit"]');
     const approval = document.getElementById('roomApproval');
+    const pendingChange = document.querySelector('#pendingChange [role="status"]');
+    const changeWarning = pendingChange?.textContent;
     const releaseHint = document.getElementById('roomReleaseHint');
     const roomOnly = fields.roomOnly?.value === 'true';
     const flow = document.getElementById('roomFlow');
@@ -186,8 +188,15 @@ FlowPage.register('planner', ({signal, cleanup}) => {
     }
 
     function updateSubmission(selected, review) {
-        if (approval) approval.hidden = !review;
+        if (approval) approval.hidden = !review || !!pendingChange;
         if (releaseHint) releaseHint.hidden = !!roomSelect.value;
+        if (pendingChange) {
+            // 原会资料可保存，第二份改签则需要先撤回当前申请。
+            pendingChange.textContent = review ? '请先撤回当前改签，再提交新的预约。' : changeWarning;
+            submit.disabled = review;
+            submit.textContent = review ? '提交审批' : '保存会议';
+            return;
+        }
         submit.disabled = review && (!flow || !roomButtons.length);
         if (!review) {
             if (!selected.length && editingShared) submit.textContent = '保存并撤回邀请';

@@ -107,6 +107,14 @@ async function collaboration(browser) {
     const title = '华东区域交付材料复核';
     const keyword = encodeURIComponent(title);
     const board = '/tasks?view=board&keyword=' + keyword;
+    await owner.goto('/tasks?scope=created&state=open&due=week&keyword=' + keyword);
+    await owner.click('.page-head a[href^="/tasks/new"]');
+    await owner.click('.work-editor .work-buttons a');
+    await owner.locator('.work-tabs').waitFor();
+    assert.equal(await owner.innerText('.work-tabs [aria-current]'), '我创建的');
+    assert.equal(await owner.innerText('.work-tools [aria-current]'), '待开始');
+    assert.equal(await owner.inputValue('#due'), 'week');
+    assert.equal(await owner.inputValue('[name=keyword]'), title);
     await owner.goto(board + '&scope=created');
     await owner.click('.page-head a[href^="/tasks/new"]');
     await owner.fill('#title', title);
@@ -124,6 +132,21 @@ async function collaboration(browser) {
     assert.equal(new URL(owner.url()).searchParams.get('view'), 'board');
     assert.equal(new URL(await owner.locator('.back-link').getAttribute('href'), baseURL).searchParams.get('keyword'), title);
     const path = new URL(owner.url()).pathname;
+    async function progress(message) {
+        await partner.goto(path);
+        await partner.fill('.work-history textarea', message);
+        await partner.click('[value=comment]');
+        await partner.locator('.work-history article').filter({hasText: message}).waitFor();
+    }
+    async function confirmAfterUpdate(page, draft, message) {
+        await page.fill('#taskMoveNote', draft);
+        await progress(message);
+        await page.click('#taskMoveDialog [type=submit]');
+        await page.locator('#taskMoveDialog .task-move-conflict').filter({hasText: message}).waitFor();
+        assert.equal(await page.inputValue('#taskMoveNote'), draft);
+        assert.equal(new URL(page.url()).searchParams.get('keyword'), title);
+        await page.click('#taskMoveDialog [type=submit]');
+    }
     assert.match(await owner.innerText('.work-people'), /王芳/);
     await owner.click('[data-task-dialog=taskEditor]');
     await owner.click('#taskEditor .work-collaborators .ts-control');
@@ -141,7 +164,17 @@ async function collaboration(browser) {
     assert.deepEqual(await team(), selected);
     await owner.click('#taskEditor [aria-label="关闭"]');
 
+    // 编辑冲突只限制本次修改，关闭后可以直接在最新任务上添加子任务。
+    await owner.click('[data-task-dialog=taskEditor]');
+    await owner.fill('#title', '暂存的修改');
+    await progress('核对签收人名单。');
+    await owner.click('#taskEditor [value=update]');
+    await owner.locator('#taskEditor .work-buttons a').waitFor();
+    assert.equal(await owner.inputValue('#title'), '暂存的修改');
+    await owner.click('#taskEditor [aria-label="关闭"]');
+    assert.equal(await owner.innerText('.work-summary h1'), title);
     await owner.click('[data-task-dialog=subtaskEditor]:not([data-part])');
+    assert.equal(await owner.locator('#subtaskEditor .work-buttons a').count(), 0);
     await owner.fill('#subtaskTitle', '整理回执');
     await owner.click('button[value=addSubtask]');
     await owner.locator('.work-parts li').filter({hasText: '周启航'}).waitFor();
@@ -178,8 +211,7 @@ async function collaboration(browser) {
     await partner.locator('.work-parts [aria-checked=true]').waitFor();
     await lead.reload();
     await lead.locator('#lane-DOING [value=complete]').press('Enter');
-    await lead.fill('#taskMoveNote', '已汇总首批回执。');
-    await lead.click('#taskMoveDialog [type=submit]');
+    await confirmAfterUpdate(lead, '已汇总首批回执。', '首批回执复核完成。');
     await lead.locator('#lane-REVIEW .task-card').waitFor();
     assert.equal(await lead.locator('[value=accept]').count(), 0);
 
@@ -200,13 +232,23 @@ async function collaboration(browser) {
     await lead.click('#submitReview [value=complete]');
     await lead.locator('.work-state[data-state=REVIEW]').waitFor();
     await owner.goto(board + '&scope=created');
+    await owner.click('#lane-REVIEW [value=return]');
+    await confirmAfterUpdate(owner, '请附上签收单号。', '已确认第二批签收日期。');
+    await owner.locator('#lane-DOING .task-card').waitFor();
+    await lead.goto(path);
+    await lead.locator('#taskSteps [data-kind=return]').filter({hasText: '请附上签收单号。'}).waitFor();
+    await lead.click('[data-task-dialog=submitReview]');
+    await lead.fill('#submitReviewNote', '已补充签收单号。');
+    await lead.click('#submitReview [value=complete]');
+    await lead.locator('.work-state[data-state=REVIEW]').waitFor();
+    await owner.reload();
     await owner.click('#lane-REVIEW [value=accept]');
     await owner.click('#lane-DONE .task-card-link');
     await owner.locator('.work-state[data-state=DONE]').waitFor();
     assert.deepEqual(await owner.locator('#taskSteps li').evaluateAll(items => items.map(item => item.dataset.kind)),
-        ['accept', 'review', 'return', 'review', 'start', 'create']);
+        ['accept', 'review', 'return', 'review', 'return', 'review', 'start', 'create']);
     assert.deepEqual(errors, []);
-    console.log('PASS 三人协作、看板拖放与键盘操作、子任务、验收待办、退回再提交、验收通过');
+    console.log('PASS 列表筛选、三人协作、看板拖放、编辑冲突与子任务、验收和退回草稿冲突重试、验收通过');
 }
 
 (async () => {

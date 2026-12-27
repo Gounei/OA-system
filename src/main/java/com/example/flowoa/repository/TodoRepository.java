@@ -27,6 +27,9 @@ public class TodoRepository {
             from ApprovalApplication a where a.applicant.id = :employeeId
               and a.status = com.example.flowoa.domain.ApplicationStatus.RETURNED
               and not exists (select child.id from ApprovalApplication child where child.previousId = a.id)
+              and not exists (select b.applicationId from RoomBooking b join b.originalEvent e
+                where b.applicationId = a.id
+                  and (e.cancelled = true or e.endsAt <= :now or e.organizer.id <> :employeeId))
             """;
     private static final String PAYMENT = """
             from ApprovalApplication a where :finance = true and a.applicant.id <> :employeeId

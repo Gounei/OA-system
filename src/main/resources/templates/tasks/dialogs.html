@@ -10,11 +10,13 @@
     </header>
     <input type="hidden" name="revision" th:value="${task.revision}">
 </th:block>
-<footer th:fragment="buttons(operation,label)" class="work-buttons">
+<footer th:fragment="buttons(id,operation,label)" class="work-buttons"
+        th:with="blocked=${stale == true and openDialog == id}">
     <button class="btn btn-secondary" type="button" data-dismiss-task>取消</button>
     <button class="btn btn-primary" type="submit" name="operation" th:value="${operation}"
-            th:unless="${stale == true}" th:text="${label}"></button>
-    <a class="btn btn-primary" th:if="${stale == true}" th:href="${path}">打开最新版本</a>
+            th:if="${!blocked or id == 'subtaskEditor'}" th:disabled="${blocked}" th:hidden="${blocked}"
+            th:text="${label}"></button>
+    <a class="btn btn-primary" th:if="${blocked}" th:href="${path}">打开最新版本</a>
 </footer>
 <th:block th:fragment="dialogs">
     <dialog th:if="${detail.creator and task.editable}" id="taskEditor" class="work-dialog" aria-label="编辑任务">
@@ -25,7 +27,7 @@
                    th:text="${stale == true ? '任务已有变更，请先复制本次修改，再打开最新版本。' : dialogError}"></p>
                 <th:block th:replace="~{tasks/fields :: editor}"></th:block>
             </div>
-            <footer th:replace="~{tasks/dialogs :: buttons('update','保存修改')}"></footer>
+            <footer th:replace="~{tasks/dialogs :: buttons('taskEditor','update','保存修改')}"></footer>
         </form>
     </dialog>
     <dialog th:if="${task.editable and (detail.creator or detail.mine)}" id="subtaskEditor"
@@ -47,7 +49,7 @@
                     </select>
                 </div>
             </div>
-            <footer th:replace="~{tasks/dialogs :: buttons('addSubtask','添加')}"></footer>
+            <footer th:replace="~{tasks/dialogs :: buttons('subtaskEditor','addSubtask','添加')}"></footer>
         </form>
     </dialog>
     <th:block th:if="${task.editable and detail.mine and task.reviewRequired}">
@@ -71,7 +73,7 @@
                           th:text="${decisionDraft}"></textarea>
             </div>
         </div>
-        <footer th:replace="~{tasks/dialogs :: buttons(${operation},${label})}"></footer>
+        <footer th:replace="~{tasks/dialogs :: buttons(${id},${operation},${label})}"></footer>
     </form>
 </dialog>
 </body>

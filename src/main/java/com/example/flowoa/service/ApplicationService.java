@@ -39,6 +39,7 @@ import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.ApprovalApplicationRepository;
 import com.example.flowoa.repository.ApprovalTaskRepository;
 import com.example.flowoa.repository.EmployeeRepository;
+import com.example.flowoa.repository.RoomBookingRepository;
 
 import jakarta.persistence.criteria.Predicate;
 
@@ -59,6 +60,7 @@ public class ApplicationService {
     private final ExecutionService execution;
     private final ApprovalRouting routing;
     private final AuditService auditService;
+    private final RoomBookingRepository bookings;
 
     public ApplicationService(ApprovalApplicationRepository applicationRepository,
                               ApprovalTaskRepository taskRepository,
@@ -67,7 +69,8 @@ public class ApplicationService {
                               NotificationService notificationService,
                               AuditService auditService, ApprovalRouting routing,
                               RequestDocuments documents, RequestRules rules, ExecutionService execution, CopyService copies,
-                              CounterEvictions counters) {
+                              CounterEvictions counters, RoomBookingRepository bookings) {
+        this.bookings = bookings;
         this.counters = counters;
         this.copies = copies;
         this.execution = execution;
@@ -310,6 +313,21 @@ public class ApplicationService {
         if (application.getStatus() != ApplicationStatus.PENDING) {
             throw new BusinessException("只有审批中的申请可以撤回");
         }
+        withdraw(application, application.getApplicant(), "撤回申请「" + application.getTitle() + "」");
+    }
+
+    /** 停用、取消会议和手动撤回共用同一套节点与通知清理。调用方已锁定申请人。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void withdrawRoomRequests(List<Long> ids, Employee actor, String reason) {
+        for (Long id : ids) {
+            applicationRepository.findByIdForUpdate(id)
+                    .filter(a -> a.getType() == ApplicationType.ROOM && a.getStatus() == ApplicationStatus.PENDING)
+                    .ifPresent(a -> withdraw(a, actor, reason));
+        }
+    }
+
+    private void withdraw(ApprovalApplication application, Employee actor, String reason) {
+        Long applicationId = application.getId();
         for (ApprovalTask task : taskRepository.findByApplicationIdOrderByStepOrderAsc(applicationId)) {
             if (task.getStatus() == TaskStatus.PENDING || task.getStatus() == TaskStatus.WAITING) {
                 routing.pendingRemoved(task);
@@ -321,11 +339,9 @@ public class ApplicationService {
         rules.releaseInvoices(applicationId);
         application.setStatus(ApplicationStatus.WITHDRAWN);
         application.setCompletedAt(LocalDateTime.now());
-        counters.dashboard(actorId, application.getCompletedAt());
+        counters.dashboard(application.getApplicant().getId(), application.getCompletedAt());
         applicationRepository.save(application);
-        Employee actor = employeeRepository.getReferenceById(actorId);
-        auditService.record(actor, "撤回申请", "申请", applicationId,
-                "撤回申请「" + application.getTitle() + "」");
+        auditService.record(actor, "撤回申请", "申请", applicationId, reason);
     }
 
     private boolean sameRequest(ApprovalApplication app, ApplicationForm form, String data, String fingerprint) {
@@ -411,6 +427,11 @@ public class ApplicationService {
         var app = applicationRepository.findByIdForUpdate(id)
                 .filter(a -> a.getApplicant().getId().equals(owner) && a.getStatus() == ApplicationStatus.PENDING)
                 .orElseThrow(() -> new BusinessException("只能催办本人审批中的申请"));
+        if (app.getType() == ApplicationType.ROOM) {
+            var booking = bookings.findById(id).orElseThrow(() -> new BusinessException("未找到预约记录"));
+            String problem = booking.holdError(LocalDateTime.now());
+            if (problem != null) throw new BusinessException(problem + "，无法催办");
+        }
         var task = taskRepository.findByIdForUpdate(taskId)
                 .filter(t -> t.getApplication().getId().equals(id) && t.getStatus() == TaskStatus.PENDING)
                 .orElseThrow(() -> new BusinessException("当前节点已变更，请刷新页面"));

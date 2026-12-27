@@ -3,6 +3,7 @@ package com.example.flowoa.domain;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import com.example.flowoa.dto.EventForm;
@@ -79,8 +80,9 @@ public class RoomBooking {
     public LocalDateTime getEndsAt() { return endsAt; }
     public String getLocation() { return location; }
     public String getNotes() { return notes; }
-    public List<Long> getGuestIds() {
-        return guestIds.isEmpty() ? List.of() : Arrays.stream(guestIds.split(",")).map(Long::valueOf).toList();
+    public List<Long> getGuestIds() { return parseGuestIds(guestIds); }
+    public static List<Long> parseGuestIds(String ids) {
+        return ids.isEmpty() ? List.of() : Arrays.stream(ids.split(",")).map(Long::valueOf).toList();
     }
     public String getGuestNames() { return guestNames; }
     public int getSeats() { return seats; }
@@ -96,11 +98,24 @@ public class RoomBooking {
                 + endsAt.toLocalTime() + " · " + seats + " 人";
     }
 
+    /** 原会议不再由申请人维护时，也不能沿用旧改签补正。仅版本变化则可核对后重提。 */
+    public String originalError(LocalDateTime now) {
+        if (originalEvent == null) return null;
+        if (originalEvent.isCancelled()) return "原会议已取消";
+        if (!originalEvent.getOrganizer().getId().equals(getApplicantId())) return "原会议已转交";
+        if (!originalEvent.getEndsAt().isAfter(now)) return "原会议已结束";
+        return null;
+    }
+
+    public boolean originalChanged() {
+        return originalEvent != null && !Objects.equals(originalEvent.getRevision(), originalRevision);
+    }
+
     public String holdError(LocalDateTime now) {
         if (!application.getApplicant().isEnabled()) return "申请人已停用，时段已释放";
-        if (originalEvent != null && (originalEvent.isCancelled() || originalEvent.getRevision() != originalRevision)) {
-            return "原会议已变更或取消，预约时段已释放";
-        }
+        String error = originalError(now);
+        if (error != null) return error + "，预约时段已释放";
+        if (originalChanged()) return "原会议已变更，预约时段已释放";
         return startsAt.isAfter(now) ? null : "预约时间已过，时段已释放";
     }
 

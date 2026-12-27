@@ -51,6 +51,8 @@
                                 </div>
                             </div>
                             <p class="field-hint" th:if="${handover.hosted == 0}">没有需要转交的会议或共享日程。</p>
+                            <p class="field-hint" th:if="${handover.inReview > 0}"
+                               th:text="|将撤回该员工发起的 ${handover.inReview} 份在审会议室预约，释放预留时段。|"></p>
                             <p class="field-hint" th:if="${handover.invited > 0}"
                                th:text="|将撤回该员工收到的 ${handover.invited} 份未结束的邀请，并通知组织者。|"></p>
                             <p class="field-hint" th:if="${handover.returning > 0}"

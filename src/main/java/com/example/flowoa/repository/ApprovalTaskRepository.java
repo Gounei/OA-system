@@ -23,8 +23,20 @@ public interface ApprovalTaskRepository extends JpaRepository<ApprovalTask, Long
     boolean existsByApplicationApplicantDepartmentIdAndApproverRoleAndStatusIn(
             Long departmentId, Role role, Collection<TaskStatus> statuses);
 
-    @Query("select t.application.id from ApprovalTask t where t.id = :taskId")
-    Optional<Long> findApplicationIdByTaskId(@Param("taskId") Long taskId);
+    // 只读不可变的人员快照，避免在加锁前将申请或日程实体载入持久化上下文。
+    interface RequestRef {
+        Long getApplicationId();
+        Long getApplicantId();
+        String getBookingGuests();
+    }
+
+    @Query("""
+            select t.application.id as applicationId, t.application.applicant.id as applicantId,
+                   b.guestIds as bookingGuests
+            from ApprovalTask t left join RoomBooking b on b.applicationId = t.application.id
+            where t.id = :taskId
+            """)
+    Optional<RequestRef> requestForTask(Long taskId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from ApprovalTask t where t.id = :id")

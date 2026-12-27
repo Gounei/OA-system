@@ -142,6 +142,10 @@
 #taskMoveDialog form { flex-wrap: wrap; }
 #taskMoveDialog .form-field { width: 100%; margin: 0 0 8px; }
 #taskMoveDialog p { margin-bottom: 16px; }
+.task-move-conflict { margin-bottom: 16px; font-size: 13px; overflow-wrap: anywhere; }
+.task-move-conflict strong { font-weight: 500; color: var(--ink); }
+.task-move-conflict div { margin-top: 8px; max-height: 22dvh; overflow-y: auto; color: var(--muted); }
+#taskMoveDialog .task-move-conflict p { margin: 4px 0 0; white-space: pre-wrap; }
 
 @container (max-width: 980px) {
     .work-list .work-tools { flex-direction: row; align-items: center; flex-wrap: wrap; }

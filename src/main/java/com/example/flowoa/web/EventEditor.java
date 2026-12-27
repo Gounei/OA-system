@@ -57,9 +57,20 @@ class EventEditor {
     }
 
     String revise(Long actor, ApplicationForm request, Model model) {
-        var booking = bookings.findById(request.getPreviousId()).filter(b -> b.getApplicantId().equals(actor))
+        var booking = bookings.findByApplicationId(request.getPreviousId()).filter(b -> b.getApplicantId().equals(actor))
                 .orElseThrow(() -> new BusinessException("未找到原预约记录"));
+        var error = booking.originalError(LocalDateTime.now());
+        if (error != null) throw new BusinessException(error);
         var form = booking.toForm();
+        if (booking.originalChanged()) {
+            // 仅在重新打开补正页时同步原会资料，用户的预约时段、房间和参会人仍来自退回单。
+            var current = events.edit(booking.getOriginalEventId(), actor);
+            form.setRevision(current.getRevision());
+            form.setTitle(current.getTitle());
+            form.setLocation(current.getLocation());
+            form.setNotes(current.getNotes());
+            model.addAttribute("originalChanged", true);
+        }
         form.setPreviousId(request.getPreviousId());
         form.setSubmissionId(request.getSubmissionId());
         return render(actor, booking.getOriginalEventId(), form, true, model);
@@ -85,6 +96,9 @@ class EventEditor {
                 if (!view.owner() || view.event().isCancelled()) throw new BusinessException("会议已变更，无法编辑");
                 model.addAttribute("originalEvent", view.event());
                 model.addAttribute("originalGuestIds", view.guests().stream().map(i -> i.getEmployee().getId()).toList());
+                if (form.getPreviousId() != null || model.containsAttribute("formError")) {
+                    form.setPendingChangeId(bookings.pendingChangeId(id, LocalDateTime.now()).orElse(null));
+                }
             }
             try {
                 var flow = workflows.getFlow(ApplicationType.ROOM);

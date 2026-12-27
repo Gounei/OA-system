@@ -30,10 +30,20 @@
                 </th:block>
                 <section class="panel entry-sheet">
                     <div class="section-note danger" role="alert" th:if="${formError}" th:text="${formError}"></div>
-                    <div class="section-note" th:if="${feedback != null}">
-                        <span><strong th:text="|退回意见 · ${feedback.stepName}|"></strong>
-                            <br><span th:text="${feedback.comment}"></span>
-                            <a class="text-primary" th:href="@{/applications/{id}(id=*{previousId})}">查看原申请</a></span>
+                    <div class="section-note" th:if="${feedback != null or originalChanged == true}">
+                        <div>
+                            <th:block th:if="${feedback != null}">
+                                <strong th:text="|退回意见 · ${feedback.stepName}|"></strong>
+                                <br><span th:text="${feedback.comment}"></span>
+                                <a class="text-primary" th:href="@{/applications/{id}(id=*{previousId})}">查看原申请</a>
+                            </th:block>
+                            <div th:if="${originalChanged == true}">原会议已更新，请核对会议主题、时间和参与人后再提交。</div>
+                        </div>
+                    </div>
+                    <div id="pendingChange" class="section-note" th:if="*{pendingChangeId != null}">
+                        <input type="hidden" name="pendingChangeId" th:value="*{pendingChangeId}">
+                        <div><strong>改签审批中。</strong><span role="status">修改原会议信息会使改签失效，释放预留时段。</span>
+                            <a class="text-primary" th:href="@{/applications/{id}(id=*{pendingChangeId})}">查看申请</a></div>
                     </div>
                     <div class="form-field">
                         <label for="title" th:text="*{meeting} ? '会议主题' : '日程标题'"></label>

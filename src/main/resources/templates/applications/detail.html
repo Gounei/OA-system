@@ -113,14 +113,16 @@
                         <div class="request-followup" th:if="${owner}">
                             <a class="btn btn-primary" th:if="${app.type.name() == 'TRIP' and app.status.name() == 'APPROVED'}"
                                th:href="@{/applications/new/expense(tripId=${app.id})}">发起差旅报销</a>
-                            <form th:if="${currentTask != null}" method="post" th:action="@{/applications/{id}/remind(id=${app.id})}">
+                            <form th:if="${currentTask != null and holdError == null}" method="post" th:action="@{/applications/{id}/remind(id=${app.id})}">
                                 <th:block th:replace="~{applications/fragments/actions :: context}"></th:block>
                                 <input type="hidden" name="taskId" th:value="${currentTask.id}">
                                 <button class="btn btn-secondary" th:disabled="${!canRemind}" th:text="${canRemind ? '催办' : '已提醒审批人'}"></button>
                                 <small th:if="${!canRemind}" th:text="|${#temporals.format(currentTask.remindedAt.plusMinutes(30), 'HH:mm')} 后可再次催办|"></small>
                             </form>
-                            <a th:if="${revision == null and !view.canWithdraw and app.status.name() != 'APPROVED'}" class="btn btn-primary"
+                            <a th:if="${revision == null and originalError == null and !view.canWithdraw and app.status.name() != 'APPROVED'}" class="btn btn-primary"
                                th:href="@{/applications/{id}/revise(id=${app.id})}" th:text="${app.status.name() == 'RETURNED' ? '补正申请' : '修改后重新提交'}"></a>
+                            <a th:if="${revision == null and originalError != null}" class="btn btn-primary"
+                               th:href="@{/applications/new/room}">新建会议室预约</a>
                         </div>
                         <div class="withdraw-box" th:if="${view.canWithdraw}">
                             <form th:action="@{/applications/{id}/withdraw(id=${app.id})}" method="post"

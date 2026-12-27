@@ -113,9 +113,14 @@ public class ApplicationDocument {
         var booking = bookings.findByApplicationId(app.getId())
                 .orElseThrow(() -> new BusinessException("未找到会议室预约记录"));
         model.addAttribute("booking", booking);
+        var now = LocalDateTime.now();
+        String originalError = app.getStatus() == ApplicationStatus.APPROVED ? null : booking.originalError(now);
+        if (originalError != null) model.addAttribute("originalError", originalError);
         if (app.getStatus() == ApplicationStatus.PENDING) {
-            String error = booking.holdError(LocalDateTime.now());
+            String error = booking.holdError(now);
             if (error != null) model.addAttribute("holdError", error);
+        } else if (originalError != null) {
+            model.addAttribute("meetingState", originalError);
         }
         if (booking.getEventId() == null) return;
         events.findById(booking.getEventId()).ifPresent(event -> {

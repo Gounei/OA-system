@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.util.UriUtils;
 
+import com.example.flowoa.domain.WorkTask;
+import com.example.flowoa.domain.WorkTaskLog;
 import com.example.flowoa.dto.WorkTaskForm;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.security.OaUserDetails;
@@ -94,13 +96,40 @@ public class WorkTaskController {
             return "/tasks" + params() + (board() || listPage == null ? "" : "&page=" + listPage);
         }
 
+        private String editorParams() {
+            if (board()) return params();
+            if (listPage == null || (listPage == 0 && "mine".equals(scope) && !filtered())) return "";
+            return params() + "&listPage=" + listPage;
+        }
+
         public String newPath() {
-            return "/tasks/new" + (board() ? params() : "");
+            return "/tasks/new" + editorParams();
+        }
+
+        public String createPath() {
+            return "/tasks" + editorParams();
         }
 
         public String detailPath(Long id) {
             return "/tasks/" + id + (listPage == null && !board() ? "" : params() + "&listPage=" + (listPage == null ? 0 : listPage));
         }
+    }
+
+    public record BoardDecision(WorkTask task, String operation, String note, boolean retry,
+                                String message, WorkTaskLog latest) {}
+
+    // 失败后重新核对权限和进展。只在本次响应中回显草稿，重试仍须提交用户核对过的版本。
+    private BoardDecision decision(Long actor, Long id, long revision, String operation, String note, String error) {
+        var detail = tasks.detail(actor, id, 0);
+        var task = detail.task();
+        boolean retry = "return".equals(operation) ? detail.creator() && task.isReview()
+                : detail.mine() && task.isEditable() && task.isReviewRequired()
+                && detail.completedCount() == detail.subtasks().size();
+        boolean stale = revision != task.getRevision();
+        var message = !retry ? "任务已变更，无法继续提交。可复制下方内容。" :
+                stale ? "任务有更新，请核对最新进展后重新提交。" : error;
+        var latest = stale ? detail.history().stream().findFirst().orElse(null) : null;
+        return new BoardDecision(task, operation, note, retry, message, latest);
     }
 
     @GetMapping
@@ -217,6 +246,10 @@ public class WorkTaskController {
             tasks.change(user.getId(), id, revision, operation, note, form);
         } catch (BusinessException ex) {
             if (board) {
+                if ("return".equals(operation) || ("complete".equals(operation) && !note.isBlank())) {
+                    model.addAttribute("decision", decision(user.getId(), id, revision, operation, note, ex.getMessage()));
+                    return list(user, model, selection, 0);
+                }
                 flash.addFlashAttribute("error", ex.getMessage());
                 return "redirect:" + selection.listPath();
             }

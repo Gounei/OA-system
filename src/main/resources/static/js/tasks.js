@@ -105,6 +105,11 @@ FlowPage.register('tasks', () => {
         dialog.querySelector('h2').textContent = label;
         const submit = form.querySelector('[name=operation]');
         if (submit) {
+            // 重新从最新列表打开时，已用当前子任务覆盖旧草稿，可恢复正常提交。
+            if (button) {
+                submit.hidden = submit.disabled = false;
+                form.querySelector('.work-buttons a')?.remove();
+            }
             submit.value = editing ? 'updateSubtask' : 'addSubtask';
             submit.textContent = editing ? '保存' : '添加';
         }

@@ -585,7 +585,23 @@ async function checkPlanner(owner, guest, other, hr) {
     await owner.fill('#startTime', originalTime);
     assert.ok(await reminder.isHidden());
     await owner.fill('#startTime', '0930');
-    await approveRoom(owner, hr, async () => {
+    await approveRoom(owner, hr, async application => {
+        // 改签 09:30–10:00 与原会重叠。组织者仍能打开原会、原样保存，审批单和回复不失效。
+        await owner.goto(path + '/edit');
+        await owner.locator('#roomList button.chosen:enabled').waitFor();
+        assert.match(await owner.innerText('#pendingChange'), /改签审批中.*释放预留时段/);
+        assert.equal(await owner.getAttribute('#pendingChange a', 'href'), application);
+        assert.ok(await owner.locator('#roomId').evaluate(el =>
+            el.validity.valid && !el.tomselect.options[el.value].disabled));
+        const save = owner.locator('#eventForm button[type=submit]');
+        await owner.fill('#startTime', '0915');
+        assert.match(await owner.innerText('#pendingChange'), /先撤回/);
+        assert.ok(await save.isDisabled());
+        await owner.fill('#startTime', originalTime);
+        await owner.locator('#roomList button.chosen:enabled').waitFor();
+        assert.equal(await save.innerText(), '保存会议');
+        await submit(owner);
+        assert.equal(new URL(owner.url()).pathname, path);
         await guest.goto(path);
         assert.match(await guest.innerText('#myReply'), /已接受/);
     });

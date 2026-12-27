@@ -12,9 +12,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.flowoa.domain.ApplicationStatus;
 import com.example.flowoa.domain.ApplicationType;
 import com.example.flowoa.domain.MeetingRoom;
 import com.example.flowoa.domain.NotificationType;
+import com.example.flowoa.domain.TaskStatus;
 import com.example.flowoa.dto.ContactForm;
 import com.example.flowoa.dto.EventForm;
 import com.example.flowoa.exception.BusinessException;
@@ -267,7 +269,11 @@ class PlannerTests {
         events.cancel(id, owner, change.getRevision());
         assertThat(events.availability(owner, null, f).occupied()).isEmpty();
         assertThat(events.availability(owner, null, change).occupied()).isEmpty();
-        assertThatThrownBy(() -> approve(request)).hasMessageContaining("变更或取消");
+        assertThat(applications.detail(request, owner).getApplication().getStatus()).isEqualTo(ApplicationStatus.WITHDRAWN);
+        assertThat(tasks.findByApplicationIdOrderByStepOrderAsc(request))
+                .isNotEmpty().allMatch(task -> task.getStatus() == TaskStatus.CANCELLED);
+        assertThat(notices.approvalReminders(request, null)).isEmpty();
+        assertThatThrownBy(() -> approve(request)).hasMessageContaining("已处理");
     }
 
     @Test

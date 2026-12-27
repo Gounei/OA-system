@@ -13,6 +13,7 @@ import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.CalendarEventRepository;
 import com.example.flowoa.repository.EmployeeRepository;
 import com.example.flowoa.repository.MeetingInviteRepository;
+import com.example.flowoa.repository.RoomBookingRepository;
 
 /** 停用与日程交接共用事务。管理员只看到数量，不接触安排内容和参会名单。 */
 @Service
@@ -23,9 +24,14 @@ public class CalendarHandoverService {
     private final EventService calendar;
     private final AuditService audit;
     private final WorkTaskService tasks;
+    private final RoomBookingRepository bookings;
+    private final ApplicationService applications;
 
     public CalendarHandoverService(EmployeeRepository employees, CalendarEventRepository events,
-            MeetingInviteRepository invites, EventService calendar, AuditService audit, WorkTaskService tasks) {
+            MeetingInviteRepository invites, EventService calendar, AuditService audit, WorkTaskService tasks,
+            RoomBookingRepository bookings, ApplicationService applications) {
+        this.applications = applications;
+        this.bookings = bookings;
         this.tasks = tasks;
         this.employees = employees;
         this.events = events;
@@ -34,7 +40,7 @@ public class CalendarHandoverService {
         this.audit = audit;
     }
 
-    public record Preview(long hosted, long invited, long returning, List<Employee> candidates) {}
+    public record Preview(long hosted, long invited, long returning, long inReview, List<Employee> candidates) {}
 
     Preview preview(Long person, Long actor) {
         var now = LocalDateTime.now();
@@ -42,7 +48,13 @@ public class CalendarHandoverService {
         long invited = invites.countByEmployeeIdAndEventCancelledFalseAndEventEndsAtAfter(person, now);
         List<Employee> candidates = hosted == 0 ? List.of() : employees.directory().stream()
                 .filter(e -> !e.getId().equals(person) && !e.getId().equals(actor)).toList();
-        return new Preview(hosted, invited, tasks.pendingReturns(person), candidates);
+        return new Preview(hosted, invited, tasks.pendingReturns(person), bookings.countInReview(person), candidates);
+    }
+
+    // 同时处理旧版本停用后遗留的申请，防止重新启用时恢复已经释放的占用。
+    void releaseBookings(Employee person, Employee actor) {
+        applications.withdrawRoomRequests(bookings.inReviewByApplicant(person.getId()), actor,
+                "申请人账号停用，撤回在审会议室预约");
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
