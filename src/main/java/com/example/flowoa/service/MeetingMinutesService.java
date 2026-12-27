@@ -3,7 +3,6 @@ package com.example.flowoa.service;
 import java.time.LocalDateTime;
 import java.util.List;
 
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -96,7 +95,6 @@ public class MeetingMinutesService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true, condition = "#publish")
     public int save(Long meetingId, Long actorId, long eventRevision, long editVersion, String content, boolean publish) {
         // 与会议改期、取消、账号停用使用同一加锁顺序。会议锁也串行化第一版的并发创建。
         var actor = employees.findByIdForUpdate(actorId).filter(e -> e.isEnabled()).orElseThrow(this::denied);

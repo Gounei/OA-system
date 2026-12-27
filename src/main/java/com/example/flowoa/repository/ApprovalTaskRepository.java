@@ -49,6 +49,14 @@ public interface ApprovalTaskRepository extends JpaRepository<ApprovalTask, Long
                     and prev.status = com.example.flowoa.domain.TaskStatus.APPROVED)
             """;
 
+    // 未指名的角色池按 ELIGIBLE 的申请人、历史处理人条件排除，只查 ID。
+    @Query("""
+            select e.id from Employee e where e.enabled = true and e.role = :role and e.id <> :applicantId
+              and not exists (select prev.id from ApprovalTask prev where prev.application.id = :applicationId
+                  and prev.approver.id = e.id and prev.status = com.example.flowoa.domain.TaskStatus.APPROVED)
+            """)
+    List<Long> poolMemberIds(Long applicationId, Role role, Long applicantId);
+
     String QUEUE_ORDER = " order by t.application.priority desc, t.createdAt asc, t.id asc";
 
     @Query("select t.id " + ELIGIBLE + QUEUE_ORDER)

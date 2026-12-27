@@ -11,7 +11,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -177,7 +176,6 @@ public class EventService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
     public Long save(Long actor, Long id, EventForm form) {
         var slot = slot(form);
         var ids = guests(form, actor);
@@ -273,13 +271,11 @@ public class EventService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
     public void respond(Long id, Long actor, long revision, String response) {
         reply(id, actor, revision, response, false);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
     public void replyFromInbox(Long id, Long actor, long revision, String response) {
         reply(id, actor, revision, response, true);
     }
@@ -303,7 +299,6 @@ public class EventService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
     public void cancel(Long id, Long actor, long revision) {
         lockActive(actor);
         var e = lock(id, revision);

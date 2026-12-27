@@ -29,6 +29,7 @@ import com.example.flowoa.repository.EmployeeRepository;
 
 @Service
 public class BulletinService {
+    private final CounterEvictions counters;
     private final BulletinRepository bulletins;
     private final BulletinRecipientRepository receipts;
     private final EmployeeRepository employees;
@@ -36,7 +37,9 @@ public class BulletinService {
     private final AuditService audit;
 
     public BulletinService(BulletinRepository bulletins, BulletinRecipientRepository receipts,
-                           EmployeeRepository employees, NotificationService notices, AuditService audit) {
+                           EmployeeRepository employees, NotificationService notices, AuditService audit,
+                           CounterEvictions counters) {
+        this.counters = counters;
         this.bulletins = bulletins;
         this.receipts = receipts;
         this.employees = employees;
@@ -120,7 +123,6 @@ public class BulletinService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
     public Long publish(Long actorId, BulletinForm form) {
         var publisher = employees.findByIdForUpdate(actorId).filter(Employee::isEnabled)
                 .filter(this::canPublish).orElseThrow(BulletinService::denied);
@@ -147,6 +149,8 @@ public class BulletinService {
         var b = bulletins.save(new Bulletin(publisher, key, form.getKind(), title, content, audience, form.isSignatureRequired()));
         String message = b.getPublisherName() + " 发布了新" + b.getLabel()
                 + (b.isSignatureRequired() ? "，请阅读原文并签收。" : "，请及时查阅。");
+        // 全员公告沿用批量清理，避免逐人访问 Redis。
+        if (everyone) counters.allUnread();
         for (var target : targets) {
             receipts.save(new BulletinRecipient(b, target.getId(), target.getName(), target.getEmployeeNo(), target.getDepartmentName()));
             notices.bulletin(employees.getReferenceById(target.getId()), b.getLabel() + " · " + title,
@@ -201,7 +205,6 @@ public class BulletinService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
     public void withdraw(Long actorId, Long id, long revision, String reason) {
         var employee = actor(actorId);
         if (!canPublish(employee)) throw denied();
@@ -211,6 +214,7 @@ public class BulletinService {
         b.withdraw(field(reason, 200, "撤回原因"));
         String title = b.getLabel() + "已撤回 · " + b.getTitle();
         bulletins.closeNotices(id, title);
+        counters.allUnread();
         for (var reader : receipts.readers(id)) {
             if (!reader.equals(actorId)) {
                 notices.notifyEmployee(employees.getReferenceById(reader), title,

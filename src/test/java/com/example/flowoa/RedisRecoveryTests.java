@@ -9,8 +9,6 @@ import java.net.Socket;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.YearMonth;
-import com.example.flowoa.security.OaUserDetails;
-import com.example.flowoa.service.DashboardService;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
@@ -23,11 +21,15 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.flowoa.config.CacheConfig;
+import com.example.flowoa.domain.NotificationType;
 import com.example.flowoa.repository.EmployeeRepository;
+import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.CacheAdminService;
 import com.example.flowoa.service.CacheNames;
+import com.example.flowoa.service.DashboardService;
 import com.example.flowoa.service.NotificationService;
 
 @SpringBootTest(properties = {
@@ -84,6 +86,27 @@ class RedisRecoveryTests {
             assertThat(next.getMonthlyApprovedAmount()).isZero();
             assertThat(dashboard.stats(user, month).getMonthlyNew()).isEqualTo(original);
         }
+    }
+
+    @Test
+    void transactionKeepsOtherEmployeesCachedAndDefersEvictionUntilCommit(
+            @Autowired NotificationService notifications, @Autowired EmployeeRepository employees,
+            @Autowired TransactionTemplate tx, @Autowired StringRedisTemplate template) throws Exception {
+        start();
+        var target = employees.findByUsername("lina").orElseThrow();
+        var other = employees.findByUsername("finance").orElseThrow();
+        var before = notifications.unreadCount(target.getId());
+        notifications.unreadCount(other.getId());
+        String prefix = CacheConfig.KEY_PREFIX + CacheNames.UNREAD_COUNTS + "::";
+        tx.executeWithoutResult(status -> {
+            for (int i = 0; i < 2; i++) {
+                notifications.notifyEmployee(target, "日程更新", "日程已变更", NotificationType.SYSTEM, "/calendar");
+            }
+            assertThat(template.hasKey(prefix + target.getId())).isTrue();
+        });
+        assertThat(template.hasKey(prefix + target.getId())).isFalse();
+        assertThat(template.hasKey(prefix + other.getId())).isTrue();
+        assertThat(notifications.unreadCount(target.getId())).isEqualTo(before + 2);
     }
 
     @Test

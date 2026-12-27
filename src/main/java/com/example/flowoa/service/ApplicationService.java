@@ -13,8 +13,6 @@ import java.util.Map;
 import java.util.Locale;
 import java.util.Objects;
 
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -46,6 +44,7 @@ public class ApplicationService {
 
     private static final DateTimeFormatter NUMBER_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
 
+    private final CounterEvictions counters;
     private final ApprovalApplicationRepository applicationRepository;
     private final ApprovalTaskRepository taskRepository;
     private final EmployeeRepository employeeRepository;
@@ -64,7 +63,9 @@ public class ApplicationService {
                               WorkflowService workflowService,
                               NotificationService notificationService,
                               AuditService auditService, ApprovalRouting routing,
-                              RequestDocuments documents, RequestRules rules, ExecutionService execution, CopyService copies) {
+                              RequestDocuments documents, RequestRules rules, ExecutionService execution, CopyService copies,
+                              CounterEvictions counters) {
+        this.counters = counters;
         this.copies = copies;
         this.execution = execution;
         this.documents = documents;
@@ -82,11 +83,6 @@ public class ApplicationService {
      * 提交申请，冻结有效路径和版本，激活首级任务。
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @Caching(evict = {
-            @CacheEvict(cacheNames = CacheNames.DASHBOARD, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
-    })
     public Long submit(Long applicantId, ApplicationForm form) {
         // 同一申请人的请求串行检查提交标识，避免并发重试重复生成任务和通知。
         Employee applicant = employeeRepository.findByIdForUpdate(applicantId)
@@ -175,6 +171,7 @@ public class ApplicationService {
         String content = applicant.getFullName() + "（" + applicant.getDepartment().getName() + "）提交了「"
                 + application.getTitle() + "」，当前节点：" + firstTask.getStepName() + "，请及时处理。";
         notificationService.notifyTaskCandidates(firstTask, recipients, title, content);
+        counters.dashboard(applicantId, now);
 
         auditService.record(applicant, "提交申请", "申请", application.getId(),
                 "提交「" + application.getTitle() + "」，类型：" + application.getType().getLabel()
@@ -282,11 +279,6 @@ public class ApplicationService {
      * 撤回本人审批中的申请，尚未开始的节点一并取消。
      */
     @Transactional
-    @Caching(evict = {
-            @CacheEvict(cacheNames = CacheNames.DASHBOARD, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
-    })
     public void withdraw(Long applicationId, Long actorId) {
         ApprovalApplication application = applicationRepository.findByIdForUpdate(applicationId)
                 .orElseThrow(() -> new BusinessException("申请不存在或已被删除"));
@@ -298,6 +290,7 @@ public class ApplicationService {
         }
         for (ApprovalTask task : taskRepository.findByApplicationIdOrderByStepOrderAsc(applicationId)) {
             if (task.getStatus() == TaskStatus.PENDING || task.getStatus() == TaskStatus.WAITING) {
+                routing.pendingRemoved(task);
                 task.setStatus(TaskStatus.CANCELLED);
                 task.setHandledAt(LocalDateTime.now());
             }
@@ -306,6 +299,7 @@ public class ApplicationService {
         rules.releaseInvoices(applicationId);
         application.setStatus(ApplicationStatus.WITHDRAWN);
         application.setCompletedAt(LocalDateTime.now());
+        counters.dashboard(actorId, application.getCompletedAt());
         applicationRepository.save(application);
         Employee actor = employeeRepository.getReferenceById(actorId);
         auditService.record(actor, "撤回申请", "申请", applicationId,
@@ -389,7 +383,6 @@ public class ApplicationService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
     public void remind(Long id, Long owner, Long taskId) {
         var app = applicationRepository.findByIdForUpdate(id)
                 .filter(a -> a.getApplicant().getId().equals(owner) && a.getStatus() == ApplicationStatus.PENDING)

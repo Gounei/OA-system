@@ -3,7 +3,6 @@ package com.example.flowoa.service;
 import java.time.LocalDateTime;
 import java.util.Locale;
 
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -51,7 +50,6 @@ public class PaymentService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
     public void register(Long user, Long id, String receipt) {
         var actor = finance(user);
         var app = applications.findByIdForUpdate(id)

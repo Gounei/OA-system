@@ -37,7 +37,9 @@ public class DashboardService {
     }
 
     // 汇总缓存和个人缓存分开，员工详情、待办及未读从各自的权限范围查询。
-    @Cacheable(cacheNames = CacheNames.DASHBOARD, key = "(#user.role.companyStats ? 'company' : 'mine:' + #user.id) + ':' + #month")
+    // 总数随每次申请状态变更而变化，仅缓存工作台实际使用的当月，其他月份实时计算。
+    @Cacheable(cacheNames = CacheNames.DASHBOARD, condition = "#month.equals(T(java.time.YearMonth).now())",
+            key = "T(com.example.flowoa.service.CacheNames).dashboard(#user.role.companyStats ? null : #user.id, #month)")
     @Transactional(readOnly = true)
     public DashboardStats stats(OaUserDetails user, YearMonth month) {
         boolean company = user.getRole().isCompanyStats();

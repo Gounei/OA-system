@@ -23,6 +23,7 @@ import com.example.flowoa.repository.EmployeeRepository;
 /** 在调用方的提交、审批或人员变更事务中校验并分配审批人。 */
 @Service
 public class ApprovalRouting {
+    private final CounterEvictions counters;
     private final EmployeeRepository employees;
     private final DepartmentRepository departments;
     private final ApprovalTaskRepository tasks;
@@ -31,7 +32,8 @@ public class ApprovalRouting {
 
     public ApprovalRouting(EmployeeRepository employees, DepartmentRepository departments,
                            ApprovalTaskRepository tasks, NotificationService notifications,
-                           DelegationService delegations) {
+                           DelegationService delegations, CounterEvictions counters) {
+        this.counters = counters;
         this.delegations = delegations;
         this.employees = employees;
         this.departments = departments;
@@ -224,7 +226,20 @@ public class ApprovalRouting {
             if (task.getActivatedAt() == null) task.setActivatedAt(now);
         }
         if (recipients.isEmpty()) throw new BusinessException("下一审批节点缺少可激活的任务");
+        recipients.forEach(employee -> counters.pending(employee.getId()));
         return recipients;
+    }
+
+    /** 在覆盖审批人或状态前收集原候选人。员工可清理已读提醒，不能以通知表代替审批权限。 */
+    void pendingRemoved(ApprovalTask task) {
+        if (task.getStatus() != TaskStatus.PENDING) return;
+        if (task.getApprover() != null) {
+            counters.pending(task.getApprover().getId());
+        } else if (task.getApproverRole() != Role.MANAGER) {
+            var app = task.getApplication();
+            tasks.poolMemberIds(app.getId(), task.getApproverRole(), app.getApplicant().getId())
+                    .forEach(counters::pending);
+        }
     }
 
     /** 加签不得挤占当前候选人或后续节点必需的独立名额。 */

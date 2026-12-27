@@ -8,7 +8,6 @@ import java.util.Locale;
 import java.util.Objects;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -102,7 +101,6 @@ public class ExecutionService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
     public void register(Long actorId, Long id, int index, int quantity, String reference, String version) {
         var app = applications.findByIdForUpdate(id).orElseThrow(() -> new BusinessException("单据不存在"));
         var actor = employees.findById(actorId).filter(Employee::isEnabled).orElseThrow();

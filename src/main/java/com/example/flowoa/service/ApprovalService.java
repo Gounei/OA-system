@@ -3,9 +3,7 @@ package com.example.flowoa.service;
 import java.time.LocalDateTime;
 import java.util.List;
 
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -29,6 +27,7 @@ import com.example.flowoa.repository.EmployeeRepository;
 @Service
 public class ApprovalService {
 
+    private final CounterEvictions counters;
     private final ApprovalApplicationRepository applicationRepository;
     private final ApprovalTaskRepository taskRepository;
     private final EmployeeRepository employeeRepository;
@@ -41,7 +40,9 @@ public class ApprovalService {
                            ApprovalTaskRepository taskRepository,
                            EmployeeRepository employeeRepository,
                            NotificationService notificationService,
-                           AuditService auditService, ApprovalRouting routing, RequestRules rules) {
+                           AuditService auditService, ApprovalRouting routing, RequestRules rules,
+                           CounterEvictions counters) {
+        this.counters = counters;
         this.rules = rules;
         this.routing = routing;
         this.applicationRepository = applicationRepository;
@@ -84,21 +85,11 @@ public class ApprovalService {
      * @param decision approve、return 或 reject
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @Caching(evict = {
-            @CacheEvict(cacheNames = CacheNames.DASHBOARD, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
-    })
     public ApprovalDecisionResult decide(Long taskId, Long actorId, String decision, String comment) {
         return decide(taskId, actorId, decision, comment, null);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @Caching(evict = {
-            @CacheEvict(cacheNames = CacheNames.DASHBOARD, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
-    })
     public ApprovalDecisionResult decide(Long taskId, Long actorId, String decision, String comment,
                                          Long expectedApplicationId) {
         Long applicationId = taskRepository.findApplicationIdByTaskId(taskId)
@@ -151,6 +142,7 @@ public class ApprovalService {
 
     private boolean approve(ApprovalApplication application, ApprovalTask task, Employee actor, String comment) {
         LocalDateTime now = LocalDateTime.now();
+        routing.pendingRemoved(task);
         task.setStatus(TaskStatus.APPROVED);
         task.setApprover(actor);
         task.setComment(comment);
@@ -189,6 +181,7 @@ public class ApprovalService {
                             + (comment == null ? "" : "，审批意见：" + comment));
         } else {
             application.setStatus(ApplicationStatus.APPROVED);
+            counters.dashboard(application.getApplicant().getId(), now);
             switch (application.getType()) {
                 case PROCUREMENT, SEAL -> application.setExecutionOpen(rules.needsExecution(application));
                 default -> { }
@@ -215,6 +208,7 @@ public class ApprovalService {
         String result = correction ? "退回补正" : "已驳回";
         rules.releaseInvoices(application.getId());
         notificationService.closeTodos(application, null, null, result);
+        routing.pendingRemoved(task);
         task.setStatus(correction ? TaskStatus.RETURNED : TaskStatus.REJECTED);
         task.setApprover(actor);
         task.setComment(comment);
@@ -223,12 +217,14 @@ public class ApprovalService {
 
         for (ApprovalTask other : taskRepository.findByApplicationIdOrderByStepOrderAsc(application.getId())) {
             if (other.getStatus() == TaskStatus.PENDING || other.getStatus() == TaskStatus.WAITING) {
+                routing.pendingRemoved(other);
                 other.setStatus(TaskStatus.CANCELLED);
                 other.setHandledAt(now);
                 taskRepository.save(other);
             }
         }
         application.setStatus(correction ? ApplicationStatus.RETURNED : ApplicationStatus.REJECTED);
+        counters.dashboard(application.getApplicant().getId(), now);
         application.setCompletedAt(now);
         applicationRepository.save(application);
 
@@ -255,10 +251,6 @@ public class ApprovalService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @Caching(evict = {
-            @CacheEvict(cacheNames = CacheNames.PENDING_COUNTS, allEntries = true),
-            @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
-    })
     public Long addSigner(Long taskId, Long actorId, Long employeeId, String position, String reason) {
         boolean before = "BEFORE".equals(position);
         if (!before && !"AFTER".equals(position)) throw new BusinessException("请选择前加签或后加签");
@@ -293,7 +285,10 @@ public class ApprovalService {
         extra.setStatus(TaskStatus.WAITING);
         for (var other : chain) {
             if (other.getStepOrder() >= extra.getStepOrder()) other.setStepOrder(other.getStepOrder() + 1);
-            if (before && other.getStatus() == TaskStatus.PENDING) other.setStatus(TaskStatus.WAITING);
+            if (before && other.getStatus() == TaskStatus.PENDING) {
+                routing.pendingRemoved(other);
+                other.setStatus(TaskStatus.WAITING);
+            }
         }
         app.setTotalSteps(app.getTotalSteps() + 1);
         taskRepository.save(extra);

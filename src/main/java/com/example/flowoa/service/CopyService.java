@@ -66,7 +66,6 @@ public class CopyService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, allEntries = true)
     public void share(Long appId, Long senderId, List<Long> ids) {
         var app = applications.findByIdForUpdate(appId).orElseThrow(() -> new BusinessException("申请不存在"));
         var sender = employees.findById(senderId).filter(Employee::isEnabled).orElseThrow();

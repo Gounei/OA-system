@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -25,11 +24,14 @@ import com.example.flowoa.repository.NotificationRepository;
 public class NotificationService {
 
     private static final int PAGE_SIZE = 8;
+    private final CounterEvictions counters;
     private final NotificationRepository notificationRepository;
 
     private final ApprovalTaskRepository tasks;
 
-    public NotificationService(NotificationRepository notificationRepository, ApprovalTaskRepository tasks) {
+    public NotificationService(NotificationRepository notificationRepository, ApprovalTaskRepository tasks,
+                               CounterEvictions counters) {
+        this.counters = counters;
         this.tasks = tasks;
         this.notificationRepository = notificationRepository;
     }
@@ -54,13 +56,14 @@ public class NotificationService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, key = "#userId")
     public int markRead(Long userId, List<Long> ids) {
         if (ids == null || ids.isEmpty() || ids.size() > PAGE_SIZE
                 || ids.stream().anyMatch(id -> id == null || id <= 0)) {
             throw new BusinessException("请在当前页选择要标为已读的消息");
         }
-        return notificationRepository.markRead(userId, ids.stream().distinct().toList());
+        int changed = notificationRepository.markRead(userId, ids.stream().distinct().toList());
+        if (changed > 0) counters.unread(userId);
+        return changed;
     }
 
     @Cacheable(cacheNames = CacheNames.UNREAD_COUNTS, key = "#userId")
@@ -70,25 +73,23 @@ public class NotificationService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, key = "#userId")
     public String open(Long notificationId, Long userId) {
         Notification notification = notificationRepository.findByIdAndRecipientId(notificationId, userId)
                 .orElseThrow(() -> new BusinessException("消息不存在或已被清理"));
         if (!notification.isRead()) {
             notification.setRead(true);
             notificationRepository.save(notification);
+            counters.unread(userId);
         }
         return safeLink(notification.getLink());
     }
 
     @Transactional
-    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, key = "#userId")
     public void markAllRead(Long userId) {
-        notificationRepository.markAllRead(userId);
+        if (notificationRepository.markAllRead(userId) > 0) counters.unread(userId);
     }
 
     @Transactional
-    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, key = "#userId")
     public int clearRead(Long userId) {
         return notificationRepository.deleteAllRead(userId);
     }
@@ -118,6 +119,7 @@ public class NotificationService {
         notification.setLink(safeLink(link));
         notification.setRead(false);
         notificationRepository.save(notification);
+        counters.unread(recipient.getId());
     }
 
     @Transactional
@@ -141,6 +143,7 @@ public class NotificationService {
                 remaining.add(notice.getRecipient().getId());
                 continue;
             }
+            if (!notice.isRead()) counters.unread(notice.getRecipient().getId());
             notice.setRead(true);
             notice.setType(NotificationType.APPROVAL);
             notice.setTitle(truncate(result + " · " + application.getTitle(), 160));
@@ -168,10 +171,12 @@ public class NotificationService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = CacheNames.UNREAD_COUNTS, key = "#recipient.id")
     public void workUpdate(Employee recipient, Long taskId, String title, String content, boolean removed) {
         var link = "/tasks/" + taskId;
-        if (removed) notificationRepository.closeTaskLinks(recipient.getId(), taskId);
+        if (removed) {
+            notificationRepository.closeTaskLinks(recipient.getId(), taskId);
+            counters.unread(recipient.getId());
+        }
         if (title != null && recipient.isEnabled()) {
             save(recipient, title, content, NotificationType.SYSTEM, removed ? "/tasks" : link,
                     removed ? "OTHER" : "TASK", removed ? null : taskId, null);
