@@ -1,0 +1,85 @@
+name: FlowOA verification
+on:
+  pull_request:
+  push:
+    branches: [main, 'release/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      TZ: Asia/Shanghai
+      COMPOSE_PROJECT_NAME: flowoa-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      FLOWOA_ENV_FILE: ${{ github.workspace }}/.tools/ci.env
+      FLOWOA_PORT: '18099'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare Chrome, browser driver and Redis
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y redis-server
+          google-chrome --version
+          npm install --prefix "$RUNNER_TEMP/driver" --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
+          echo "NODE_PATH=$RUNNER_TEMP/driver/node_modules" >> "$GITHUB_ENV"
+      - name: Run business, browser and Redis tests
+        run: sh ./mvnw -B -ntp -Doa.browser.test=true -Doa.redis.test=true clean package
+      - name: Verify mixed reads and writes in an isolated demo
+        run: |
+          python3 src/test/load/mixed.py --jar target/flowoa-1.0.0.jar --sessions 10 --seconds 15 >target/mixed.json
+      - name: Start a fresh Compose project and verify backup recovery
+        run: |
+          bash ops/stack.sh init
+          bash ops/stack.sh init-monitor
+          FLOWOA_MONITOR=1 bash ops/stack.sh config -q
+          bash ops/stack.sh up -d --build --wait --wait-timeout 240
+          curl -fsS http://127.0.0.1:18099/healthz | grep -q '"UP"'
+          archive=$(bash ops/database.sh backup)
+          bash ops/database.sh restore-test "$archive"
+          sha256sum target/flowoa-1.0.0.jar >target/flowoa-1.0.0.jar.sha256
+      - name: Remove the ephemeral CI project
+        if: always()
+        run: |
+          if test -s "$FLOWOA_ENV_FILE"; then
+            bash ops/stack.sh down --volumes --remove-orphans
+          fi
+      - name: Retain verification results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checks-${{ github.sha }}
+          retention-days: 7
+          if-no-files-found: ignore
+          path: |
+            target/role-routes.tsv
+            target/browser-*.log
+            target/surefire-reports/*.txt
+            target/mixed.json
+      - name: Retain the verified package
+        uses: actions/upload-artifact@v4
+        if: success() && github.event_name != 'pull_request'
+        with:
+          name: flowoa-${{ github.sha }}
+          retention-days: 14
+          if-no-files-found: error
+          path: |
+            target/flowoa-1.0.0.jar
+            target/flowoa-1.0.0.jar.sha256
