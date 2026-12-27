@@ -38,7 +38,8 @@ case "${1:-}" in
     export MYSQL_ROOT_PASSWORD
     db=$(docker run -d --rm --network none -e MYSQL_ROOT_PASSWORD -e MYSQL_DATABASE=flowoa mysql:8.4)
     unset MYSQL_ROOT_PASSWORD
-    trap 'docker rm -f "$db" >/dev/null' EXIT
+    # 手动移除仍在运行的容器时，显式回收 MySQL 镜像为数据目录创建的匿名卷。
+    trap 'docker rm --force --volumes "$db" >/dev/null' EXIT
     temp_db() {
       docker exec -i "$db" sh -ec '
         export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
