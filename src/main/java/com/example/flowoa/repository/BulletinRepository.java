@@ -104,10 +104,29 @@ public interface BulletinRepository extends JpaRepository<Bulletin, Long> {
     @Query("""
             select e.id as id, e.fullName as name, e.employeeNo as employeeNo, e.department.name as departmentName,
                    e.department.id as departmentId, e.department.revision as departmentRevision
-            from Employee e where e.enabled = true and (:everyone = true or e.department.id in :departments)
+            from Employee e where e.enabled = true and e.department.id in :departments
             order by e.id
             """)
-    List<Target> audience(boolean everyone, List<Long> departments);
+    List<Target> audience(List<Long> departments);
+
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            insert into bulletin_recipients (bulletin_id, employee_id, employee_name, employee_no, department_name)
+            select :id, e.id, e.full_name, e.employee_no, d.name
+            from employees e join departments d on d.id = e.department_id
+            where e.enabled = true order by e.id
+            """, nativeQuery = true)
+    int snapshotEveryone(Long id);
+
+    // 通知严格使用已冻结的名单和原文发布时间，不再次查询在职人员，也不依赖数据库会话时区。
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            insert into notifications (recipient_id, title, content, type, source_type, source_id, link, is_read, created_at)
+            select r.employee_id, :title, :content, 'SYSTEM', 'BULLETIN', r.bulletin_id, :link, false, b.published_at
+            from bulletin_recipients r join bulletins b on b.id = r.bulletin_id
+            where r.bulletin_id = :id order by r.employee_id
+            """, nativeQuery = true)
+    int notifyRecipients(Long id, String title, String content, String link);
 
     @Modifying
     @Query("update Notification n set n.read = true where n.sourceType = 'BULLETIN' and n.sourceId = :id and n.recipient.id = :actor and n.read = false")

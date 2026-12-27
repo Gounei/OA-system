@@ -137,9 +137,10 @@ public class BulletinService {
         boolean everyone = "all".equals(form.getScope());
         String audience = everyone ? "全体员工" : departments.stream().map(DepartmentChoice::getName)
                 .collect(Collectors.joining("、"));
-        var targets = bulletins.audience(everyone, departments.stream().map(DepartmentChoice::getId).toList());
-        if (targets.isEmpty()) throw new BusinessException("接收范围内没有在职员工");
+        List<BulletinRepository.Target> targets = List.of();
         if (!everyone) {
+            targets = bulletins.audience(departments.stream().map(DepartmentChoice::getId).toList());
+            if (targets.isEmpty()) throw new BusinessException("接收范围内没有在职员工");
             // 在同一次名单查询中复核部门版本，避免人员名单与范围确认之间的部门变更。
             var current = targets.stream().map(t -> t.getDepartmentId() + "/" + t.getDepartmentRevision())
                     .collect(Collectors.toSet());
@@ -149,15 +150,24 @@ public class BulletinService {
         var b = bulletins.save(new Bulletin(publisher, key, form.getKind(), title, content, audience, form.isSignatureRequired()));
         String message = b.getPublisherName() + " 发布了新" + b.getLabel()
                 + (b.isSignatureRequired() ? "，请阅读原文并签收。" : "，请及时查阅。");
-        // 全员公告沿用批量清理，避免逐人访问 Redis。
-        if (everyone) counters.allUnread();
-        for (var target : targets) {
-            receipts.save(new BulletinRecipient(b, target.getId(), target.getName(), target.getEmployeeNo(), target.getDepartmentName()));
-            notices.bulletin(employees.getReferenceById(target.getId()), b.getLabel() + " · " + title,
-                    message, b.getId());
+        int count;
+        if (everyone) {
+            count = bulletins.snapshotEveryone(b.getId());
+            if (count == 0) throw new BusinessException("接收范围内没有在职员工");
+            counters.allUnread();
+        } else {
+            count = targets.size();
+            for (var target : targets) {
+                receipts.save(new BulletinRecipient(b, target.getId(), target.getName(),
+                        target.getEmployeeNo(), target.getDepartmentName()));
+                counters.unread(target.getId());
+            }
         }
+        int notified = bulletins.notifyRecipients(b.getId(), b.getLabel() + " · " + title,
+                message, "/bulletins/" + b.getId());
+        if (notified != count) throw new BusinessException("未能通知全部接收人，请重新发布");
         audit.record(publisher, "发布" + b.getLabel(), b.getLabel(), b.getId(),
-                title + " · " + targets.size() + " 人 · " + (b.isSignatureRequired() ? "要求签收" : "仅阅读") + " · " + audience);
+                title + " · " + count + " 人 · " + (b.isSignatureRequired() ? "要求签收" : "仅阅读") + " · " + audience);
         return b.getId();
     }
 

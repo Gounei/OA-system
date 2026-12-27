@@ -102,11 +102,6 @@ public class NotificationService {
         save(recipient, title, content, type, link, "OTHER", null, null);
     }
 
-    @Transactional
-    public void bulletin(Employee recipient, String title, String content, Long id) {
-        save(recipient, title, content, NotificationType.SYSTEM, "/bulletins/" + id, "BULLETIN", id, null);
-    }
-
     private void save(Employee recipient, String title, String content, NotificationType type, String link,
                       String source, Long sourceId, Long taskId) {
         if (recipient == null) return;

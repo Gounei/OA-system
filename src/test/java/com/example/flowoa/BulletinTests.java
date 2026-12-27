@@ -16,6 +16,8 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import jakarta.persistence.EntityManager;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,14 +26,17 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 
 import com.example.flowoa.domain.Employee;
+import com.example.flowoa.domain.NotificationType;
 import com.example.flowoa.dto.BulletinForm;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.BulletinRecipientRepository;
 import com.example.flowoa.repository.BulletinRepository;
 import com.example.flowoa.repository.EmployeeRepository;
+import com.example.flowoa.repository.NotificationRepository;
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.AuditService;
 import com.example.flowoa.service.BulletinService;
@@ -158,6 +163,65 @@ class BulletinTests {
         assertThat(recipients.progress(id).getTotal()).isEqualTo(employees.countByEnabledTrue());
         assertThatThrownBy(() -> service.publish(actor, f)).hasMessageContaining("已经发布");
         assertThatThrownBy(() -> service.sign(id("lina"), id, 0)).hasMessageContaining("无需签收");
+    }
+
+    @Test
+    void everyoneReceivesOneNoticeFromTheFrozenSnapshot(@Autowired EntityManager em,
+                                                       @Autowired NotificationRepository messages) {
+        var publisher = person("hr");
+        var reader = person("zhangwei");
+        var disabled = person("lina");
+        disabled.setEnabled(false);
+        var expected = employees.findAll().stream().filter(Employee::isEnabled).map(Employee::getId).toList();
+        String author = publisher.getFullName();
+        String recipient = reader.getFullName();
+        String department = reader.getDepartment().getName();
+        var form = form();
+        form.setScope("all");
+        var id = service.publish(publisher.getId(), form);
+        assertThat(recipients.progress(id).getTotal()).isEqualTo(expected.size());
+        assertThat(notices.page(reader.getId(), true, 0)).anyMatch(n -> ("/bulletins/" + id).equals(n.getLink()));
+
+        publisher.setFullName("新署名");
+        reader.setFullName("新姓名");
+        reader.setDepartment(disabled.getDepartment());
+        disabled.setEnabled(true);
+        em.flush();
+        em.clear();
+
+        var original = bulletins.findById(id).orElseThrow();
+        assertThat(original.getPublisherName()).isEqualTo(author);
+        var snapshot = recipients.lock(id, reader.getId()).orElseThrow();
+        assertThat(snapshot.getEmployeeName()).isEqualTo(recipient);
+        assertThat(snapshot.getDepartmentName()).isEqualTo(department);
+        assertThat(recipients.lock(id, disabled.getId())).isEmpty();
+        var sent = messages.findByLinkAndType("/bulletins/" + id, NotificationType.SYSTEM);
+        assertThat(sent).extracting(n -> n.getRecipient().getId()).containsExactlyInAnyOrderElementsOf(expected);
+        assertThat(sent).allSatisfy(n -> {
+            assertThat(n.getSourceType()).isEqualTo("BULLETIN");
+            assertThat(n.getSourceId()).isEqualTo(id);
+            assertThat(n.getCreatedAt()).isEqualTo(original.getPublishedAt());
+            assertThat(n.getTitle()).isEqualTo("制度 · " + original.getTitle());
+            assertThat(n.getContent()).contains(author);
+            assertThat(n.isRead()).isFalse();
+        });
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void rollbackRemovesOriginalSnapshotAndNotices(@Autowired TransactionTemplate transactions,
+                                                    @Autowired NotificationRepository messages) {
+        var id = transactions.execute(status -> {
+            var form = form();
+            form.setScope("all");
+            Long published = service.publish(id("admin"), form);
+            assertThat(messages.findByLinkAndType("/bulletins/" + published, NotificationType.SYSTEM)).isNotEmpty();
+            status.setRollbackOnly();
+            return published;
+        });
+        assertThat(bulletins.existsById(id)).isFalse();
+        assertThat(recipients.progress(id).getTotal()).isZero();
+        assertThat(messages.findByLinkAndType("/bulletins/" + id, NotificationType.SYSTEM)).isEmpty();
     }
 
     @Test

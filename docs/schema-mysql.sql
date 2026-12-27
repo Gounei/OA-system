@@ -201,6 +201,7 @@ CREATE TABLE IF NOT EXISTS `notifications` (
     `created_at` DATETIME(6) NOT NULL COMMENT '创建时间',
     PRIMARY KEY (`id`),
     KEY `idx_notification_recipient_read` (`recipient_id`, `is_read`, `created_at`),
+    KEY `idx_notification_timeline` (`recipient_id`, `created_at`, `id`),
     CONSTRAINT `fk_notification_recipient` FOREIGN KEY (`recipient_id`) REFERENCES `employees` (`id`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '站内消息';
 
