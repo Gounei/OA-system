@@ -47,10 +47,6 @@ FlowPage.register('participants', ({cleanup}) => {
             ? '参与人可查看' + (isMeeting ? '议程' : '备注') + '和参与名单。'
             : editingShared ? '撤回后，原参与人将无法查看详情。'
             : isMeeting ? '未添加参与人，不发送邀请。' : '其他人仅可查看忙闲。';
-        const submit = form.querySelector('[type=submit]');
-        if (!chosen.length && editingShared) submit.textContent = '保存并撤回邀请';
-        else if (!isMeeting) submit.textContent = chosen.length ? '保存并通知参与人' : '保存日程';
-        else submit.textContent = chosen.length ? '保存并通知参会人' : '保存会议';
     }
 
     function draw() {

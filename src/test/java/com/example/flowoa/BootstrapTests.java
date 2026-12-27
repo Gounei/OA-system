@@ -6,10 +6,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.example.flowoa.config.DataInitializer;
+import com.example.flowoa.domain.ApplicationType;
+import com.example.flowoa.domain.Role;
 import com.example.flowoa.repository.ApprovalApplicationRepository;
 import com.example.flowoa.repository.ApprovalFlowRepository;
+import com.example.flowoa.repository.ApprovalFlowStepRepository;
 import com.example.flowoa.repository.EmployeeRepository;
 
 @SpringBootTest(properties = {
@@ -26,7 +30,33 @@ class BootstrapTests {
         initializer.run();
         assertThat(users.count()).isOne();
         assertThat(users.findByUsername("admin").orElseThrow().isPasswordChangeRequired()).isTrue();
-        assertThat(flows.count()).isEqualTo(5);
+        assertThat(flows.count()).isEqualTo(ApplicationType.values().length);
         assertThat(applications.count()).isZero();
+    }
+
+    @Test
+    @Transactional
+    void upgradeAddsOnlyTheMissingRoomFlowAndPreservesAdministratorChanges(
+            @Autowired DataInitializer initializer, @Autowired ApprovalFlowRepository flows,
+            @Autowired ApprovalFlowStepRepository steps) {
+        var room = flows.findByType(ApplicationType.ROOM).orElseThrow();
+        steps.deleteByFlowId(room.getId());
+        flows.deleteById(room.getId());
+        var leave = flows.findByType(ApplicationType.LEAVE).orElseThrow();
+        leave.setName("自定义休假流程");
+        flows.flush();
+        initializer.run();
+        var added = flows.findByType(ApplicationType.ROOM).orElseThrow();
+        assertThat(steps.findByFlowIdOrderByStepOrderAsc(added.getId())).singleElement()
+                .satisfies(step -> assertThat(step.getApproverRole()).isEqualTo(Role.HR));
+        added.setEnabled(false);
+        added.setName("会议场地申请");
+        flows.flush();
+        initializer.run();
+        assertThat(flows.count()).isEqualTo(ApplicationType.values().length);
+        assertThat(flows.findByType(ApplicationType.LEAVE).orElseThrow().getName()).isEqualTo("自定义休假流程");
+        var saved = flows.findByType(ApplicationType.ROOM).orElseThrow();
+        assertThat(saved.isEnabled()).isFalse();
+        assertThat(saved.getName()).isEqualTo("会议场地申请");
     }
 }

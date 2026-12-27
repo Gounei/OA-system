@@ -1,8 +1,12 @@
 package com.example.flowoa;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
@@ -26,5 +30,28 @@ class ReturnStatusMigrationTests {
                 .containsExactly("APPROVED", "RETURNED");
         assertThat(jdbc.queryForList("select status from approval_tasks order by id", String.class))
                 .containsExactly("WAITING", "RETURNED");
+    }
+
+    @Test
+    void legacyTypesCanAcceptRoomApplicationsWithoutChangingRowsOrUniqueKeys() {
+        var jdbc = new JdbcTemplate(new DriverManagerDataSource(
+                "jdbc:h2:mem:legacy_types;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", ""));
+        var tables = List.of("approval_flows", "applications", "application_drafts");
+        for (String table : tables) {
+            jdbc.execute("create table " + table + " (id bigint primary key, "
+                    + "type enum('EXPENSE','LEAVE','PROCUREMENT','SEAL','TRIP') not null)");
+            jdbc.update("insert into " + table + " values (1,'SEAL')");
+        }
+        jdbc.execute("create unique index uk_flow_type on approval_flows(type)");
+        var migration = new ReturnStatusMigration(jdbc);
+        migration.run(null);
+        migration.run(null);
+        for (String table : tables) {
+            jdbc.update("insert into " + table + " values (2,'ROOM')");
+            assertThat(jdbc.queryForList("select type from " + table + " order by id", String.class))
+                    .containsExactly("SEAL", "ROOM");
+        }
+        assertThatThrownBy(() -> jdbc.update("insert into approval_flows values (3,'ROOM')"))
+                .isInstanceOf(DuplicateKeyException.class);
     }
 }

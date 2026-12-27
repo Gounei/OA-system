@@ -90,8 +90,13 @@
     <rect x="4" y="23" width="28" height="5" rx="2" fill="#bc5648"/>
     <rect x="6" y="30" width="24" height="2" rx="1" fill="#f3a699"/>
   </symbol>
-  <symbol id="quick-dashboard" viewBox="0 0 36 36">
-    <g fill="#a2b3c9"><rect x="5" y="5" width="11.5" height="11.5" rx="3"/><rect x="19.5" y="5" width="11.5" height="11.5" rx="3" fill="#6c82a0"/><rect x="5" y="19.5" width="11.5" height="11.5" rx="3" fill="#6c82a0"/><rect x="19.5" y="19.5" width="11.5" height="11.5" rx="3"/></g>
+  <symbol id="quick-room" viewBox="0 0 36 36">
+    <rect x="5" y="6" width="26" height="17" rx="2" fill="#bde6f2"/>
+    <rect x="3" y="4" width="30" height="4" rx="2" fill="#247c9b"/>
+    <path d="M12 16l4-3 4 2 4-4" fill="none" stroke="#46aaca" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <g fill="#46aaca"><circle cx="10" cy="22" r="3.5"/><circle cx="26" cy="22" r="3.5"/>
+      <path d="M3 31a7 5 0 0 1 14 0Zm16 0a7 5 0 0 1 14 0Z"/></g>
+    <g fill="#247c9b"><circle cx="18" cy="24" r="4"/><path d="M10 33a8 5 0 0 1 16 0Z"/></g>
   </symbol>
   <symbol id="clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
     <path d="m20 11-8.7 8.7a6 6 0 0 1-8.5-8.5L12 2a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 1 1-2.8-2.8L14 5.8"/>

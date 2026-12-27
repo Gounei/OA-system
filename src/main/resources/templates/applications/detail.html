@@ -42,7 +42,7 @@
                     </div>
 
                     <section class="side-card collaboration" id="collaboration" th:if="${ccRecords != null}">
-                        <details th:if="${signers != null}">
+                        <details th:if="${signers != null and holdError == null}">
                             <summary>加签</summary>
                             <form method="post" id="signerForm" th:unless="${signers.empty}"
                                   th:action="@{/approvals/tasks/{id}/signers(id=${view.actionableTaskId})}">

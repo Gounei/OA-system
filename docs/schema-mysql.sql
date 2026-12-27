@@ -74,7 +74,7 @@ CREATE TABLE IF NOT EXISTS `employees` (
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `approval_flows` (
     `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
-    `type` VARCHAR(30) NOT NULL COMMENT '申请类型：LEAVE/EXPENSE/TRIP/PROCUREMENT/SEAL',
+    `type` VARCHAR(30) NOT NULL COMMENT '申请类型：LEAVE/EXPENSE/TRIP/PROCUREMENT/SEAL/ROOM',
     `name` VARCHAR(100) NOT NULL COMMENT '流程名称',
     `description` VARCHAR(300) NULL COMMENT '流程说明',
     `enabled` BIT(1) NOT NULL DEFAULT b'1' COMMENT '是否启用',
@@ -343,6 +343,30 @@ CREATE TABLE IF NOT EXISTS calendar_events (
     CONSTRAINT fk_event_employee FOREIGN KEY (organizer_id) REFERENCES employees(id),
     CONSTRAINT fk_event_room FOREIGN KEY (room_id) REFERENCES meeting_rooms(id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '个人日程与会议';
+
+CREATE TABLE IF NOT EXISTS room_bookings (
+    application_id BIGINT NOT NULL,
+    room_id BIGINT NOT NULL,
+    room_name VARCHAR(60) NOT NULL,
+    starts_at DATETIME(6) NOT NULL,
+    ends_at DATETIME(6) NOT NULL,
+    location VARCHAR(200) NOT NULL,
+    notes VARCHAR(1000) NOT NULL,
+    guest_ids VARCHAR(1050) NOT NULL,
+    guest_names VARCHAR(3000) NOT NULL,
+    seats INT NOT NULL,
+    original_event_id BIGINT,
+    original_revision BIGINT,
+    event_id BIGINT,
+    PRIMARY KEY (application_id),
+    KEY idx_booking_interval (room_id, starts_at, ends_at),
+    KEY idx_booking_original (original_event_id),
+    KEY idx_booking_event (event_id),
+    CONSTRAINT fk_booking_application FOREIGN KEY (application_id) REFERENCES applications(id),
+    CONSTRAINT fk_booking_room FOREIGN KEY (room_id) REFERENCES meeting_rooms(id),
+    CONSTRAINT fk_booking_original FOREIGN KEY (original_event_id) REFERENCES calendar_events(id),
+    CONSTRAINT fk_booking_event FOREIGN KEY (event_id) REFERENCES calendar_events(id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '会议室预约申请快照及生效日程';
 
 CREATE TABLE IF NOT EXISTS meeting_invites (
     id BIGINT NOT NULL AUTO_INCREMENT,

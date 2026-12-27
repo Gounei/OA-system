@@ -21,13 +21,14 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.example.flowoa.dto.EventForm;
 import com.example.flowoa.exception.BusinessException;
-import com.example.flowoa.repository.EmployeeRepository;
 import com.example.flowoa.repository.MeetingInviteRepository;
 import com.example.flowoa.repository.MeetingRoomRepository;
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.ContactService;
 import com.example.flowoa.service.EventService;
 import com.example.flowoa.service.MeetingMinutesService;
+import com.example.flowoa.service.MeetingSubmissionService;
+import com.example.flowoa.service.RoomBookingService;
 import com.example.flowoa.service.WorkTaskService;
 
 @Controller
@@ -38,10 +39,13 @@ public class EventController {
     private final MeetingMinutesService minutes;
     private final WorkTaskService tasks;
     private final MeetingRoomRepository rooms;
-    private final EmployeeRepository employees;
+    private final EventEditor editor;
+    private final MeetingSubmissionService submissions;
+    private final RoomBookingService bookings;
     private final MeetingInviteRepository invites;
 
-    public EventController(EventService service, MeetingRoomRepository rooms, EmployeeRepository employees,
+    public EventController(EventService service, MeetingRoomRepository rooms, EventEditor editor,
+                           MeetingSubmissionService submissions, RoomBookingService bookings,
                            MeetingInviteRepository invites, ContactService contacts,
                            MeetingMinutesService minutes, WorkTaskService tasks) {
         this.minutes = minutes;
@@ -49,7 +53,9 @@ public class EventController {
         this.contacts = contacts;
         this.service = service;
         this.rooms = rooms;
-        this.employees = employees;
+        this.editor = editor;
+        this.submissions = submissions;
+        this.bookings = bookings;
         this.invites = invites;
     }
 
@@ -57,35 +63,12 @@ public class EventController {
     public String create(@AuthenticationPrincipal OaUserDetails user, @RequestParam(required = false) LocalDate date,
                          @RequestParam(defaultValue = "false") boolean meeting,
                          Model model) {
-        var now = LocalDateTime.now();
-        var selected = date == null ? now.toLocalDate() : date;
-        var start = selected.atTime(9, 0);
-        if (selected.equals(now.toLocalDate()) && start.isBefore(now)) {
-            start = now.withSecond(0).withNano(0).plusMinutes(30 - now.getMinute() % 30);
-        }
-        var form = new EventForm();
-        form.setStartDate(start.toLocalDate());
-        form.setStartTime(start.toLocalTime().toString());
-        form.setEndDate(start.plusHours(1).toLocalDate());
-        form.setEndTime(start.plusHours(1).toLocalTime().toString());
-        form.setMeeting(meeting);
-        return editor(user.getId(), null, form, model);
+        return editor.create(user.getId(), date, meeting, false, model);
     }
 
     @GetMapping("/events/{id}/edit")
     public String edit(@AuthenticationPrincipal OaUserDetails user, @PathVariable Long id, Model model) {
-        return editor(user.getId(), id, service.edit(id, user.getId()), model);
-    }
-
-    private String editor(Long actor, Long id, EventForm form, Model model) {
-        model.addAttribute("form", form);
-        model.addAttribute("editing", id);
-        if (form.isMeeting()) model.addAttribute("rooms", rooms.findByEnabledTrueOrderByName());
-        var ids = form.getGuestIds();
-        model.addAttribute("people", ids == null || ids.isEmpty() ? java.util.List.of() :
-                employees.findByEnabledTrueAndIdInAndIdNot(ids.stream().limit(50).toList(), actor));
-        model.addAttribute("units", employees.activeUnits(actor));
-        return "calendar/form";
+        return editor.render(user.getId(), id, service.edit(id, user.getId()), false, model);
     }
 
     @PostMapping("/availability")
@@ -114,16 +97,22 @@ public class EventController {
 
     @PostMapping({"/events", "/events/{id}"})
     public String save(@AuthenticationPrincipal OaUserDetails user, @PathVariable(required = false) Long id,
+            @RequestParam(defaultValue = "false") boolean roomOnly,
             @ModelAttribute("form") EventForm form, BindingResult binding, Model model, RedirectAttributes flash) {
         try {
             if (binding.hasErrors()) throw new BusinessException("请检查日期、时间和人员选择");
-            Long saved = service.save(user.getId(), id, form);
+            if (roomOnly && (!form.isMeeting() || form.getRoomId() == null)) throw new BusinessException("请选择会议室");
+            var saved = submissions.save(user.getId(), id, form);
+            if (saved.applicationId() != null) {
+                flash.addFlashAttribute("success", "会议室预约已提交");
+                return "redirect:/applications/" + saved.applicationId();
+            }
             boolean shared = form.isInviteParticipants() && form.getGuestIds() != null && !form.getGuestIds().isEmpty();
             flash.addFlashAttribute("success", form.isMeeting() ? "会议已保存" : shared ? "日程已保存，已通知参与人" : "日程已保存");
-            return "redirect:/calendar/events/" + saved;
+            return "redirect:/calendar/events/" + saved.eventId();
         } catch (BusinessException e) {
             model.addAttribute("formError", e.getMessage());
-            return editor(user.getId(), id, form, model);
+            return editor.render(user.getId(), id, form, roomOnly, model);
         }
     }
 
@@ -135,6 +124,10 @@ public class EventController {
         model.addAttribute("event", view.event());
         boolean ended = !view.event().getEndsAt().isAfter(LocalDateTime.now());
         model.addAttribute("ended", ended);
+        if (view.owner() && view.event().getRoom() != null) {
+            bookings.forEvent(id).filter(b -> b.getApplicantId().equals(user.getId()))
+                    .ifPresent(b -> model.addAttribute("roomApplicationId", b.getApplicationId()));
+        }
         if (view.owner() && view.event().isMeeting() && !ended && !view.event().isCancelled()) {
             model.addAttribute("external", contacts.recipients(user.getId()));
         }

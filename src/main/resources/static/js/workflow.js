@@ -101,8 +101,8 @@ FlowPage.register('workflow', ({signal}) => {
             }
         } else {
             if (!/^\d{1,5}$/.test(value) || Number(value) <= 0) return '请输入 1 至 99999 之间的整数。';
-            const max = Number(threshold.dataset.maxDays);
-            if (max && Number(value) > max) return '加审阈值不能超过 ' + max + ' 天。';
+            const max = Number(threshold.dataset.conditionLimit);
+            if (max && Number(value) > max) return '加审阈值不能超过 ' + max + ' ' + threshold.dataset.conditionUnit + '。';
         }
         if (!routes.includes('HIGH')) return '请将至少一个节点设为「仅加审路径」。';
         if (routes.every(route => route === 'HIGH')) return '常规路径至少需要一个通用节点或仅常规路径节点。';

@@ -50,6 +50,12 @@ public interface CalendarEventRepository extends JpaRepository<CalendarEvent, Lo
             """)
     List<Long> occupied(LocalDateTime since, LocalDateTime until, Long exclude);
 
+    @Query("""
+            select count(e) > 0 from CalendarEvent e where e.room.id = :room and e.cancelled = false
+            and e.startsAt < :until and e.endsAt > :since and e.id <> :exclude
+            """)
+    boolean conflicts(Long room, LocalDateTime since, LocalDateTime until, Long exclude);
+
     interface BusyPeriod {
         LocalDateTime getStartsAt();
         LocalDateTime getEndsAt();

@@ -19,6 +19,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.flowoa.domain.ApplicationStatus;
@@ -29,9 +30,11 @@ import com.example.flowoa.domain.ApprovalTask;
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.Priority;
 import com.example.flowoa.domain.Role;
+import com.example.flowoa.domain.RoomBooking;
 import com.example.flowoa.domain.TaskStatus;
 import com.example.flowoa.dto.ApplicationDetailView;
 import com.example.flowoa.dto.ApplicationForm;
+import com.example.flowoa.dto.EventForm;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.ApprovalApplicationRepository;
 import com.example.flowoa.repository.ApprovalTaskRepository;
@@ -84,6 +87,25 @@ public class ApplicationService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long submit(Long applicantId, ApplicationForm form) {
+        if (form.getType() == ApplicationType.ROOM) throw new BusinessException("请从会议室预约页面提交申请");
+        return submitRequest(applicantId, form);
+    }
+
+    // 仅由预约服务在持有人员和会议室锁的同一事务内调用，不接受浏览器传入的审批人数或时段摘要。
+    @Transactional(propagation = Propagation.MANDATORY)
+    Long submitBooking(Long applicantId, EventForm event, RoomBooking booking) {
+        var request = new ApplicationForm();
+        request.setSubmissionId(event.getSubmissionId());
+        request.setPreviousId(event.getPreviousId());
+        request.setFlowRevision(event.getFlowRevision());
+        request.setType(ApplicationType.ROOM);
+        request.setTitle(booking.getTitle());
+        request.setRoomSeats(booking.getSeats());
+        request.setReason(booking.summary());
+        return submitRequest(applicantId, request);
+    }
+
+    private Long submitRequest(Long applicantId, ApplicationForm form) {
         // 同一申请人的请求串行检查提交标识，避免并发重试重复生成任务和通知。
         Employee applicant = employeeRepository.findByIdForUpdate(applicantId)
                 .orElseThrow(() -> new BusinessException("申请人账号不存在"));
@@ -261,7 +283,7 @@ public class ApplicationService {
         boolean permitted = switch (application.getType()) {
             case EXPENSE -> actor.getRole() == Role.FINANCE;
             case LEAVE -> actor.getRole() == Role.HR;
-            case TRIP, PROCUREMENT, SEAL -> true;
+            case TRIP, PROCUREMENT, SEAL, ROOM -> true;
         };
         view.setCanReadFiles(applicant || custodian || (actionable != null && permitted));
         view.setCanWithdraw(applicant && application.getStatus() == ApplicationStatus.PENDING);
@@ -320,7 +342,9 @@ public class ApplicationService {
     }
 
     private void normalizeAndValidate(ApplicationForm form) {
-        if (form.getTitle() == null || form.getTitle().trim().length() < 2
+        // 会议主题已通过日历的长度校验，允许沿用简短的会议名称。
+        boolean room = form.getType() == ApplicationType.ROOM;
+        if (form.getTitle() == null || form.getTitle().trim().length() < (room ? 1 : 2)
                 || form.getTitle().trim().length() > 120) {
             throw new BusinessException("申请标题长度需在 2-120 个字符之间");
         }

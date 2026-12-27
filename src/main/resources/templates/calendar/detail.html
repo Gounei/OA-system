@@ -21,7 +21,12 @@
                         <dd th:if="${event.allDay}" th:text="|${event.startsAt.toLocalDate()} 至 ${event.lastDay} · 全天|"></dd>
                         <dd th:unless="${event.allDay}" th:text="|${@fmt.dateTime(event.startsAt)} 至 ${@fmt.dateTime(event.endsAt)}|"></dd>
                         <th:block th:if="${event.room != null}">
-                            <dt>会议室</dt><dd th:text="${event.room.name}"></dd>
+                            <dt>会议室</dt>
+                            <dd class="minutes-links">
+                                <span th:text="${event.room.name}"></span>
+                                <a class="panel-link" id="roomApplication" th:if="${view.owner and roomApplicationId != null}"
+                                   th:href="@{/applications/{id}(id=${roomApplicationId})}">查看预约申请</a>
+                            </dd>
                         </th:block>
                         <th:block th:if="${!#strings.isEmpty(event.location)}">
                             <dt>地点</dt>
@@ -52,7 +57,7 @@
                     <div class="event-owner-actions" th:if="${view.owner and !event.cancelled and (!event.meeting or !ended)}">
                         <a class="btn btn-primary" th:href="@{/calendar/events/{id}/edit(id=${event.id})}" th:text="${event.meeting ? '编辑会议' : '编辑日程'}"></a>
                         <form th:action="@{/calendar/events/{id}/cancel(id=${event.id})}" method="post" id="cancelEvent"
-                              th:attr="data-action=${action},data-confirm=${event.meeting ? '会议室将释放，所有参会人都会收到取消通知。' : (shared ? '所有参与人都会收到取消通知。' : '删除后无法恢复。')}">
+                              th:attr="data-action=${action},data-confirm=${(event.room != null ? '会议室将释放。' : '') + (!view.guests.empty ? '所有参与人都会收到取消通知。' : (event.meeting ? '取消后无法恢复。' : '删除后无法恢复。'))}">
                             <input type="hidden" name="revision" th:value="${event.revision}">
                             <button type="submit" class="btn btn-ghost" th:text="${action}"></button>
                         </form>

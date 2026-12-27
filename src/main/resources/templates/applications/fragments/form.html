@@ -15,7 +15,7 @@
                 </a>
             </div>
 
-            <form class="form-layout" method="post" enctype="multipart/form-data" data-application th:object="${form}"
+            <form class="form-layout" method="post" enctype="multipart/form-data" data-application data-confirm-leave th:object="${form}"
                   th:data-unsaved="${unsaved}"
                   th:action="@{/applications/new/{slug}(slug=${form.type.slug})}"
                   th:with="available=${!#lists.isEmpty(activeSteps)}">
@@ -87,14 +87,7 @@
                     <p th:if="${available}"><a class="text-primary" th:href="@{/applications/drafts}">查看草稿箱</a></p>
                 </aside>
             </form>
-            <dialog id="discardApplication" class="confirm-dialog" aria-labelledby="discardTitle" aria-describedby="discardMessage">
-                <h2 id="discardTitle">放弃本次修改？</h2>
-                <p id="discardMessage">离开后，本次未保存的内容将丢失。可继续填写并存为草稿。</p>
-                <form method="dialog">
-                    <button class="btn btn-secondary" value="cancel" autofocus>继续填写</button>
-                    <button class="btn btn-danger-solid" value="discard">放弃修改</button>
-                </form>
-            </dialog>
+            <th:block th:replace="~{applications/fragments/discard :: discard(true)}"></th:block>
         </main>
     </div>
 </div>
@@ -106,5 +99,6 @@
 </th:block>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
 <script th:src="@{/js/request.js}"></script>
+<script th:src="@{/js/request-leave.js}"></script>
 </body>
 </html>

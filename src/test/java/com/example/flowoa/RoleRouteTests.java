@@ -298,7 +298,9 @@ class RoleRouteTests {
 
     private long submit(ApplicationType type) throws Exception {
         String url = "/applications/new/" + type.getSlug();
-        var target = save(application(url, type, uuid()));
+        var target = type == ApplicationType.ROOM
+                ? save(meeting("/calendar/events").param("roomId", "1").param("submissionId", uuid()))
+                : save(application(url, type, uuid()));
         return Long.parseLong(target.substring(target.lastIndexOf('/') + 1));
     }
 
@@ -317,7 +319,9 @@ class RoleRouteTests {
             long id = submit(type);
             String path = "/applications/" + id;
             getPage(path);
-            getPage(path + "/files/" + files.findAllByApplicationIdOrderById(id).getFirst().getId());
+            var attachments = files.findAllByApplicationIdOrderById(id);
+            if (type == ApplicationType.ROOM) assertThat(attachments).isEmpty();
+            else getPage(path + "/files/" + attachments.getFirst().getId());
             long task = pending(id);
             denied(get(path + "/preview?taskId=" + task));
             save(post(path + "/remind").param("taskId", "" + task));

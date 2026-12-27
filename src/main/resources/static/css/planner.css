@@ -47,6 +47,10 @@
 .entry-sheet .request-period { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; }
 .entry-sheet .request-period.all-day { grid-template-columns: repeat(2, minmax(0,1fr)); }
 .entry-sheet #duration { grid-column: 1 / -1; margin: -6px 0 0; }
+#roomApproval { border-top: 1px solid var(--line); padding-top: 18px; }
+#roomApproval .route-heading { gap: 4px 12px; flex-wrap: wrap; }
+#roomFlow { margin: 14px 0; }
+#roomFlow .flow-preview-step:nth-child(1 of :not([hidden]))::before { border-color: var(--primary); }
 .time-box input { font-variant-numeric: tabular-nums; }
 .slot-check { position: sticky; top: 88px; padding: 22px; }
 .slot-check h3 { font-size: 14px; padding-top: 18px; margin: 20px 0 8px; border-top: 1px solid var(--line); }
@@ -82,6 +86,7 @@
 .event-facts { margin: 0; padding-block: 20px; border-block: 1px solid var(--line); display: grid; grid-template-columns: 68px minmax(0,1fr); gap: 16px; }
 .event-facts dt, .entry-kicker { color: var(--muted); }
 .event-facts dd { margin: 0; }
+.event-facts .minutes-links { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; }
 .event-notes, .partner-notes p { white-space: pre-wrap; }
 .event-owner-actions { flex-wrap: wrap; }
 .entry-kicker { margin-bottom: -10px; font-size: 13px; }
@@ -128,7 +133,7 @@
     #eventForm .entry-sheet .slot-check {
         padding: 18px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none;
     }
-    #eventForm .slot-check + .form-actions { margin-top: 0; }
+    #eventForm .form-actions { margin-top: 0; }
     .calendar-head { flex-wrap: wrap; align-items: center; }
 }
 @media (min-width: 621px) and (max-width: 700px) {

@@ -3,6 +3,14 @@ FlowPage.register('planner', ({signal, cleanup}) => {
     const fields = form.elements;
     const guestSelect = fields.guestIds;
     const roomSelect = fields.roomId;
+    const submit = form.querySelector('[type="submit"]');
+    const approval = document.getElementById('roomApproval');
+    const releaseHint = document.getElementById('roomReleaseHint');
+    const roomOnly = fields.roomOnly?.value === 'true';
+    const flow = document.getElementById('roomFlow');
+    const original = approval?.dataset;
+    const originalGuests = new Set(original?.originalGuests?.split(',').filter(Boolean).map(Number));
+    const editingShared = !!fields.editing.value && fields.inviteParticipants.value === 'true';
     const hint = document.getElementById('slotHint');
     const summary = document.getElementById('slotSummary');
     const roomButtons = [...form.querySelectorAll('[data-room]')];
@@ -17,7 +25,7 @@ FlowPage.register('planner', ({signal, cleanup}) => {
     const mobile = matchMedia('(max-width: 900px)');
     const assistant = form.querySelector('.slot-check');
     const positionAssistant = () => {
-        if (mobile.matches) form.querySelector('.form-actions').before(assistant);
+        if (mobile.matches) (approval || form.querySelector('.form-actions')).before(assistant);
         else form.append(assistant);
     };
     mobile.addEventListener('change', positionAssistant, {signal});
@@ -28,7 +36,7 @@ FlowPage.register('planner', ({signal, cleanup}) => {
 
     function availabilityFields() {
         const data = new FormData(form);
-        for (const key of ['notes', 'title', 'location']) data.delete(key);
+        for (const key of ['notes', 'title', 'location', 'roomOnly', 'submissionId', 'previousId', 'flowRevision']) data.delete(key);
         // 已选会议室若被占用，浏览器会从 FormData 略过禁用项。查找空闲时段仍需指定该会议室。
         if (roomSelect?.value) data.set('roomId', roomSelect.value);
         return data;
@@ -167,6 +175,43 @@ FlowPage.register('planner', ({signal, cleanup}) => {
         return conflict;
     }
 
+    // 以服务器返回的原安排为基准，避免校验失败后把未生效的改签内容当成原会议。
+    function needsApproval(selected) {
+        if (roomOnly || fields.previousId?.value) return true;
+        if (!roomSelect?.value) return false;
+        return roomSelect.value !== original.originalRoom
+            || fields.startDate.value + ' ' + fields.startTime.value !== original.originalStart
+            || fields.endDate.value + ' ' + fields.endTime.value !== original.originalEnd
+            || selected.length !== originalGuests.size || selected.some(id => !originalGuests.has(id));
+    }
+
+    function updateSubmission(selected, review) {
+        if (approval) approval.hidden = !review;
+        if (releaseHint) releaseHint.hidden = !!roomSelect.value;
+        submit.disabled = review && (!flow || !roomButtons.length);
+        if (!review) {
+            if (!selected.length && editingShared) submit.textContent = '保存并撤回邀请';
+            else if (!roomSelect) submit.textContent = selected.length ? '保存并通知参与人' : '保存日程';
+            else submit.textContent = selected.length ? '保存并通知参会人' : '保存会议';
+            return;
+        }
+        submit.textContent = '提交审批';
+        if (!flow) return;
+        const threshold = Number(flow.dataset.threshold);
+        const people = selected.length + 1;
+        const high = threshold > 0 && people >= threshold;
+        let count = 0;
+        for (const item of flow.children) {
+            item.hidden = item.dataset.route === (high ? 'LOW' : 'HIGH');
+            if (!item.hidden) count++;
+        }
+        const condition = threshold > 0 ? '参会 ' + people + ' 人，满 ' + threshold + ' 人加审 · ' : '';
+        document.getElementById('roomRouteLabel').textContent = condition + '共 ' + count + ' 级';
+        const hold = fields.editing.value ? '审批期间保留原会议安排，暂留所选时段。' : '审批期间暂留所选时段。';
+        const publish = fields.editing.value ? '通过后更新会议' : '通过后写入日历';
+        document.getElementById('roomApprovalNote').textContent = hold + publish + (selected.length || originalGuests.size ? '并通知参会人。' : '。');
+    }
+
     const expiredMessage = '会议或有参与人的日程须在当前时间之后结束';
     let lastQuery;
     function update() {
@@ -178,8 +223,12 @@ FlowPage.register('planner', ({signal, cleanup}) => {
         const b = last + 'T' + (allDay ? '00:00' : fields.endTime.value);
         // 全天日程含结束当天，按北京时间次日零点结束。
         const end = Date.parse(b + ':00+08:00') + (allDay ? 86400000 : 0);
-        const minutes = (end - Date.parse(a + ':00+08:00')) / 60000;
-        const expired = (!!roomSelect || selected.length > 0) && end <= Date.now();
+        const start = Date.parse(a + ':00+08:00');
+        const minutes = (end - start) / 60000;
+        const review = needsApproval(selected);
+        const now = Date.now();
+        const started = review && start <= now;
+        const expired = (!!roomSelect || selected.length > 0) && end <= now;
         const endDateValid = fields.endDate.validity.valid || fields.endDate.validationMessage === expiredMessage;
         if (endDateValid) {
             fields.endDate.setCustomValidity(allDay && expired ? expiredMessage : '');
@@ -188,13 +237,14 @@ FlowPage.register('planner', ({signal, cleanup}) => {
         // 日期输入在获得和失去焦点时都会校验，未发生变化时保留正在点击的时段按钮。
         const query = JSON.stringify([fields.startDate.value, fields.startDate.validity.valid,
             fields.endDate.value, endDateValid, fields.startTime.value, fields.endTime.value,
-            allDay, selected, roomSelect?.value, fields.inviteParticipants?.value, expired]);
+            allDay, selected, roomSelect?.value, fields.inviteParticipants?.value, started, expired]);
         if (query === lastQuery) return;
         lastQuery = query;
+        updateSubmission(selected, review);
         if (roomSelect) {
-            fields.location.placeholder = roomSelect.value ? '选填' : '未选会议室时必填';
-            fields.location.required = !roomSelect.value;
-            fields.location.dataset.requiredMessage = roomSelect.value ? '' : '请选择会议室，或填写地点或会议链接';
+            fields.location.required = !roomOnly && !roomSelect.value;
+            fields.location.placeholder = fields.location.required ? '未选会议室时必填' : '选填';
+            fields.location.dataset.requiredMessage = fields.location.required ? '请选择会议室，或填写地点或会议链接' : '';
             refreshError(fields.location);
         }
         clearTimeout(timer);
@@ -222,14 +272,18 @@ FlowPage.register('planner', ({signal, cleanup}) => {
         }
         updateRooms(selected.length + 1);
         const validRange = valid && fields.startDate.validity.valid && endDateValid && Number.isFinite(minutes);
-        if (validRange && (minutes <= 0 || expired)) {
+        if (validRange && started) {
+            hint.textContent = '预约开始时间已过，请调整会议时间';
+            fields.startTime.setCustomValidity(hint.textContent);
+            hint.classList.add('conflicting');
+        } else if (validRange && (minutes <= 0 || expired)) {
             hint.textContent = minutes <= 0 ? '结束时间须晚于开始时间' : expiredMessage;
             if (!allDay) fields.endTime.setCustomValidity(hint.textContent);
             hint.classList.add('conflicting');
         }
         refreshError(fields.startTime);
         refreshError(fields.endTime);
-        if (!validRange || minutes <= 0 || expired) return;
+        if (!validRange || minutes <= 0 || started || expired) return;
         summary.textContent = (first === last ? first : first + ' 至 ' + last) + ' · ' +
             (allDay ? minutes / 1440 + ' 天' : (Math.floor(minutes / 60) ? Math.floor(minutes / 60) + ' 小时 ' : '') +
                 (minutes % 60 ? minutes % 60 + ' 分钟' : '')) +

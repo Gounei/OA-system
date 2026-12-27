@@ -3,10 +3,22 @@ package com.example.flowoa.dto;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.format.annotation.DateTimeFormat;
 
 public class EventForm {
+    private UUID submissionId;
+    private Long previousId;
+    private Long flowRevision;
+
+    public UUID getSubmissionId() { return submissionId; }
+    public void setSubmissionId(UUID submissionId) { this.submissionId = submissionId; }
+    public Long getPreviousId() { return previousId; }
+    public void setPreviousId(Long previousId) { this.previousId = previousId; }
+    public Long getFlowRevision() { return flowRevision; }
+    public void setFlowRevision(Long flowRevision) { this.flowRevision = flowRevision; }
+
     private boolean meeting;
     private boolean allDay;
     private boolean inviteParticipants;

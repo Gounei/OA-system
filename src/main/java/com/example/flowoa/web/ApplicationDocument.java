@@ -8,13 +8,16 @@ import org.springframework.ui.Model;
 
 import com.example.flowoa.domain.ApplicationStatus;
 import com.example.flowoa.domain.ApplicationType;
+import com.example.flowoa.domain.ApprovalApplication;
 import com.example.flowoa.domain.TaskStatus;
 import com.example.flowoa.dto.ApplicationDetailView;
 import com.example.flowoa.dto.BusinessDetail;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.ApplicationFileRepository;
 import com.example.flowoa.repository.ApprovalApplicationRepository;
+import com.example.flowoa.repository.CalendarEventRepository;
 import com.example.flowoa.repository.EmployeeRepository;
+import com.example.flowoa.repository.RoomBookingRepository;
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.ApplicationService;
 import com.example.flowoa.service.ExecutionService;
@@ -31,10 +34,15 @@ public class ApplicationDocument {
     private final ExecutionService execution;
     private final EmployeeRepository employees;
     private final FulfillmentService fulfillment;
+    private final RoomBookingRepository bookings;
+    private final CalendarEventRepository events;
 
     public ApplicationDocument(RequestDocuments documents, ApprovalApplicationRepository applications,
             ApplicationFileRepository files, ExecutionService execution, EmployeeRepository employees,
-            FulfillmentService fulfillment, ApplicationService applicationService) {
+            FulfillmentService fulfillment, ApplicationService applicationService,
+            RoomBookingRepository bookings, CalendarEventRepository events) {
+        this.bookings = bookings;
+        this.events = events;
         this.applicationService = applicationService;
         this.documents = documents;
         this.applications = applications;
@@ -54,7 +62,7 @@ public class ApplicationDocument {
         // 可查阅整份单据的用户也需有权处理这一项具体任务。
         if (!taskId.equals(view.getActionableTaskId())) return false;
         populate(view, user, model);
-        model.addAttribute("canAddSigner", view.getTasks().stream()
+        model.addAttribute("canAddSigner", !model.containsAttribute("holdError") && view.getTasks().stream()
                 .anyMatch(t -> !t.isExtra() && taskId.equals(t.getId())));
         return true;
     }
@@ -65,6 +73,9 @@ public class ApplicationDocument {
         boolean owner = app.getApplicant().getId().equals(user.getId());
         model.addAttribute("view", view);
         model.addAttribute("owner", owner);
+        if (app.getType() == ApplicationType.ROOM) {
+            reservation(app, owner, model);
+        }
         ExecutionService.Progress progress = null;
         boolean approvedExecution = app.getStatus() == ApplicationStatus.APPROVED
                 && (app.getType() == ApplicationType.PROCUREMENT || app.getType() == ApplicationType.SEAL);
@@ -96,6 +107,25 @@ public class ApplicationDocument {
                                 || !task.getRemindedAt().plusMinutes(30).isAfter(LocalDateTime.now()));
                     });
         }
+    }
+
+    private void reservation(ApprovalApplication app, boolean owner, Model model) {
+        var booking = bookings.findByApplicationId(app.getId())
+                .orElseThrow(() -> new BusinessException("未找到会议室预约记录"));
+        model.addAttribute("booking", booking);
+        if (app.getStatus() == ApplicationStatus.PENDING) {
+            String error = booking.holdError(LocalDateTime.now());
+            if (error != null) model.addAttribute("holdError", error);
+        }
+        if (booking.getEventId() == null) return;
+        events.findById(booking.getEventId()).ifPresent(event -> {
+            if (event.isCancelled()) model.addAttribute("meetingState", "会议已取消");
+            else if (event.getRoom() == null || !event.getRoom().getId().equals(booking.getRoomId())
+                    || !event.getStartsAt().equals(booking.getStartsAt()) || !event.getEndsAt().equals(booking.getEndsAt())) {
+                model.addAttribute("meetingState", "会议已变更");
+            }
+            if (owner && event.getOrganizer().getId().equals(app.getApplicant().getId())) model.addAttribute("roomEvent", event);
+        });
     }
 
     /** 无法办理的历史单仍可核对原申请和审批记录，保留能够正常解析的明细。 */

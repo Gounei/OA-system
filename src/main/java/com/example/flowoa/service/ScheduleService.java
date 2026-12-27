@@ -20,6 +20,7 @@ import com.example.flowoa.domain.MeetingInvite;
 import com.example.flowoa.repository.ApprovalApplicationRepository;
 import com.example.flowoa.repository.CalendarEventRepository;
 import com.example.flowoa.repository.MeetingInviteRepository;
+import com.example.flowoa.repository.RoomBookingRepository;
 import com.example.flowoa.repository.WorkTaskRepository;
 
 @Service
@@ -28,9 +29,11 @@ public class ScheduleService {
     private final CalendarEventRepository events;
     private final MeetingInviteRepository invites;
     private final WorkTaskRepository tasks;
+    private final RoomBookingRepository bookings;
 
     public ScheduleService(ApprovalApplicationRepository applications, CalendarEventRepository events,
-                           MeetingInviteRepository invites, WorkTaskRepository tasks) {
+                           MeetingInviteRepository invites, WorkTaskRepository tasks, RoomBookingRepository bookings) {
+        this.bookings = bookings;
         this.tasks = tasks;
         this.applications = applications;
         this.events = events;
@@ -79,6 +82,10 @@ public class ScheduleService {
         LocalDate until = first.plusDays(count);
         var entries = new ArrayList<Entry>();
         applications.agenda(owner, first, until.minusDays(1)).stream().map(Entry::from).forEach(entries::add);
+        bookings.pendingFor(owner, first.atStartOfDay(), until.atStartOfDay()).forEach(b ->
+                entries.add(new Entry(b.getTitle(), "/applications/" + b.getApplicationId(), "meeting",
+                        b.getOriginalEventId() == null ? "会议室预约" : "会议变更", "审批中",
+                        b.getRoomName(), b.getStartsAt(), b.getEndsAt(), false)));
         var calendar = events.visible(owner, first.atStartOfDay(), until.atStartOfDay());
         Map<Long, MeetingInvite> responses = calendar.isEmpty() ? Map.of()
                 : invites.findByEmployeeIdAndEventIn(owner, calendar).stream()

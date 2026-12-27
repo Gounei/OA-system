@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.flowoa.domain.ApplicationStatus;
+import com.example.flowoa.domain.ApplicationType;
 import com.example.flowoa.domain.ApprovalApplication;
 import com.example.flowoa.domain.ApprovalTask;
 import com.example.flowoa.domain.Employee;
@@ -32,6 +33,7 @@ public class ApprovalService {
     private final ApprovalTaskRepository taskRepository;
     private final EmployeeRepository employeeRepository;
     private final NotificationService notificationService;
+    private final RoomBookingService bookings;
     private final RequestRules rules;
     private final ApprovalRouting routing;
     private final AuditService auditService;
@@ -41,7 +43,8 @@ public class ApprovalService {
                            EmployeeRepository employeeRepository,
                            NotificationService notificationService,
                            AuditService auditService, ApprovalRouting routing, RequestRules rules,
-                           CounterEvictions counters) {
+                           CounterEvictions counters, RoomBookingService bookings) {
+        this.bookings = bookings;
         this.counters = counters;
         this.rules = rules;
         this.routing = routing;
@@ -123,6 +126,7 @@ public class ApprovalService {
             throw new BusinessException("审批意见不能超过 500 个字符");
         }
         if ("approve".equalsIgnoreCase(decision)) {
+            bookings.checkHold(application);
             boolean waiting = approve(application, task, actor, normalizedComment.isEmpty() ? null : normalizedComment);
             var result = new ApprovalDecisionResult(application.getId(), true,
                     application.getStatus() != ApplicationStatus.PENDING);
@@ -180,6 +184,8 @@ public class ApprovalService {
                     "通过「" + application.getTitle() + "」的「" + task.getStepName() + "」节点"
                             + (comment == null ? "" : "，审批意见：" + comment));
         } else {
+            // 只在所有审批节点通过后落地会议。场地校验失败时事务回滚，保留待办供退回或驳回。
+            if (application.getType() == ApplicationType.ROOM) bookings.confirm(application);
             application.setStatus(ApplicationStatus.APPROVED);
             counters.dashboard(application.getApplicant().getId(), now);
             switch (application.getType()) {
@@ -266,6 +272,7 @@ public class ApprovalService {
                 || task.getStepOrder() != app.getCurrentStep() || !routing.mayAct(task, actor) || task.isExtra()) {
             throw new BusinessException("只有当前原审批节点的审批人可以加签");
         }
+        bookings.checkHold(app);
         var chain = taskRepository.findByApplicationIdOrderByStepOrderAsc(id);
         if (chain.stream().filter(ApprovalTask::isExtra).count() >= 6) {
             throw new BusinessException("每份申请最多增加 6 个加签节点");

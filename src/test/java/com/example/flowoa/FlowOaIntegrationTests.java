@@ -33,13 +33,16 @@ import com.example.flowoa.dto.ApplicationForm;
 import com.example.flowoa.dto.ApprovalDecisionResult;
 import com.example.flowoa.dto.EmployeeForm;
 import com.example.flowoa.dto.EmployeeEdit;
+import com.example.flowoa.dto.EventForm;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.ApprovalApplicationRepository;
 import com.example.flowoa.repository.ApprovalTaskRepository;
 import com.example.flowoa.repository.EmployeeRepository;
+import com.example.flowoa.repository.MeetingRoomRepository;
 import com.example.flowoa.service.ApplicationService;
 import com.example.flowoa.service.ApprovalService;
 import com.example.flowoa.service.EmployeeService;
+import com.example.flowoa.service.MeetingSubmissionService;
 import com.example.flowoa.service.NotificationService;
 
 // 并发提交需要真实提交事务，不能把留下的待办带入其他测试的首页和审批队列。
@@ -49,6 +52,12 @@ class FlowOaIntegrationTests {
 
     @Autowired
     private ApplicationService applicationService;
+
+    @Autowired
+    private MeetingSubmissionService meetings;
+
+    @Autowired
+    private MeetingRoomRepository rooms;
 
     @Autowired
     private ApprovalService approvalService;
@@ -496,20 +505,14 @@ class FlowOaIntegrationTests {
     @org.junit.jupiter.params.provider.EnumSource(ApplicationType.class)
     @Transactional
     void defaultRouteReachesOnlyOneFinalDecision(ApplicationType type) {
-        ApplicationForm form = baseForm(type, "默认流程检查");
-        form.setSubmissionId(UUID.randomUUID());
-        if (type.requiresAmount()) form.setAmount(new BigDecimal("128.40"));
-        if (type.requiresPeriod()) {
-            form.setStartDate(LocalDate.now());
-            form.setEndDate(form.getStartDate());
-        }
         var approvers = switch (type) {
             case LEAVE, TRIP -> List.of("manager", "hr");
             case PROCUREMENT -> List.of("manager", "finance", "admin");
             case EXPENSE -> List.of("manager", "finance");
             case SEAL -> List.of("manager", "admin");
+            case ROOM -> List.of("hr");
         };
-        Long id = applicationService.submit(user("zhangwei").getId(), form);
+        Long id = submitDefault(user("zhangwei").getId(), type);
         var chain = taskRepository.findByApplicationIdOrderByStepOrderAsc(id);
         assertEquals(approvers.size(), chain.size());
         for (int step = 0; step < chain.size(); step++) {
@@ -523,6 +526,45 @@ class FlowOaIntegrationTests {
         }
         assertEquals(ApplicationStatus.APPROVED, applicationRepository.findById(id).orElseThrow().getStatus());
         assertTrue(chain.stream().allMatch(t -> t.getStatus() == TaskStatus.APPROVED));
+    }
+
+    @Test
+    @Transactional
+    void meetingWithOneGuestMatchesTwoSeatTrial(@Autowired WorkflowService workflows) {
+        var actor = user("zhangwei").getId();
+        var form = workflows.toForm(ApplicationType.ROOM);
+        form.setStepsText("人事行政复核|HR|ANY|BOTH\n大型会议复核|ADMIN|ANY|HIGH");
+        form.setThreshold("2");
+        var trial = workflows.trial(ApplicationType.ROOM, form, actor, "2");
+        workflows.update(ApplicationType.ROOM, form, user("admin").getId());
+        var id = submitDefault(actor, ApplicationType.ROOM);
+        assertEquals(trial.explanation(), applicationRepository.findById(id).orElseThrow().getRouteNote());
+        assertEquals(List.of(Role.HR, Role.ADMIN), taskRepository.findByApplicationIdOrderByStepOrderAsc(id)
+                .stream().map(ApprovalTask::getApproverRole).toList());
+    }
+
+    private Long submitDefault(Long actor, ApplicationType type) {
+        if (type == ApplicationType.ROOM) {
+            var meeting = new EventForm();
+            meeting.setSubmissionId(UUID.randomUUID());
+            meeting.setMeeting(true);
+            meeting.setTitle("项目复盘会");
+            meeting.setRoomId(rooms.findByEnabledTrueOrderByName().getFirst().getId());
+            meeting.setStartDate(LocalDate.now().plusDays(10));
+            meeting.setEndDate(meeting.getStartDate());
+            meeting.setStartTime("09:30");
+            meeting.setEndTime("10:30");
+            meeting.setGuestIds(List.of(user("manager").getId()));
+            return meetings.save(actor, null, meeting).applicationId();
+        }
+        ApplicationForm form = baseForm(type, "默认流程检查");
+        form.setSubmissionId(UUID.randomUUID());
+        if (type.requiresAmount()) form.setAmount(new BigDecimal("128.40"));
+        if (type.requiresPeriod()) {
+            form.setStartDate(LocalDate.now());
+            form.setEndDate(form.getStartDate());
+        }
+        return applicationService.submit(actor, form);
     }
 
     private Employee user(String username) {

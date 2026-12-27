@@ -23,6 +23,13 @@ public class ApplicationForm {
 
     private UUID submissionId;
 
+    // 由会议室预约快照计算，通用申请表单不能指定该人数。
+    @JsonIgnore
+    private int roomSeats;
+
+    public int getRoomSeats() { return roomSeats; }
+    public void setRoomSeats(int roomSeats) { this.roomSeats = roomSeats; }
+
     public UUID getSubmissionId() {
         return submissionId;
     }

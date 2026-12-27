@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<dialog th:fragment="discard(canDraft)" id="discardApplication" class="confirm-dialog" aria-labelledby="discardTitle" aria-describedby="discardMessage">
+    <h2 id="discardTitle">放弃本次修改？</h2>
+    <p id="discardMessage">离开后，本次未保存的内容将丢失。<span th:if="${canDraft}">可继续填写并存为草稿。</span></p>
+    <form method="dialog">
+        <button class="btn btn-secondary" value="cancel" autofocus>继续填写</button>
+        <button class="btn btn-danger-solid" value="discard">放弃修改</button>
+    </form>
+</dialog>
+</body>
+</html>

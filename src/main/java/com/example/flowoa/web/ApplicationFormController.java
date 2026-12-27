@@ -49,10 +49,12 @@ public class ApplicationFormController {
     private final RequestRules rules;
     private final ApprovalApplicationRepository applications;
     private final EmployeeRepository employees;
+    private final EventEditor eventEditor;
 
     public ApplicationFormController(ApplicationService applicationService,
             WorkflowService workflowService, RequestDocuments documents, RequestRules rules,
-            ApprovalApplicationRepository applications, EmployeeRepository employees) {
+            ApprovalApplicationRepository applications, EmployeeRepository employees, EventEditor eventEditor) {
+        this.eventEditor = eventEditor;
         this.applicationService = applicationService;
         this.workflowService = workflowService;
         this.documents = documents;
@@ -107,6 +109,7 @@ public class ApplicationFormController {
                              @AuthenticationPrincipal OaUserDetails user) {
         for (ApplicationType type : ApplicationType.values()) {
             if (type.getSlug().equals(slug)) {
+                if (type == ApplicationType.ROOM) return eventEditor.create(user.getId(), date, true, true, model);
                 ApplicationForm form = new ApplicationForm();
                 form.setType(type);
                 if (type.requiresPeriod() && date != null) {
@@ -133,6 +136,7 @@ public class ApplicationFormController {
             redirectAttributes.addFlashAttribute("error", "申请类型有误，请重新选择");
             return "redirect:/applications/new";
         }
+        if (type == ApplicationType.ROOM) return "redirect:/applications/new/room";
         if (bindingResult.hasErrors()) {
             model.addAttribute("formError", "请检查填写内容");
             return renderForm(model, type, user);
@@ -194,6 +198,7 @@ public class ApplicationFormController {
     public String saveDraft(@AuthenticationPrincipal OaUserDetails user,
                             @ModelAttribute("form") ApplicationForm form, BindingResult result,
                             Model model, RedirectAttributes flash) {
+        if (form.getType() == ApplicationType.ROOM) return "redirect:/applications/new/room";
         if (form.getType() == null || result.hasFieldErrors("type")) return "redirect:/applications/new";
         try {
             if (form.getAmount() != null && form.getAmount().signum() <= 0) {
@@ -224,7 +229,11 @@ public class ApplicationFormController {
 
     @GetMapping("/{id}/revise")
     public String revise(@AuthenticationPrincipal OaUserDetails user, @PathVariable Long id, Model model) {
-        return edit(rules.revise(id, user.getId()), user, model);
+        var form = rules.revise(id, user.getId());
+        if (form.getType() == ApplicationType.ROOM) {
+            return eventEditor.revise(user.getId(), form, model);
+        }
+        return edit(form, user, model);
     }
 
     private String edit(ApplicationForm form, OaUserDetails user, Model model) {

@@ -5,7 +5,9 @@ import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -21,12 +23,14 @@ import com.example.flowoa.domain.MeetingInvite;
 import com.example.flowoa.domain.MeetingRoom;
 import com.example.flowoa.domain.NotificationType;
 import com.example.flowoa.domain.Role;
+import com.example.flowoa.domain.RoomBooking;
 import com.example.flowoa.dto.EventForm;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.CalendarEventRepository;
 import com.example.flowoa.repository.EmployeeRepository;
 import com.example.flowoa.repository.MeetingInviteRepository;
 import com.example.flowoa.repository.MeetingRoomRepository;
+import com.example.flowoa.repository.RoomBookingRepository;
 
 @Service
 public class EventService {
@@ -34,11 +38,14 @@ public class EventService {
     private final MeetingInviteRepository invites;
     private final MeetingRoomRepository rooms;
     private final EmployeeRepository employees;
+    private final RoomBookingRepository bookings;
     private final NotificationService notifications;
     private final AuditService audit;
 
     public EventService(CalendarEventRepository events, MeetingInviteRepository invites, MeetingRoomRepository rooms,
-                        EmployeeRepository employees, NotificationService notifications, AuditService audit) {
+                        EmployeeRepository employees, NotificationService notifications, AuditService audit,
+                        RoomBookingRepository bookings) {
+        this.bookings = bookings;
         this.events = events;
         this.invites = invites;
         this.rooms = rooms;
@@ -131,7 +138,9 @@ public class EventService {
         var busy = new HashSet<>(events.hosts(ids, slot.start(), slot.end(), exclude));
         busy.addAll(invites.busy(ids, slot.start(), slot.end(), exclude));
         busy.addAll(invites.travelling(ids, slot.start().toLocalDate(), slot.end().minusNanos(1).toLocalDate()));
-        return new Availability(busy, events.occupied(slot.start(), slot.end(), exclude));
+        var occupied = new LinkedHashSet<>(events.occupied(slot.start(), slot.end(), exclude));
+        occupied.addAll(bookings.occupied(slot.start(), slot.end(), LocalDateTime.now()));
+        return new Availability(busy, List.copyOf(occupied));
     }
 
     @Transactional(readOnly = true)
@@ -156,8 +165,13 @@ public class EventService {
         var now = LocalDateTime.now();
         var from = requested.start().isAfter(now) ? requested.start() : now;
         var first = from.toLocalDate();
-        var busy = events.busyPeriods(ids, form.getRoomId(), from, first.plusWeeks(1).atStartOfDay(),
-                editing == null ? -1L : editing);
+        var until = first.plusWeeks(1).atStartOfDay();
+        var busy = new ArrayList<>(events.busyPeriods(ids, form.getRoomId(), from, until,
+                editing == null ? -1L : editing));
+        if (form.getRoomId() != null) {
+            busy.addAll(bookings.busyPeriods(form.getRoomId(), from, until, now));
+            busy.sort(Comparator.comparing(CalendarEventRepository.BusyPeriod::getStartsAt));
+        }
         return MeetingSuggestions.find(from, duration, busy, invites.absences(ids, first, first.plusDays(6)));
     }
 
@@ -175,8 +189,45 @@ public class EventService {
         return value;
     }
 
+    private record Plan(CalendarEvent original, Employee organizer, List<Employee> attendees,
+                        String title, Slot slot, MeetingRoom room, String location, String notes,
+                        boolean meeting, boolean allDay) {}
+
+    boolean requiresApproval(Long actor, Long id, EventForm form) {
+        if (form.getRoomId() == null) return false;
+        if (!form.isMeeting()) throw new BusinessException("请选择预订会议");
+        if (id == null) return true;
+        var current = detail(id, actor);
+        if (!current.owner() || current.event().isCancelled() || !current.event().isMeeting()) throw denied();
+        return reservationChanged(current.event(), form.getRoomId(), slot(form), guests(form, actor), current.guests());
+    }
+
+    private boolean reservationChanged(CalendarEvent event, Long room, Slot slot, List<Long> guests,
+                                       List<MeetingInvite> invited) {
+        return event.getRoom() == null || !event.getRoom().getId().equals(room)
+                || !slot.start().equals(event.getStartsAt()) || !slot.end().equals(event.getEndsAt())
+                || !invited.stream().map(i -> i.getEmployee().getId()).collect(Collectors.toSet()).equals(Set.copyOf(guests));
+    }
+
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long save(Long actor, Long id, EventForm form) {
+        return persist(prepare(actor, id, form, false, null)).getId();
+    }
+
+    RoomBooking prepareBooking(Long actor, Long id, EventForm form) {
+        var plan = prepare(actor, id, form, true, null);
+        return new RoomBooking(plan.title(), plan.room(), plan.slot().start(), plan.slot().end(),
+                plan.location(), plan.notes(), plan.attendees(), plan.original());
+    }
+
+    CalendarEvent confirmBooking(Long actor, RoomBooking booking) {
+        return persist(prepare(actor, booking.getOriginalEventId(), booking.toForm(), true, booking.getApplicationId()));
+    }
+
+    // 提交与终审共用同一套校验和锁顺序，终审只排除本申请的占位。
+    private Plan prepare(Long actor, Long id, EventForm form, boolean booking, Long approving) {
+        if (booking && (!form.isMeeting() || form.getRoomId() == null)) throw new BusinessException("请选择会议室");
+        if (!form.isMeeting() && form.getRoomId() != null) throw new BusinessException("请选择预订会议");
         var slot = slot(form);
         var ids = guests(form, actor);
         var people = new ArrayList<>(ids);
@@ -190,7 +241,7 @@ public class EventService {
             throw new BusinessException("有参与人已停用或不存在，请重新选择");
         }
         var attendees = ids.stream().map(locked::get).toList();
-        var event = id == null ? new CalendarEvent() : lock(id, form.getRevision());
+        var event = id == null ? null : lock(id, form.getRevision());
         if (id != null && (!event.getOrganizer().getId().equals(actor) || event.isMeeting() != form.isMeeting())) {
             throw denied();
         }
@@ -204,40 +255,56 @@ public class EventService {
         if (form.isMeeting()) {
             if (form.isAllDay()) throw new BusinessException("会议需要指定具体时间");
             if (form.getRoomId() != null) {
+                if (!booking && (id == null || reservationChanged(event, form.getRoomId(), slot, ids,
+                        invites.findByEventIdOrderById(id)))) {
+                    throw new BusinessException("请通过会议室预约流程提交申请");
+                }
                 // 锁定会议室后再查重，避免两个并发请求同时占用空闲时段。
                 room = rooms.lockById(form.getRoomId()).filter(MeetingRoom::isEnabled)
                         .orElseThrow(() -> new BusinessException("会议室已停用或不存在"));
                 if (room.getCapacity() < ids.size() + 1) throw new BusinessException("参会人数超过会议室容量，人数包含组织者");
-                if (events.occupied(slot.start(), slot.end(), id == null ? -1 : id).contains(room.getId())) {
-                    throw new BusinessException("该会议室在所选时段已被预订，请更换会议室或时间");
+                if (booking) {
+                    var now = LocalDateTime.now();
+                    if (!slot.start().isAfter(now)) throw new BusinessException("预约开始时间已过，请调整会议时间");
+                    if (events.conflicts(room.getId(), slot.start(), slot.end(), id == null ? -1L : id)
+                            || bookings.conflicts(room.getId(), slot.start(), slot.end(), approving == null ? -1L : approving, now)) {
+                        throw new BusinessException("该会议室在所选时段已被预订，请更换会议室或时间");
+                    }
                 }
             } else if (location.isEmpty()) {
                 throw new BusinessException("请选择会议室，或填写其他地点、线上会议链接");
             }
         }
-        boolean changed = id != null && (event.isAllDay() != form.isAllDay() || !slot.start().equals(event.getStartsAt()) || !slot.end().equals(event.getEndsAt())
-                || !location.equals(event.getLocation()) || !Objects.equals(form.getRoomId(),
+        return new Plan(event, user, attendees, title, slot, room, location, clean(form.getNotes(), 1000),
+                form.isMeeting(), form.isAllDay());
+    }
+
+    private CalendarEvent persist(Plan plan) {
+        boolean editing = plan.original() != null;
+        var event = editing ? plan.original() : new CalendarEvent();
+        boolean changed = editing && (event.isAllDay() != plan.allDay() || !plan.slot().start().equals(event.getStartsAt())
+                || !plan.slot().end().equals(event.getEndsAt()) || !plan.location().equals(event.getLocation())
+                || !Objects.equals(plan.room() == null ? null : plan.room().getId(),
                     event.getRoom() == null ? null : event.getRoom().getId()));
-        event.setOrganizer(user);
-        event.setTitle(title);
-        event.setStartsAt(slot.start());
-        event.setEndsAt(slot.end());
-        event.setMeeting(form.isMeeting());
-        event.setAllDay(form.isAllDay());
-        event.setLocation(location);
-        event.setRoom(room);
-        event.setNotes(clean(form.getNotes(), 1000));
+        event.setOrganizer(plan.organizer());
+        event.setTitle(plan.title());
+        event.setStartsAt(plan.slot().start());
+        event.setEndsAt(plan.slot().end());
+        event.setMeeting(plan.meeting());
+        event.setAllDay(plan.allDay());
+        event.setLocation(plan.location());
+        event.setRoom(plan.room());
+        event.setNotes(plan.notes());
         event.setUpdatedAt(LocalDateTime.now());
         events.saveAndFlush(event);
         // 编辑时名单可能变空，需要撤回之前的邀请并立即收回查看权限。
-        if (id != null || !ids.isEmpty()) syncGuests(event, attendees, changed);
-        if (event.isMeeting() || !ids.isEmpty()) {
+        if (editing || !plan.attendees().isEmpty()) syncGuests(event, plan.attendees(), changed);
+        if (event.isMeeting() || !plan.attendees().isEmpty()) {
             String type = event.isMeeting() ? "会议" : "日程";
-            String action = id != null ? "修改" : event.isMeeting() ? "预订" : "新建";
-            audit.record(user, action + type,
-                    type, event.getId(), "邀请 " + ids.size() + " 人");
+            String action = editing ? "修改" : event.isMeeting() ? "预订" : "新建";
+            audit.record(plan.organizer(), action + type, type, event.getId(), "邀请 " + plan.attendees().size() + " 人");
         }
-        return event.getId();
+        return event;
     }
 
     private void syncGuests(CalendarEvent e, List<Employee> people, boolean changed) {
@@ -325,10 +392,14 @@ public class EventService {
             throw new BusinessException("请使用未重复的会议室名称，容量须为 2 至 500 人");
         }
         if (capacity < room.getCapacity()) {
-            var conflicts = events.overCapacity(id, LocalDateTime.now(), capacity, org.springframework.data.domain.PageRequest.of(0, 3));
+            var now = LocalDateTime.now();
+            var limit = org.springframework.data.domain.PageRequest.of(0, 3);
+            var conflicts = new ArrayList<>(events.overCapacity(id, now, capacity, limit));
+            conflicts.addAll(bookings.overCapacity(id, now, capacity, limit));
             if (!conflicts.isEmpty()) {
                 var date = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-                String times = conflicts.stream().map(b -> date.format(b.getStartsAt()) + "（" + b.getSeats() + " 人）")
+                String times = conflicts.stream().sorted(Comparator.comparing(CalendarEventRepository.Booking::getStartsAt))
+                        .limit(3).map(b -> date.format(b.getStartsAt()) + "（" + b.getSeats() + " 人）")
                         .collect(java.util.stream.Collectors.joining("、"));
                 throw new BusinessException("以下预订超过新容量，请先调整预订或保留原容量。" + times);
             }
@@ -351,8 +422,9 @@ public class EventService {
             }
             room.setName(label);
             room.setCapacity(capacity);
-        } else if (!enabled && events.existsByRoomIdAndCancelledFalseAndEndsAtAfter(roomId, LocalDateTime.now())) {
-            throw new BusinessException("仍有未结束的预订，请先改期或取消会议");
+        } else if (!enabled && (events.existsByRoomIdAndCancelledFalseAndEndsAtAfter(roomId, LocalDateTime.now())
+                || bookings.hasHold(roomId, LocalDateTime.now()))) {
+            throw new BusinessException("仍有未结束的预订，请先处理在审预约、改期或取消会议");
         }
         room.setEnabled(roomId == null || enabled);
         rooms.save(room);

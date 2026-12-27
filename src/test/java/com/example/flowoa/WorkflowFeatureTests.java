@@ -136,6 +136,22 @@ class WorkflowFeatureTests {
     }
 
     @Test
+    void roomRouteCountsTheOrganizerAndUsesWholeSeats() {
+        var form = workflows.toForm(ApplicationType.ROOM);
+        form.setStepsText("人事行政复核|HR|ANY|BOTH\n大型会议复核|ADMIN|ANY|HIGH");
+        form.setThreshold("3");
+        var plan = RoutePlan.parse(ApplicationType.ROOM, form);
+        var request = new ApplicationForm();
+        request.setRoomSeats(2);
+        assertThat(plan.select(request).explanation()).contains("2 < 3 人");
+        request.setRoomSeats(3);
+        assertThat(plan.select(request).explanation()).contains("3 ≥ 3 人");
+        assertThatThrownBy(() -> plan.select("1.5")).hasMessageContaining("正整数");
+        form.setThreshold("52");
+        assertThatThrownBy(() -> RoutePlan.parse(ApplicationType.ROOM, form)).hasMessageContaining("超出");
+    }
+
+    @Test
     void jointVotesArePersonalAndOnlyLastVoteAdvances() {
         configure(CONDITIONAL, "1000");
         var id = start("1000");

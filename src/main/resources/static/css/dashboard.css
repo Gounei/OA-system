@@ -69,7 +69,9 @@ a.figure:hover :is(.figure-label,strong) { color: var(--primary); }
 .step-track i.complete { background: var(--primary); }
 .chart-legend li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
+.shortcuts { container-type: inline-size; }
 .shortcuts .section-head { padding-bottom: 7px; }
+.quick-links { display: flex; align-items: center; gap: 16px; }
 .quick-grid { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 6px 4px; padding: 0 12px 14px; }
 .quick-action { display: flex; flex-direction: column; align-items: center; gap: 7px; color: var(--ink-2); font-size: 13px; padding: 9px 0; border-radius: 8px; transition: background .18s; }
 .quick-action svg { height: 34px; width: 34px; transition: transform .18s ease; }
@@ -105,6 +107,9 @@ a.figure:hover :is(.figure-label,strong) { color: var(--primary); }
 .history-link { display: flex; gap: 9px; align-items: center; padding: 14px var(--inset); color: var(--ink-2); font-size: 14px; }
 .history-link .icon-sm:last-child { margin-left: auto; }
 .history-link:hover { color: var(--primary); }
+@container (max-width: 480px) {
+    .quick-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
 @container (max-width: 685px) {
     .recent-head, .recent-row { grid-template-columns: minmax(0,2.5fr) minmax(0,1fr) 92px 68px; gap: 9px; }
     .recent-head span:nth-child(4), .recent-row .submitted { display: none; }
@@ -142,7 +147,6 @@ a.figure:hover :is(.figure-label,strong) { color: var(--primary); }
     .distribution { order: 5; }
     .agenda { order: 5; }
     .recent-drafts { order: 6; }
-    .quick-grid { grid-template-columns: repeat(6,minmax(0,1fr)); }
     .figure { padding-inline: 12px; gap: 4px; }
     .figure-value { display: grid; }
     .figure-value small { font-size: 11px; }

@@ -3,6 +3,34 @@
 <body>
 <th:block th:fragment="business" th:with="expense=${app.type.name() == 'EXPENSE'}">
     <dl class="business-summary">
+        <th:block th:if="${booking != null}">
+            <dt>会议室</dt><dd th:text="${booking.roomName}"></dd>
+            <dt>预约时段</dt><dd th:text="|${@fmt.dateTime(booking.startsAt)} 至 ${@fmt.dateTime(booking.endsAt)}|"></dd>
+            <dt>参会人数</dt><dd th:text="|${booking.seats} 人（含组织者）|"></dd>
+            <th:block th:if="${booking.seats > 1 and view.canReadFiles}">
+                <dt>受邀人</dt><dd th:text="${booking.guestNames}"></dd>
+            </th:block>
+            <th:block th:if="${owner and !booking.location.empty}">
+                <dt>地点或链接</dt><dd th:text="${booking.location}"></dd>
+            </th:block>
+            <th:block th:if="${app.status.name() == 'PENDING'}">
+                <dt>预约状态</dt><dd>
+                    <span class="text-danger" th:if="${holdError}" th:text="${holdError}"></span>
+                    <th:block th:unless="${holdError}">
+                        <span th:text="${booking.seats > 1 ? '时段已暂留，通过后发送邀请' : '时段已暂留'}"></span>
+                        <a class="text-primary" id="reservationCalendar" th:if="${owner}"
+                           th:href="@{/calendar(date=${booking.startsAt.toLocalDate()})}">查看日历</a>
+                    </th:block>
+                </dd>
+            </th:block>
+            <th:block th:if="${roomEvent != null or meetingState != null}">
+                <dt>关联会议</dt><dd>
+                    <span th:if="${meetingState}" th:text="${meetingState}"></span>
+                    <a class="text-primary" id="bookedMeeting" th:if="${roomEvent != null}"
+                       th:href="@{/calendar/events/{id}(id=${roomEvent.id})}">查看会议</a>
+                </dd>
+            </th:block>
+        </th:block>
         <th:block th:if="${data.category != null}">
             <dt th:text="${app.type.name() == 'SEAL' ? '印章类型' : '假期类型'}"></dt><dd th:text="${data.category}"></dd>
         </th:block>

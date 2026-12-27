@@ -76,7 +76,8 @@
                                     <label for="threshold" th:text="|加审阈值 · ${flow.type.conditionLabel}|"></label>
                                     <input type="text" th:field="*{threshold}" maxlength="13" placeholder="留空使用固定流程"
                                            th:inputmode="${flow.type.requiresAmount() ? 'decimal' : 'numeric'}"
-                                           th:data-max-days="${flow.type.maxDays}" aria-describedby="thresholdHint">
+                                           th:data-condition-limit="${flow.type.conditionLimit}"
+                                           th:data-condition-unit="${flow.type.conditionUnit}" aria-describedby="thresholdHint">
                                     <p class="field-hint" id="thresholdHint" aria-live="polite" hidden></p>
                                 </div>
                                 <div id="stepEditor" hidden>
@@ -153,7 +154,8 @@
                             </div>
                             <div class="form-field" id="trialCondition">
                                 <label for="trialValue" th:text="${flow.type.conditionLabel}"></label>
-                                <input id="trialValue" name="value" type="text" inputmode="decimal" maxlength="13">
+                                <input id="trialValue" name="value" type="text" maxlength="13"
+                                       th:inputmode="${flow.type.requiresAmount() ? 'decimal' : 'numeric'}">
                             </div>
                             <button class="btn btn-secondary" type="button" id="trial">试算审批路径</button>
                             <div id="trialResult" aria-live="polite"></div>

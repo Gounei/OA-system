@@ -36,9 +36,10 @@
     <section class="panel">
         <div class="detail-section">
             <div class="detail-section-head">
-                <h2>申请事由</h2>
+                <h2 th:text="${booking == null ? '申请事由' : (booking.originalEventId == null ? '预约信息' : '会议变更')}"></h2>
             </div>
-            <div class="reason-box" th:text="${app.reason}">申请事由正文</div>
+            <div class="reason-box" th:if="${booking == null or (view.canReadFiles and !booking.notes.empty)}"
+                 th:text="${booking == null ? app.reason : booking.notes}">申请事由正文</div>
             <th:block th:replace="~{applications/fragments/summary :: business}"></th:block>
         </div>
         <div class="detail-section">

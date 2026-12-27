@@ -1,25 +1,40 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: head('我的日历')}"></head>
+<head th:replace="~{fragments/layout :: head(${roomOnly == true ? '会议室预约' : '我的日历'})}"></head>
 <body class="planner">
 <div class="app-shell">
-    <aside th:replace="~{fragments/layout :: sidebar('calendar')}"></aside>
+    <aside th:replace="~{fragments/layout :: sidebar(${roomOnly == true ? 'application-new' : 'calendar'})}"></aside>
     <div class="main-area">
-        <header th:replace="~{fragments/layout :: topbar('我的日历')}"></header>
+        <header th:replace="~{fragments/layout :: topbar(${roomOnly == true ? '会议室预约' : '我的日历'})}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
             <div class="page-head">
-                <h1 class="page-title" th:text="${form.meeting ? (editing == null ? '预订会议' : '编辑会议') : (editing == null ? '新建日程' : '编辑日程')}"></h1>
-                <a class="panel-link" th:href="@{/calendar(date=${form.startDate})}">返回日历</a>
+                <h1 class="page-title" th:if="${roomOnly == true}">会议室预约</h1>
+                <h1 class="page-title" th:unless="${roomOnly == true}" th:text="${form.meeting ? (editing == null ? '预订会议' : '编辑会议') : (editing == null ? '新建日程' : '编辑日程')}"></h1>
+                <a class="panel-link" th:if="${roomOnly == true}" th:href="@{/applications/new}">
+                    <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#arrow-left"></use></svg> 返回申请中心
+                </a>
+                <a class="panel-link" th:unless="${roomOnly == true}" th:href="@{/calendar(date=${form.startDate})}">返回日历</a>
             </div>
             <form id="eventForm" class="event-layout" method="post" th:object="${form}"
                   th:action="${editing == null} ? @{/calendar/events} : @{/calendar/events/{id}(id=${editing})}"
-                  th:attr="data-actor=${loginUser.id}">
+                  th:attr="data-actor=${loginUser.id},data-confirm-leave=${form.meeting ? 'room' : null},data-unsaved=${formError != null}">
                 <input type="hidden" th:field="*{meeting}">
                 <input type="hidden" th:field="*{revision}">
                 <input type="hidden" name="editing" th:value="${editing}">
+                <th:block th:if="*{meeting}">
+                    <input type="hidden" name="roomOnly" th:value="${roomOnly == true}">
+                    <input type="hidden" th:field="*{submissionId}">
+                    <input type="hidden" th:field="*{previousId}">
+                    <input type="hidden" name="flowRevision" th:value="${currentVersion}">
+                </th:block>
                 <section class="panel entry-sheet">
                     <div class="section-note danger" role="alert" th:if="${formError}" th:text="${formError}"></div>
+                    <div class="section-note" th:if="${feedback != null}">
+                        <span><strong th:text="|退回意见 · ${feedback.stepName}|"></strong>
+                            <br><span th:text="${feedback.comment}"></span>
+                            <a class="text-primary" th:href="@{/applications/{id}(id=*{previousId})}">查看原申请</a></span>
+                    </div>
                     <div class="form-field">
                         <label for="title" th:text="*{meeting} ? '会议主题' : '日程标题'"></label>
                         <input type="text" required maxlength="100" th:field="*{title}">
@@ -60,23 +75,45 @@
                     <th:block th:if="*{meeting}">
                         <div class="form-field">
                             <label for="roomId">会议室</label>
-                            <select th:field="*{roomId}">
-                                <option value="">线上会议或其他地点</option>
+                            <select th:field="*{roomId}" th:required="${roomOnly == true}">
+                                <option value="" th:text="${roomOnly == true ? '请选择会议室' : '线上会议或其他地点'}"></option>
                                 <option th:each="r : ${rooms}" th:value="${r.id}" th:attr="data-capacity=${r.capacity}" th:text="|${r.name} · ${r.capacity} 人|"></option>
                             </select>
+                            <p id="roomReleaseHint" class="field-hint" role="status" hidden
+                               th:if="${roomOnly != true and originalEvent?.room != null}">保存后将释放原会议室。</p>
                         </div>
                     </th:block>
                     <div class="form-field">
                         <label for="location" th:text="*{meeting} ? '地点或会议链接' : '地点'"></label>
-                        <input type="text" th:field="*{location}" maxlength="200" th:placeholder="*{meeting and roomId == null} ? '未选会议室时必填' : '选填'">
+                        <input type="text" th:field="*{location}" maxlength="200" th:placeholder="${form.meeting and form.roomId == null and roomOnly != true} ? '未选会议室时必填' : '选填'">
                     </div>
                     <div class="form-field">
                         <label for="notes" th:text="*{meeting} ? '会议议程' : '备注'"></label>
                         <textarea rows="4" th:field="*{notes}" maxlength="1000" placeholder="选填"></textarea>
                     </div>
+                    <section id="roomApproval" th:if="*{meeting}" th:hidden="${roomOnly != true and form.roomId == null}"
+                             aria-labelledby="roomApprovalTitle" th:with="available=${!#lists.isEmpty(activeSteps)}"
+                             th:attr="data-original-room=${originalEvent?.room?.id},
+                                      data-original-start=${originalEvent != null ? #temporals.format(originalEvent.startsAt, 'yyyy-MM-dd HH:mm') : null},
+                                      data-original-end=${originalEvent != null ? #temporals.format(originalEvent.endsAt, 'yyyy-MM-dd HH:mm') : null},
+                                      data-original-guests=${originalGuestIds != null ? #strings.listJoin(originalGuestIds, ',') : null}">
+                        <div class="route-heading">
+                            <h2 id="roomApprovalTitle">会议室预约审批</h2>
+                            <span id="roomRouteLabel" th:if="${available}" role="status"></span>
+                        </div>
+                        <ol id="roomFlow" class="flow-preview" th:if="${available}" th:attr="data-threshold=${threshold}">
+                            <li class="flow-preview-step" th:each="step : ${activeSteps}" th:attr="data-route=${step.route}">
+                                <strong th:text="${step.stepName}"></strong>
+                                <span th:text="${step.approverLabel}"></span>
+                            </li>
+                        </ol>
+                        <div class="field-hint" id="roomApprovalNote" th:if="${available}"></div>
+                        <div class="field-hint" th:unless="${available}">会议室预约流程暂未启用，请联系管理员。</div>
+                    </section>
                     <div class="form-actions">
-                        <button class="btn btn-primary" type="submit" th:text="*{meeting} ? '保存并通知参会人' : '保存日程'"></button>
-                        <a class="btn btn-ghost" th:href="${editing == null} ? @{/calendar(date=${form.startDate})} : @{/calendar/events/{id}(id=${editing})}">取消</a>
+                        <button class="btn btn-primary" type="submit" th:text="${roomOnly == true or form.roomId != null ? '提交审批' : (form.meeting ? '保存会议' : '保存日程')}"></button>
+                        <a class="btn btn-ghost" th:if="${roomOnly == true}" th:href="@{/applications/new}">取消</a>
+                        <a class="btn btn-ghost" th:unless="${roomOnly == true}" th:href="${editing == null} ? @{/calendar(date=${form.startDate})} : @{/calendar/events/{id}(id=${editing})}">取消</a>
                     </div>
                 </section>
                 <aside class="panel slot-check">
@@ -96,12 +133,15 @@
                             <button type="button" th:each="r : ${rooms}" th:attr="data-room=${r.id}">
                                 <span th:text="|${r.name} · ${r.capacity} 人|"></span><strong>查询中</strong>
                             </button>
-                            <p th:if="${rooms.empty}" class="field-hint">暂无可用会议室，可填写线上会议链接或其他地点。</p>
+                            <p th:if="${rooms.empty}" class="field-hint" th:text="${roomOnly == true ? '暂无可用会议室。' : '暂无可用会议室，可填写线上会议链接或其他地点。'}"></p>
                         </div>
                         <a class="panel-link" th:if="${loginUser.role.name() == 'ADMIN'}" th:href="@{/calendar/rooms}">管理会议室</a>
                     </th:block>
                 </aside>
             </form>
+            <th:block th:if="${form.meeting}">
+                <th:block th:replace="~{applications/fragments/discard :: discard(false)}"></th:block>
+            </th:block>
             <dialog id="peopleDialog" class="people-dialog" aria-labelledby="peopleHeading">
                 <header>
                     <h2 id="peopleHeading">从通讯录添加参与人</h2>
@@ -138,5 +178,6 @@
 <script th:src="@{/js/date-range.js}"></script>
 <script th:src="@{/js/participants.js}"></script>
 <script th:src="@{/js/planner.js}"></script>
+<script th:if="${form.meeting}" th:src="@{/js/request-leave.js}"></script>
 </body>
 </html>

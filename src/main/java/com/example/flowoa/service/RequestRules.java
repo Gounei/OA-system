@@ -46,6 +46,7 @@ public class RequestRules {
         BusinessDetail input = form.getDetails();
         BusinessDetail data = new BusinessDetail();
         switch (form.getType()) {
+            case ROOM -> { /* 会议室与参会人快照单独存储，不复用其他单据的业务字段。 */ }
             case LEAVE -> {
                 data.setCategory(field(input.getCategory(), 30));
                 data.setContact(field(input.getContact(), 80));

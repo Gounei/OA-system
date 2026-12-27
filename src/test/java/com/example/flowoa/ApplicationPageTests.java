@@ -61,6 +61,13 @@ class ApplicationPageTests {
         mvc.perform(get(CENTER).param("type", type.name())).andExpect(redirectedUrl(url));
 
         String html = page(url);
+        if (type == ApplicationType.ROOM) {
+            assertThat(html).contains(type.getLabel(), "id=\"eventForm\"", "action=\"/calendar/events\"",
+                    "name=\"roomOnly\"", "name=\"roomId\"", "id=\"roomApproval\"", "id=\"roomFlow\"",
+                    "name=\"submissionId\"", "name=\"flowRevision\"", "提交审批")
+                    .doesNotContain("name=\"amount\"");
+            return;
+        }
         assertThat(html).contains(type.getLabel(), "action=\"" + url + "\"", "value=\"" + type.name() + "\"",
                 "name=\"title\"", "name=\"priority\"", "name=\"reason\"", "id=\"flowPreview\"")
                 .doesNotContain("type=\"radio\"");
@@ -155,6 +162,28 @@ class ApplicationPageTests {
                         .param("title", "合同用印").param("reason", "项目合同用印"))
                 .andExpect(redirectedUrlPattern("/applications/*"))
                 .andExpect(flash().attributeExists("success"));
+    }
+
+    @Test
+    void roomIsMandatoryInApplicationCenterAndDisabledFlowStillAllowsOnlineMeetings(
+            @Autowired WorkflowService workflow) throws Exception {
+        var date = java.time.LocalDate.now().plusDays(5).toString();
+        mvc.perform(post(CENTER + "/room").param("type", "ROOM").with(csrf()))
+                .andExpect(redirectedUrl(CENTER + "/room"));
+        mvc.perform(post("/calendar/events").with(csrf()).param("meeting", "true").param("roomOnly", "true")
+                        .param("title", "项目进度同步").param("location", "线上会议")
+                        .param("startDate", date).param("endDate", date).param("startTime", "11:00").param("endTime", "12:00"))
+                .andExpect(view().name("calendar/form")).andExpect(model().attribute("formError", "请选择会议室"));
+        workflow.getFlow(ApplicationType.ROOM).setEnabled(false);
+        assertThat(page(CENTER + "/room")).contains("会议室预约流程暂未启用").doesNotContain("id=\"roomFlow\"");
+        mvc.perform(post("/calendar/events").with(csrf()).param("meeting", "true").param("roomId", "1")
+                        .param("title", "项目进度同步").param("startDate", date).param("endDate", date)
+                        .param("startTime", "11:00").param("endTime", "12:00"))
+                .andExpect(view().name("calendar/form")).andExpect(model().attributeExists("formError"));
+        mvc.perform(post("/calendar/events").with(csrf()).param("meeting", "true").param("location", "线上会议")
+                        .param("title", "项目进度同步").param("startDate", date).param("endDate", date)
+                        .param("startTime", "11:00").param("endTime", "12:00"))
+                .andExpect(redirectedUrlPattern("/calendar/events/*"));
     }
 
     @Test

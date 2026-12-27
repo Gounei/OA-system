@@ -138,6 +138,25 @@ class WorkspaceHomeTests {
     }
 
     @Test
+    void roomApplicationAndCalendarMeetingAreDistinctLaunchers() throws Exception {
+        for (var path : List.of("/dashboard", "/apps", "/applications/new")) {
+            assertThat(html(path)).contains("href=\"/applications/new/room\"", "会议室预约", "#quick-room");
+        }
+        flows.findByType(ApplicationType.ROOM).orElseThrow().setEnabled(false);
+        assertThat(html("/dashboard")).doesNotContain("href=\"/applications/new/room\"");
+        assertThat(html("/apps")).contains("href=\"/calendar/new?meeting=true\"")
+                .doesNotContain("href=\"/applications/new/room\"");
+        assertThat(html("/applications/new")).contains("暂不可用").doesNotContain("href=\"/applications/new/room\"");
+    }
+
+    @Test
+    @WithUserDetails("admin")
+    void roomWorkflowCanBeConfiguredByAttendeeCount() throws Exception {
+        assertThat(html("/workflow/ROOM/edit")).contains("参会人数（含组织者）", "人事行政复核",
+                "data-condition-limit=\"51\"", "data-condition-unit=\"人\"");
+    }
+
+    @Test
     void hiddenWorkflowDisappearsFromAllLaunchers() throws Exception {
         var actor = actor("zhangwei");
         service.pin(actor, "/applications/new/trip", true);

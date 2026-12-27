@@ -80,7 +80,7 @@
 /* 默认使用宫格。列表视图可在进入表单前查看流程节点。 */
 .page-head:has(#directoryGrid:checked) + .request-directory {
     display: grid;
-    grid-template-columns: repeat(5,minmax(0,1fr));
+    grid-template-columns: repeat(6,minmax(0,1fr));
     gap: 8px;
     padding: 24px;
 }
@@ -109,7 +109,7 @@
     .request-center:has(#directoryGrid:checked) .directory-type { gap: 9px; }
     .request-center:has(#directoryGrid:checked) .directory-type strong { font-size: 14px; }
 }
-@media (max-width: 540px) {
+@media (max-width: 620px) {
     .page-head:has(#directoryGrid:checked) + .request-directory { grid-template-columns: repeat(3,minmax(0,1fr)); }
     .request-center:has(#directoryGrid:checked) .directory-row { padding: 15px 0; }
 }

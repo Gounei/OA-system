@@ -80,6 +80,7 @@ public class DataInitializer implements CommandLineRunner {
     @Transactional
     public void run(String... args) {
         if (employeeRepository.count() > 0) {
+            seedRoomFlowIfMissing();
             return;
         }
 
@@ -114,6 +115,7 @@ public class DataInitializer implements CommandLineRunner {
                 "系统管理员", Role.ADMIN, office);
         admin.setPasswordChangeRequired(true);
         if (flowRepository.count() == 0) seedFlows();
+        else seedRoomFlowIfMissing();
     }
 
     private Map<String, Department> seedDepartments() {
@@ -197,6 +199,14 @@ public class DataInitializer implements CommandLineRunner {
         flow(ApplicationType.SEAL, "用印审批流", "用印申请需经部门经理确认业务用途，由行政用印审批人复核。",
                 step("部门经理审批", Role.MANAGER),
                 step("行政用印审批", Role.ADMIN));
+        seedRoomFlowIfMissing();
+    }
+
+    private void seedRoomFlowIfMissing() {
+        if (flowRepository.findByType(ApplicationType.ROOM).isEmpty()) {
+            flow(ApplicationType.ROOM, "会议室预约审批流", "人事行政复核会议室、时段与参会人数，审批通过后发送会议邀请。",
+                    step("人事行政复核", Role.HR));
+        }
     }
 
     private void flow(ApplicationType type, String name, String description, FlowStep... steps) {

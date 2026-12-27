@@ -4,6 +4,7 @@ const { chromium } = require('playwright-core');
 const baseURL = process.env.OA_E2E_URL;
 assert.match(baseURL || '', /^http:\/\/127\.0\.0\.1:\d+$/);
 assert.notEqual(new URL(baseURL).port, '8090', '不能在日常开发实例上运行写入测试');
+const approveRoom = require('./room-approval.cjs');
 const errors = [];
 const title = '浏览器审批回归 ' + Date.now();
 
@@ -499,7 +500,7 @@ async function checkBulletin(admin, owner) {
     console.log('PASS 铃铛入口、消息与公告共用列表、原文抽屉、移动签收、进度和撤回');
 }
 
-async function checkPlanner(owner, guest, other) {
+async function checkPlanner(owner, guest, other, hr) {
     const day = (new Date().getFullYear() + 1) + '-03-08';
     const title = '供应商交付计划评审';
     const slot = '/calendar/new?meeting=true&date=' + day;
@@ -551,7 +552,14 @@ async function checkPlanner(owner, guest, other) {
     const room = owner.locator('#roomList button').first();
     await room.click();
     await owner.locator('#roomList button.chosen:enabled').waitFor();
-    await submit(owner);
+    await approveRoom(owner, hr, async application => {
+        await owner.click('#reservationCalendar');
+        await owner.locator('.day-agenda a[href="' + application + '"]').filter({hasText: '审批中'}).waitFor();
+        await guest.goto('/calendar/invitations');
+        assert.ok(!(await guest.innerText('main')).includes(title));
+        await other.goto(slot);
+        await other.locator('#roomList button').first().filter({hasText: '已预订'}).waitFor();
+    });
     const path = new URL(owner.url()).pathname;
     await guest.goto('/todos?kind=invitation&q=' + encodeURIComponent(title));
     await guest.click('.todo-quick summary');
@@ -577,7 +585,11 @@ async function checkPlanner(owner, guest, other) {
     await owner.fill('#startTime', originalTime);
     assert.ok(await reminder.isHidden());
     await owner.fill('#startTime', '0930');
-    await submit(owner);
+    await approveRoom(owner, hr, async () => {
+        await guest.goto(path);
+        assert.match(await guest.innerText('#myReply'), /已接受/);
+    });
+    assert.equal(new URL(owner.url()).pathname, path);
     await guest.goto(path);
     assert.match(await guest.innerText('#myReply'), /待回复/);
     await guest.click('#replyForm [value="DECLINED"]');
@@ -807,7 +819,7 @@ async function checkEmployeeIsolation(browser, admin) {
     }
 }
 
-async function checkOrganization(admin, owner, manager) {
+async function checkOrganization(admin, owner, manager, hr) {
     const pick = (selector, text) => admin.locator(selector).evaluate((field, text) => {
         const option = [...field.options].find(o => o.text.includes(text));
         if (!option || !option.value) throw new Error('缺少选项 ' + text);
@@ -850,8 +862,7 @@ async function checkOrganization(admin, owner, manager) {
     await owner.fill('#title', '交接场景会议');
     await owner.locator('#roomList button:enabled').first().click();
     await owner.locator('#roomList button.chosen:enabled').waitFor();
-    await owner.click('#eventForm button[type=submit]');
-    await owner.waitForURL(/\/calendar\/events\/\d+$/);
+    await approveRoom(owner, hr);
     const path = new URL(owner.url()).pathname;
     await admin.goto('/employees?keyword=张伟');
     await admin.click('a[data-action="停用账号"]');
@@ -1057,10 +1068,11 @@ async function check(browser) {
     await checkEmployeeIsolation(browser, admin);
     await checkCollaboration(browser, owner, manager, finance, admin);
     await checkChat(owner, manager, finance);
-    await checkPlanner(owner, manager, finance);
+    const hr = await login(browser, 'hr', 'hr123');
+    await checkPlanner(owner, manager, finance, hr);
     await checkBulletin(admin, owner);
     await checkDailyWork(owner, manager, admin);
-    await checkOrganization(admin, owner, manager);
+    await checkOrganization(admin, owner, manager, hr);
     assert.deepEqual(errors, []);
     console.log('PASS 角色汇总、日期边界、角标与列表轮询、经理及财务审批、撤回提醒');
 }

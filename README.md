@@ -16,7 +16,7 @@
 
 **今天要办什么？上次提交的申请有结果了吗？** 打开 FlowOA，张伟一眼就能看到待收货的办公设备、周一的客户交付会，还有刚标记为「已付款」的杭州差旅报销单。
 
-FlowOA 是一套企业协同办公系统，把审批、日历、任务、消息和邮件放在同一个工作台。员工可以直接发起[请假、报销、出差、采购和用印申请](docs/screenshots/application-center.png)，经理可以在[待办中心](docs/screenshots/workspace-todos.png)处理审批、回复会议邀请。管理员、人事和财务还能查看[全公司申请统计](docs/screenshots/dashboard.png)。
+FlowOA 是一套企业协同办公系统，把审批、日历、任务、消息和邮件放在同一个工作台。员工可以直接发起[请假、报销、出差、采购、用印和会议室预约申请](docs/screenshots/application-center.png)，经理可以在[待办中心](docs/screenshots/workspace-todos.png)处理审批、回复会议邀请。管理员、人事和财务还能查看[全公司申请统计](docs/screenshots/dashboard.png)。
 
 ## 审批通过后，办到哪一步了？
 
@@ -45,7 +45,11 @@ FlowOA 是一套企业协同办公系统，把审批、日历、任务、消息�
 
 ## 会开完了，谁在跟进？
 
-在[日历](docs/screenshots/calendar.png)里选好时间，从通讯录添加参会人，查看同事忙闲和[可用会议室](docs/screenshots/meeting-booking.png)。时间有冲突时，点[查找共同空闲时间](docs/screenshots/meeting-suggestions.png)，保留参会人、会议室和会议时长，直接换到合适的时段。发出邀请后，组织者可以在[会议详情](docs/screenshots/meeting-detail.png)里查看谁已接受、谁还没回复。
+在[日历](docs/screenshots/calendar.png)里选好时间，从通讯录添加参会人，查看同事忙闲和[可用会议室](docs/screenshots/meeting-booking.png)。时间有冲突时，点[查找共同空闲时间](docs/screenshots/meeting-suggestions.png)，保留参会人、会议室和会议时长，直接换到合适的时段。
+
+也可从「申请中心 → 会议室预约」发起同一笔申请。提交后，会议室会暂留所选时段，组织者可以在日历中查看审批进度。人事行政复核通过后，系统自动创建会议并向参会同事发送邀请。退回、驳回或撤回后，时段重新开放。线上会议和其他地点的会议可直接保存。
+
+发出邀请后，组织者可以在[会议详情](docs/screenshots/meeting-detail.png)里查看谁已接受、谁还没回复。
 
 客户交付评审会上定了三件事。张伟直接在纪要里为每一项指定负责人和截止时间。再打开纪要，王芳已核对完验收清单，周启航正在确认现场联调环境，张伟还要汇总联调记录。**下次开会，直接从未完成的两项接着谈。**
 

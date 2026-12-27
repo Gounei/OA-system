@@ -29,7 +29,7 @@ sh ./mvnw spring-boot:run
 
 打开 [FlowOA 登录页](http://127.0.0.1:8090/login)。在全新演示库中使用 `zhangwei` / `123456` 登录。可按「员工 `zhangwei` 提交请假 → 经理 `manager` 审批 → 人事 `hr` 复核」验证主流程。经理和人事的本地初始密码分别是 `manager123` 和 `hr123`。
 
-[演示数据初始化器](../src/main/java/com/example/flowoa/config/DataInitializer.java) 在员工表为空时创建 6 个部门、11 名员工、5 套审批流程和示例申请。[会议室初始化器](../src/main/java/com/example/flowoa/config/MeetingRoomInitializer.java) 在会议室表为空时添加 3 个房间。演示数据仅写入启用 `demo` 或 `test` 的 H2 环境，且排除 `mysql` 和 `prod`。
+[演示数据初始化器](../src/main/java/com/example/flowoa/config/DataInitializer.java) 在员工表为空时创建 6 个部门、11 名员工、6 套审批流程和示例申请。[会议室初始化器](../src/main/java/com/example/flowoa/config/MeetingRoomInitializer.java) 在会议室表为空时添加 3 个房间。演示数据仅写入启用 `demo` 或 `test` 的 H2 环境，且排除 `mysql` 和 `prod`。
 
 ### 统一认证与停止
 
@@ -141,7 +141,7 @@ mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
 
 **先停止应用并备份数据库。** MySQL 的 DDL 会自动提交。若之前通过 Hibernate 改动了结构，或曾中断迁移，先对照表结构核实已执行的部分。每份增量脚本只执行一次。
 
-找到当前库对应的起始版本，从该行开始依次执行到末尾。使用 `9680743` 全员群版本时从员工档案脚本开始。已执行 `upgrade-36c1cfe-mysql.sql` 的库从通知时间索引开始。已升级通知时间索引的库只需执行任务协作脚本。原有单聊消息和回执会保留。
+找到当前库对应的起始版本，从该行开始依次执行到末尾。使用 `9680743` 全员群版本时从员工档案脚本开始。已执行 `upgrade-36c1cfe-mysql.sql` 的库从通知时间索引开始。已升级通知时间索引的库从任务协作脚本开始。已启用任务协作的库只需执行会议室预约脚本。原有单聊消息和回执会保留。
 
 | 起始版本与脚本 | 主要变更 |
 | --- | --- |
@@ -159,6 +159,7 @@ mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
 | [36c1cfe](upgrade-36c1cfe-mysql.sql) | 安全设置。聊天水印默认开启，保留已保存的开关 |
 | [11ed0fa 通知时间索引](upgrade-notification-timeline-mysql.sql) | 按接收人、创建时间、主键查询全部通知，保留原有的已读筛选索引 |
 | [8c75814 任务协作](upgrade-8c75814-mysql.sql) | 支持待验收状态，添加验收选项、协作人及子任务表，既有任务保持原状态 |
+| [6c735cf 会议室预约](upgrade-6c735cf-mysql.sql) | 保存申请快照和生效日程关联，保留既有会议及邀请 |
 
 ```bash
 # 仅从 53c837f 升级时需要执行首行，其他版本从对应文件名所在行开始
@@ -176,7 +177,10 @@ mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-9680743-notifications-mysql.
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-36c1cfe-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-notification-timeline-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-8c75814-mysql.sql
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-6c735cf-mysql.sql
 ```
+
+首次启动时，系统仅在缺少会议室预约流程时创建一个「人事行政复核」节点。启用预约前，管理员应确认有可审批的在职人事人员，或在流程管理中调整审批角色。条件审批按包含组织者在内的参会人数计算。已有会议无需补录，已停用或修改的预约流程不会被覆盖。
 
 升级后首次启动时，应用以每批 100 条补录可识别的通知来源与办理状态。无法还原具体审批任务的旧提醒按申请和接收人处理。缺少或损坏的历史明细仍可查阅，需先核实才能办理。建议升级前先用备份在隔离环境试跑。
 
@@ -184,7 +188,7 @@ mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-8c75814-mysql.sql
 
 任务协作脚本适用于带有 `ck_work_state` 检查约束的原始 MySQL 任务表。若约束名不同，请先查阅 `SHOW CREATE TABLE work_tasks` 并核对后再执行。旧任务的 `review_required` 留空，仍按直接完成处理。版本回退时请恢复升级前快照，旧应用无法处理待验收中的任务。
 
-H2 演示库首次升级前请备份 `data` 目录。默认 `ddl-auto=update` 下，应用会自动扩展审批状态枚举并补充验收字段、协作人与子任务表，无需执行 MySQL 脚本。
+H2 演示库首次升级前请备份 `data` 目录。默认 `ddl-auto=update` 下，应用会自动扩展审批状态及申请类型枚举，补充验收字段、协作人、子任务和会议室预约表，无需执行 MySQL 脚本。
 
 ### 连接与初始化
 
@@ -206,7 +210,7 @@ sh ./mvnw spring-boot:run -Dspring-boot.run.profiles=mysql
 
 Windows PowerShell 使用 `.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=mysql"`。已有可执行 JAR 时可以直接运行 `java -jar target/flowoa-1.0.0.jar --spring.profiles.active=mysql`。
 
-全新空库首次启动会创建总经办、管理员 `admin` 和五套审批流程模板。首次登录需改密，随后从部署环境移除 `OA_BOOTSTRAP_PASSWORD`。在员工与部门管理中配置审批人后再开放申请，会议室资源按实际情况录入。
+全新空库首次启动会创建总经办、管理员 `admin` 和六套审批流程模板。首次登录需改密，随后从部署环境移除 `OA_BOOTSTRAP_PASSWORD`。在员工与部门管理中配置审批人后再开放申请，会议室资源按实际情况录入。
 
 ## Redis 缓存设计
 
@@ -257,7 +261,7 @@ docker run -d --name flowoa-redis -p 127.0.0.1:6379:6379 redis:7-alpine
 - 已在本机准备 Keycloak 发行包时，用下方浏览器依赖设置好 `NODE_PATH`，运行 `bash ops/verify-sso.sh target/flowoa-1.0.0.jar`，在单独端口、独立用户目录和内存数据库中验证身份联动，结束后自动回收。
 
 
-默认测试使用独立的内存 H2，覆盖五类表单、日期和金额校验、并发提交与审批、角色权限、代理经理、调岗快照、撤回通知和账号会话。Windows PowerShell 使用 `.\mvnw.cmd test`。
+默认测试使用独立的内存 H2，覆盖六类申请、日期和金额校验、并发提交与审批、角色权限、代理经理、调岗快照、撤回通知和账号会话。Windows PowerShell 使用 `.\mvnw.cmd test`。
 
 ```bash
 sh ./mvnw test

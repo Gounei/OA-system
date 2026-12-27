@@ -69,15 +69,15 @@
                     </section>
                     <section class="shortcuts panel">
                         <div class="section-head"><h2>快速发起</h2>
-                            <a class="panel-link" th:href="@{/applications/drafts}">草稿箱 <span th:text="${drafts.totalElements}"></span></a>
+                            <div class="quick-links">
+                                <a class="panel-link" th:href="@{/applications/drafts}">草稿箱 <span th:text="${drafts.totalElements}"></span></a>
+                                <a class="panel-link" th:href="@{/applications/new}">全部类型</a>
+                            </div>
                         </div>
                         <div class="quick-grid">
                             <a class="quick-action" th:each="type : ${quickApps}" th:href="${type.url}">
                                 <svg aria-hidden="true"><use th:href="@{'/icons.svg#' + ${type.icon}}"></use></svg>
                                 <span th:text="${type.title}">请假申请</span>
-                            </a>
-                            <a class="quick-action" th:href="@{/applications/new}">
-                                <svg aria-hidden="true"><use href="/icons.svg#quick-dashboard"></use></svg>全部类型
                             </a>
                         </div>
                     </section>

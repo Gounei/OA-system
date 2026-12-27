@@ -60,6 +60,7 @@ public record RoutePlan(ApplicationType type, BigDecimal threshold, List<Approva
             case EXPENSE, PROCUREMENT -> form.getAmount().toPlainString();
             case LEAVE, TRIP -> String.valueOf(ChronoUnit.DAYS.between(form.getStartDate(), form.getEndDate()) + 1);
             case SEAL -> form.getDetails().getCopies();
+            case ROOM -> String.valueOf(form.getRoomSeats());
         };
         return select(raw);
     }
@@ -90,7 +91,7 @@ public record RoutePlan(ApplicationType type, BigDecimal threshold, List<Approva
             throw new BusinessException(label + (type.requiresAmount() ? "最多保留两位小数" : "应为正整数"));
         }
         BigDecimal amount = new BigDecimal(v);
-        if (amount.signum() <= 0 || (type.requiresPeriod() && amount.intValue() > type.getMaxDays())) {
+        if (amount.signum() <= 0 || (type.getConditionLimit() > 0 && amount.intValue() > type.getConditionLimit())) {
             throw new BusinessException(label + "超出允许范围");
         }
         return amount;

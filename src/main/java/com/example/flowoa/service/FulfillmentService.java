@@ -42,7 +42,7 @@ public class FulfillmentService {
             switch (app.getType()) {
                 case EXPENSE -> result.put(app.getId(), payment(app));
                 case PROCUREMENT, SEAL -> tracked.put(app.getId(), app);
-                case LEAVE, TRIP -> { }
+                case LEAVE, TRIP, ROOM -> { }
             }
         }
         if (tracked.isEmpty()) return result;
@@ -65,7 +65,7 @@ public class FulfillmentService {
             case EXPENSE -> payment(app);
             case PROCUREMENT, SEAL -> execution == null ? MISSING : new Progress(execution.state(),
                     execution.items().stream().allMatch(item -> item.remaining() == 0), false);
-            case LEAVE, TRIP -> null;
+            case LEAVE, TRIP, ROOM -> null;
         };
     }
 

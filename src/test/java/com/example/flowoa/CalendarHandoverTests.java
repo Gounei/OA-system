@@ -29,16 +29,18 @@ import org.springframework.web.context.WebApplicationContext;
 
 import com.example.flowoa.domain.ApprovalTask;
 import com.example.flowoa.domain.CalendarEvent;
-import com.example.flowoa.domain.Role;
-import com.example.flowoa.domain.TaskStatus;
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.NotificationType;
-import com.example.flowoa.dto.EventForm;
+import com.example.flowoa.domain.Role;
+import com.example.flowoa.domain.TaskStatus;
 import com.example.flowoa.dto.EmployeeEdit;
+import com.example.flowoa.dto.EventForm;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.*;
+import com.example.flowoa.service.ApprovalService;
 import com.example.flowoa.service.EmployeeService;
 import com.example.flowoa.service.EventService;
+import com.example.flowoa.service.MeetingSubmissionService;
 
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:handover;MODE=MySQL;DATABASE_TO_LOWER=TRUE")
 @ActiveProfiles("test")
@@ -54,6 +56,9 @@ class CalendarHandoverTests {
     @Autowired private AuditLogRepository audit;
     @Autowired private EventService calendar;
     @Autowired private EmployeeService people;
+    @Autowired private MeetingSubmissionService submissions;
+    @Autowired private ApprovalService approvals;
+    @Autowired private RoomBookingRepository bookings;
 
     private MockMvc mvc;
     private Long admin, host, other, successor;
@@ -86,6 +91,13 @@ class CalendarHandoverTests {
         return form;
     }
 
+    private Long bookRoom(Long... guests) {
+        var applicationId = submissions.save(host, null, form(true, guests)).applicationId();
+        var task = tasks.findByApplicationIdOrderByStepOrderAsc(applicationId).getFirst();
+        approvals.decide(task.getId(), employee("hr").getId(), "approve", "会议安排复核");
+        return bookings.findById(applicationId).orElseThrow().getEventId();
+    }
+
     private CalendarEvent event(Long id) {
         return events.findById(id).orElseThrow();
     }
@@ -93,7 +105,7 @@ class CalendarHandoverTests {
     @Test
     @Transactional
     void transferFromListPreservesBookingAndAnswersButDoesNotDisclosePrivateInfo() throws Exception {
-        Long meeting = calendar.save(host, null, form(true, successor, other));
+        Long meeting = bookRoom(successor, other);
         var oldVersion = event(meeting).getRevision();
         calendar.respond(meeting, other, oldVersion, "ACCEPTED");
         Long shared = calendar.save(host, null, form(false, other));
@@ -138,7 +150,7 @@ class CalendarHandoverTests {
     @Transactional
     void separateDisableFormExplicitCancellationReleasesRoomAndRemovesOnlyFutureInvites() throws Exception {
         var e = employee("zhangwei");
-        Long meeting = calendar.save(host, null, form(true));
+        Long meeting = bookRoom();
         Long incoming = calendar.save(other, null, form(false, host, successor));
         Long past = calendar.save(other, null, form(false, host));
         event(past).setStartsAt(LocalDateTime.now().minusDays(2));
