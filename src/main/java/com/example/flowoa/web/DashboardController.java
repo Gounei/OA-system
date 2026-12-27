@@ -2,6 +2,7 @@ package com.example.flowoa.web;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -31,6 +32,10 @@ public class DashboardController {
     private final FulfillmentService fulfillment;
     private final WorkspaceService workspace;
     static final int PREVIEW_SIZE = 4;
+    // 快速发起保留五个常用入口，其他申请统一从「全部类型」进入。
+    private static final Set<String> QUICK_APPLICATIONS = Set.of(
+            "/applications/new/leave", "/applications/new/expense", "/applications/new/trip",
+            "/applications/new/procurement", "/applications/new/seal");
 
     private final ScheduleService schedule;
     private final RequestDocuments documents;
@@ -63,7 +68,7 @@ public class DashboardController {
         model.addAttribute("drafts", documents.list(user.getId(), 0));
         var desktop = workspace.desktop(user);
         model.addAttribute("quickApps", desktop.entries().stream()
-                .filter(e -> e.url().startsWith("/applications/new/")).toList());
+                .filter(e -> QUICK_APPLICATIONS.contains(e.url())).toList());
         model.addAttribute("shortcuts", desktop.shortcuts(user.getRole()));
         var recent = dashboardService.recent(user.getId());
         model.addAttribute("recentApplications", recent);

@@ -43,15 +43,26 @@ class ApplicationPageTests {
     }
 
     @Test
-    void centerAndDashboardLinkToEachApplication() throws Exception {
+    void centerLinksToEveryApplication() throws Exception {
         String center = page(CENTER);
-        String dashboard = page("/dashboard");
         assertThat(center).contains("申请中心").doesNotContain("data-application");
         for (ApplicationType type : ApplicationType.values()) {
-            String link = "href=\"" + CENTER + "/" + type.getSlug() + "\"";
-            assertThat(center).contains(link);
-            assertThat(dashboard).contains(link);
+            assertThat(center).contains("href=\"" + CENTER + "/" + type.getSlug() + "\"");
         }
+    }
+
+    @Test
+    void dashboardQuickLaunchEndsWithAllTypesAfterFiveCommonApplications() throws Exception {
+        var section = java.util.regex.Pattern.compile("(?s)<section class=\"shortcuts panel\">(.*?)</section>")
+                .matcher(page("/dashboard"));
+        assertThat(section.find()).isTrue();
+        String shortcuts = section.group(1);
+        assertThat(shortcuts).containsOnlyOnce("全部类型").doesNotContain("/applications/new/room", "#quick-room")
+                .containsSubsequence("href=\"/applications/drafts\"", "class=\"quick-grid\"",
+                        "href=\"/applications/new/leave\"", "href=\"/applications/new/expense\"",
+                        "href=\"/applications/new/trip\"", "href=\"/applications/new/procurement\"",
+                        "href=\"/applications/new/seal\"", "href=\"/applications/new\"", "#quick-dashboard", "全部类型");
+        assertThat(org.springframework.util.StringUtils.countOccurrencesOf(shortcuts, "class=\"quick-action\"")).isEqualTo(6);
     }
 
     @ParameterizedTest

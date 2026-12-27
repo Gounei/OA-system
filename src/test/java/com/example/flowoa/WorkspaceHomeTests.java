@@ -139,7 +139,7 @@ class WorkspaceHomeTests {
 
     @Test
     void roomApplicationAndCalendarMeetingAreDistinctLaunchers() throws Exception {
-        for (var path : List.of("/dashboard", "/apps", "/applications/new")) {
+        for (var path : List.of("/apps", "/applications/new")) {
             assertThat(html(path)).contains("href=\"/applications/new/room\"", "会议室预约", "#quick-room");
         }
         flows.findByType(ApplicationType.ROOM).orElseThrow().setEnabled(false);
@@ -163,7 +163,8 @@ class WorkspaceHomeTests {
         flows.findByType(ApplicationType.TRIP).orElseThrow().setEnabled(false);
         assertThat(service.desktop(actor).paths()).isEmpty();
         assertThat(html("/apps")).doesNotContain("href=\"/applications/new/trip\"");
-        assertThat(html("/dashboard")).doesNotContain("href=\"/applications/new/trip\"");
+        assertThat(html("/dashboard")).contains("#quick-dashboard")
+                .doesNotContain("href=\"/applications/new/trip\"", "href=\"/applications/new/room\"");
         assertThat(html("/search?q=出差申请&type=apps")).doesNotContain("href=\"/applications/new/trip\"");
     }
 

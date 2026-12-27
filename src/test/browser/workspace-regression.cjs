@@ -379,7 +379,12 @@ async function rooms(owner, admin, hr) {
     assert.match(await stale.innerText('#roomEditor [role=alert]'), /会议室已更新/);
     await stale.close();
     await owner.setViewportSize(mobile);
-    await owner.goto('/applications/new');
+    await owner.goto('/dashboard');
+    const quick = owner.locator('.shortcuts .quick-action');
+    assert.deepEqual((await quick.allTextContents()).map(text => text.trim()),
+        ['请假申请', '费用报销', '出差申请', '采购申请', '用印申请', '全部类型']);
+    await quick.last().click();
+    await owner.waitForURL('**/applications/new');
     await owner.click('.directory-row[href="/applications/new/room"]');
     await owner.waitForURL('**/applications/new/room');
     assert.ok(await owner.locator('#roomId').evaluate(el => el.required));
