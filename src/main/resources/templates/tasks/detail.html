@@ -33,7 +33,7 @@
                                 <button class="btn btn-primary" type="submit" name="operation" value="start" th:if="${task.status == 'OPEN'}">开始任务</button>
                                 <button class="btn" th:classappend="${task.status == 'OPEN' ? 'btn-secondary' : 'btn-primary'}" type="submit" name="operation" value="complete">完成任务</button>
                             </form>
-                            <form th:action="${path}" method="post" th:if="${detail.creator and task.active}" data-action="取消任务" data-confirm="取消后，该任务将从待办和日历中移除。确认取消？">
+                            <form th:action="${path}" method="post" th:if="${detail.creator and task.active}" data-action="取消任务" data-confirm="取消后，任务将从待办和日历中移除。">
                                 <input type="hidden" name="revision" th:value="${task.revision}">
                                 <button class="btn btn-ghost" type="submit" name="operation" value="cancel">取消任务</button>
                             </form>

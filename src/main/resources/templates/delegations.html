@@ -19,7 +19,7 @@
                 <section class="panel delegation-form">
                     <h2>新建代理</h2>
                     <p role="alert" th:if="${formError}" class="section-note danger" th:text="${formError}"></p>
-                    <p th:if="${choices.empty}" class="page-subtitle">请先在部门管理中为同一部门指定两位在职经理，分别担任负责人和代理经理。</p>
+                    <p th:if="${choices.empty}" class="page-subtitle">请在部门管理中为同一部门选两位在职经理，分别担任负责人和代理经理。</p>
                     <form th:unless="${choices.empty}" method="post" th:action="@{/delegations}" th:object="${form}">
                         <div class="form-field">
                             <label for="pair">部门 · 负责人 → 代理经理</label>

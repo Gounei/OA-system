@@ -58,18 +58,19 @@ class SessionTests {
     }
 
     @Test
-    void logoutShowsStatusAndKeepsTheLoginHint() throws Exception {
+    void logoutShowsOnlyTheTemporaryStatus() throws Exception {
         var session = login("123456");
         mvc.perform(post("/logout").session(session).with(csrf())).andExpect(redirectedUrl("/login?logout"));
         assertThat(session.isInvalid()).isTrue();
 
-        assertThat(loginPage("/login?logout")).contains("已安全退出登录", "role=\"status\"", "使用员工账号和密码进入工作台");
-        assertThat(loginPage("/login")).contains("使用员工账号和密码进入工作台")
-                .doesNotContain("已安全退出登录", "sso-login", "/oauth2/authorization");
+        assertThat(loginPage("/login?logout")).contains("已安全退出登录", "role=\"status\"", "logout-toast")
+                .doesNotContain("使用员工账号和密码进入工作台");
+        assertThat(loginPage("/login")).contains("登录 FlowOA", "登录账号", "登录密码")
+                .doesNotContain("已安全退出登录", "使用员工账号和密码进入工作台", "sso-login", "/oauth2/authorization");
     }
 
     @Test
-    void passwordChangeReplacesOnlyTheLoginHint() throws Exception {
+    void passwordChangeShowsOnlyTheConfirmation() throws Exception {
         assertThat(loginPage("/login?changed")).contains("密码已更新，请使用新密码登录。", "role=\"status\"")
                 .doesNotContain("已安全退出登录", "使用员工账号和密码进入工作台");
     }
@@ -78,7 +79,7 @@ class SessionTests {
     void loginAlertsTakePrecedenceOverSuccessMessages() throws Exception {
         assertThat(loginPage("/login?error&logout")).contains("账号或密码不正确", "role=\"alert\"")
                 .doesNotContain("已安全退出登录");
-        assertThat(loginPage("/login?expired&logout&changed")).contains("当前会话已失效", "role=\"alert\"")
+        assertThat(loginPage("/login?expired&logout&changed")).contains("登录已失效", "role=\"alert\"")
                 .doesNotContain("已安全退出登录", "密码已更新");
     }
 

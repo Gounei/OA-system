@@ -10,8 +10,7 @@
 .login-brand { position: relative; width: fit-content; font-size: 27px; color: #152442; }
 .login-brand .brand-mark, .login-brand .icon { height: 39px; width: 39px; }
 .login-copy { position: absolute; top: 23%; padding-right: 30px; }
-.login-copy h1 { font-size: clamp(32px, 3vw, 56px); line-height: 1.3; font-weight: 700; margin: 0 0 15px; letter-spacing: -.02em; }
-.login-copy p { font-size: clamp(14px, 1.12vw, 18px); color: #4b6389; margin: 0; letter-spacing: .03em; }
+.login-copy h1 { font-size: clamp(32px, 3vw, 56px); line-height: 1.3; font-weight: 700; margin: 0; letter-spacing: -.02em; }
 .login-scene {
     position: absolute;
     width: 100%;
@@ -88,7 +87,6 @@
     .login-brand .brand-mark, .login-brand .icon { width: 32px; height: 32px; }
     .login-copy { position: relative; top: auto; margin-top: 10px; }
     .login-copy h1 { font-size: 16px; margin: 0; font-weight: 550; }
-    .login-copy p { display: none; }
     .login-panel { position: relative; grid-template-rows: auto 1fr; min-height: calc(100dvh - clamp(123px, 27vw, 175px)); padding: 40px 24px 24px; }
     .login-card-head .logout-toast { top: 0; transform: translate(-50%, -50%); }
     .login-card { grid-row: 1; }

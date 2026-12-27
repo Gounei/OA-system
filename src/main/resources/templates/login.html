@@ -21,20 +21,15 @@
         </div>
         <div class="login-copy">
             <h1>企业审批工作台</h1>
-            <p>从发起申请到完成审批，随时掌握每一步进展。</p>
         </div>
     </section>
     <main class="login-panel">
         <div class="login-card" th:with="pending=${ssoStarting == true and ssoEnabled != true},
-                                         ssoHint='使用员工账号或统一身份认证登录',
                                          ssoError=${(ssoEnabled == true or pending) and param.ssoError != null},
                                          showStatus=${param.error == null and param.expired == null and !ssoError and (param.logout != null or param.changed != null)},
                                          loggedOut=${showStatus and param.changed == null}">
             <div class="login-card-head">
                 <h2>登录 FlowOA</h2>
-                <p th:if="${!showStatus or loggedOut}"
-                   th:data-ready-hint="${pending ? ssoHint : null}"
-                   th:text="${ssoEnabled == true ? ssoHint : '使用员工账号和密码进入工作台'}"></p>
                 <p th:if="${showStatus}" id="loginStatus" role="status" th:classappend="${loggedOut} ? 'logout-toast'">
                     <svg th:if="${loggedOut}" class="icon" aria-hidden="true"><use href="/icons.svg#check"></use></svg>
                     <span th:text="${loggedOut ? '已安全退出登录' : '密码已更新，请使用新密码登录。'}"></span>
@@ -43,15 +38,15 @@
 
             <div class="login-alert error" th:if="${param.error != null}" role="alert">
                 <svg class="icon"><use href="/icons.svg#alert-triangle"></use></svg>
-                <span>账号或密码不正确，请检查后重试。</span>
+                <span>账号或密码不正确，请重试。</span>
             </div>
             <div class="login-alert warning" th:if="${param.expired != null}" role="alert">
                 <svg class="icon"><use href="/icons.svg#info"></use></svg>
-                <span>当前会话已失效，请重新登录。</span>
+                <span>登录已失效，请重新登录。</span>
             </div>
             <div class="login-alert error" th:if="${ssoError and param.error == null and param.expired == null}" role="alert">
                 <svg class="icon" aria-hidden="true"><use href="/icons.svg#alert-triangle"></use></svg>
-                <span>统一身份认证未完成，请切换账号或使用本地密码登录。</span>
+                <span>认证未完成，请切换账号或用员工账号和密码登录。</span>
             </div>
 
             <form class="login-form" th:action="@{/login}" method="post" id="loginForm">
@@ -85,11 +80,11 @@
                th:attr="href=${pending ? null : ssoLoginUrl},aria-disabled=${pending ? 'true' : null}">
                 <svg class="icon" aria-hidden="true"><use href="/icons.svg#building"></use></svg>
                 <span aria-live="polite" th:with="label=${ssoError ? '切换统一身份账号' : '统一身份认证'}"
-                      th:data-ready-label="${pending ? label : null}" th:text="${pending ? '统一身份认证启动中…' : label}"></span>
+                      th:data-ready-label="${pending ? label : null}" th:text="${pending ? '正在连接统一认证…' : label}"></span>
             </a>
         </div>
 
-        <p class="login-footnote">© 2026 FlowOA · 企业员工 OA 审批管理系统</p>
+        <p class="login-footnote">© 2026 FlowOA</p>
     </main>
 </div>
 <script th:src="@{/js/validation.js}"></script>

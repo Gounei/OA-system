@@ -42,9 +42,13 @@ FlowPage.register('employee-handover', () => {
             successor.tomselect?.[transfer ? 'enable' : 'disable']();
         }
         form.dataset.action = '停用账号';
-        form.dataset.confirm = action?.value === 'cancel'
-            ? '停用账号并取消该员工组织的所有未结束会议和共享日程？参与人会收到通知，预订的会议室将释放。'
-            : '确认停用账号并按所选方式交接？该员工将无法继续登录。';
+        if (action?.value === 'cancel') {
+            form.dataset.confirm = '停用账号并取消该员工组织的所有未结束会议和共享日程？参与人会收到通知，预订的会议室将释放。';
+        } else {
+            form.dataset.confirm = action?.value === 'transfer'
+                ? '停用账号并转交会议和共享日程？该员工将无法登录。'
+                : '确认停用账号？该员工将无法登录。';
+        }
     }
 
     action?.addEventListener('change', syncHandover);

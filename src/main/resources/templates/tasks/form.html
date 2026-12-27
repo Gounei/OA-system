@@ -21,7 +21,7 @@
                     <h1 class="page-title" th:text="${form.meetingId != null ? '新建行动项' : '新建任务'}"></h1>
                     <div class="form-field">
                         <label for="title">任务名称 <span class="required-mark">*</span></label>
-                        <input type="text" th:field="*{title}" maxlength="120" required placeholder="需要完成什么？">
+                        <input type="text" th:field="*{title}" maxlength="120" required>
                     </div>
                     <div class="form-field">
                         <label for="details">任务说明</label>

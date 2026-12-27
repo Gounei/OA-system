@@ -44,7 +44,7 @@ public final class MailService {
 
     JmapClient connect(MailAccounts.Credentials credentials) {
         Connection current = connection;
-        if (current == null || !"ready".equals(status.state())) throw new MailException(503, "邮件服务尚未就绪");
+        if (current == null || !"ready".equals(status.state())) throw new MailException(503, "暂时无法连接邮箱，请稍后重试");
         return new JmapClient(current.http(), current.origin(), credentials);
     }
 

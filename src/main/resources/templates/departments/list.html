@@ -72,8 +72,7 @@
             <section class="panel" th:if="${#lists.isEmpty(departments)}">
                 <div class="empty-state">
                     <span class="empty-icon"><svg class="icon"><use href="/icons.svg#building"></use></svg></span>
-                    <h3>还没有部门</h3>
-                    <p>创建第一个部门后，即可为员工分配组织归属并配置部门负责人。</p>
+                    <h3>暂无部门</h3>
                     <a class="btn btn-primary btn-sm" th:href="@{/departments/new}">新增部门</a>
                 </div>
             </section>

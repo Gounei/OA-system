@@ -25,10 +25,10 @@
                 <input type="hidden" th:field="*{previousId}">
                 <section class="panel form-main" aria-label="申请信息">
                     <div class="section-note danger" th:if="${formError != null or !available}" role="alert"
-                         th:text="${formError ?: '该审批流程暂不可用，请联系管理员或返回申请中心。'}"></div>
+                         th:text="${formError ?: '该审批流程暂不可用，请联系管理员。'}"></div>
                     <div class="section-note" th:if="*{previousId != null}">
                         <span><strong th:if="${feedback != null}" th:text="|${feedback.stepName} · ${feedback.comment}|"></strong>
-                            <br th:if="${feedback != null}">正在修订<a class="text-primary" th:href="@{/applications/{id}(id=*{previousId})}">原申请</a>。原附件保留在原单，请上传本次审批所需的完整材料。</span>
+                            <br th:if="${feedback != null}"><a class="text-primary" th:href="@{/applications/{id}(id=*{previousId})}">原申请</a>的附件不会自动带入，请重新上传所需材料。</span>
                     </div>
                     <div class="request-owner">
                         <span>申请人 <strong th:text="${loginUser.fullName}">张伟</strong></span>
@@ -48,6 +48,7 @@
                             <a th:href="@{/applications/drafts/{key}/files/{id}(key=*{submissionId},id=${file.id})}" th:text="${file.filename}"></a>
                             <label><input type="checkbox" name="removed" th:value="${file.id}"> 移除</label>
                         </div>
+                        <p th:if="${reselectFiles == true}" id="reselectFiles" class="field-hint">请重新选择本次添加的附件。</p>
                         <div id="chosenFiles" aria-live="polite"></div>
                         <p id="uploadError" class="field-error" role="alert" hidden></p>
                     </div>
@@ -56,7 +57,7 @@
                         <select multiple data-directory th:field="*{ccIds}" aria-describedby="ccHelp">
                             <option th:each="p : ${people}" th:value="${p.id}" th:text="|${p.fullName} · ${p.department.name} · ${p.employeeNo}|"></option>
                         </select>
-                        <p class="field-hint" id="ccHelp">最多 20 人。仅发送标题和进度，不含正文和附件。</p>
+                        <p class="field-hint" id="ccHelp">最多 20 人。仅抄送摘要和进度，不含正文和附件。</p>
                     </div>
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary btn-lg" th:disabled="${!available}">提交申请</button>
@@ -71,7 +72,7 @@
                         <span id="routeCount" th:if="${available}" th:text="'共 ' + ${#lists.size(activeSteps)} + ' 级'">共 2 级</span>
                     </div>
                     <div id="routeMatch" class="route-match" role="status" th:if="${available and !#strings.isEmpty(threshold)}"
-                         th:text="|加审阈值 ${threshold} ${form.type.conditionUnit}|"></div>
+                         th:text="|满 ${threshold} ${form.type.conditionUnit} 需加审|"></div>
                     <ol id="flowPreview" class="flow-preview" th:if="${available}"
                         th:attr="data-threshold=${threshold},data-unit=${form.type.conditionUnit}">
                         <li class="flow-preview-step" th:attr="data-route=${step.route}" th:each="step : ${activeSteps}">
@@ -80,8 +81,8 @@
                             <small th:if="${step.route != 'BOTH'}" th:text="${step.route == 'HIGH' ? '仅加审' : '仅常规'}"></small>
                         </li>
                     </ol>
-                    <p th:unless="${available}">流程未启用或尚未配置审批步骤。</p>
-                    <p th:if="${available}">审批中可撤回 · <a class="text-primary" th:href="@{/applications/drafts}">查看草稿箱</a></p>
+                    <p th:unless="${available}">可先存为草稿，待流程启用后提交。</p>
+                    <p th:if="${available}"><a class="text-primary" th:href="@{/applications/drafts}">查看草稿箱</a></p>
                 </aside>
             </form>
         </main>

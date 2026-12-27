@@ -11,7 +11,7 @@
         </select>
     </div>
     <div th:replace="~{applications/fragments/lines :: items(true)}"></div>
-    <div th:replace="~{applications/fragments/fields :: amount('报销金额', '按票据填写含税总额，最多保留两位小数。')}"></div>
+    <div th:replace="~{applications/fragments/fields :: amount('报销金额', '票据含税总额，最多两位小数。')}"></div>
     <div th:replace="~{applications/fragments/fields :: reason('报销事由', '说明费用发生的时间和用途')}"></div>
 </th:block>
 </html>

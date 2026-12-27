@@ -122,8 +122,7 @@
                         </a>
                         <div class="empty-state compact" th:if="${#lists.isEmpty(recentApplications)}">
                             <span class="empty-icon"><svg class="icon"><use href="/icons.svg#inbox"></use></svg></span>
-                            <h3>还没有申请记录</h3>
-                            <p>发起申请后，可以在这里跟踪审批进度。</p>
+                            <h3>暂无申请记录</h3>
                             <a class="btn btn-primary btn-sm" th:href="@{/applications/new}">发起申请</a>
                         </div>
                     </section>

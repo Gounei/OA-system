@@ -102,7 +102,7 @@ public class RequestDocuments {
     @Transactional
     public void save(Long owner, ApplicationForm form) {
         lock(owner);
-        if (form.getType() == null || form.getSubmissionId() == null) throw new BusinessException("表单标识无效");
+        if (form.getType() == null || form.getSubmissionId() == null) throw new BusinessException("申请表已失效，请重新打开");
         String key = form.getSubmissionId().toString();
         if (applications.findByApplicantIdAndSubmissionId(owner, key).isPresent()) {
             throw new BusinessException("该草稿已经提交");

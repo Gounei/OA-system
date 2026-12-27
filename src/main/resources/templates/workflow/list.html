@@ -12,7 +12,7 @@
             <div class="page-head">
                 <div>
                     <h1 class="page-title">审批流程</h1>
-                    <p class="page-subtitle">流程变更仅影响新申请，已提交的申请按原流程审批。</p>
+                    <p class="page-subtitle">流程变更仅对新提交的申请生效。</p>
                 </div>
                 <div class="page-actions">
                     <span class="badge badge-teal" th:text="'共 ' + ${flows.size()} + ' 类流程'">共 5 类流程</span>
@@ -42,11 +42,11 @@
                         </div>
                         <div class="mini-empty" th:if="${#lists.isEmpty(steps)}" style="font-size: 12px;">
                             <svg class="icon"><use href="/icons.svg#alert-triangle"></use></svg>
-                            该流程尚未配置审批节点，请及时补充。
+                            尚未配置审批节点
                         </div>
                     </div>
                     <div class="flow-foot">
-                        <p class="flow-desc" th:text="${flow.description != null ? flow.description : '暂无流程说明'}">流程说明</p>
+                        <p class="flow-desc" th:unless="${#strings.isEmpty(flow.description)}" th:text="${flow.description}"></p>
                         <span class="flow-updated">最近更新 <span th:text="${@fmt.smartTime(flow.updatedAt)}">今天 10:20</span></span>
                         <a class="btn btn-secondary btn-sm" th:href="@{/workflow/{type}/edit(type=${flow.type.name()})}">
                             <svg class="icon-sm"><use href="/icons.svg#edit"></use></svg>

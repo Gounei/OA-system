@@ -36,9 +36,10 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
     public String tooLarge(HttpServletResponse response, Model model) {
-        response.setStatus(413);
+        response.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+        model.addAttribute("errorCode", response.getStatus());
         model.addAttribute("errorTitle", "附件超过大小限制");
-        model.addAttribute("errorMessage", "每个文件最多 5 MB，每份申请最多 5 个文件。请返回表单重新选择。");
+        model.addAttribute("errorMessage", "请重新选择附件，每份申请最多 5 个文件，单个不超过 5 MB。");
         return "error/error";
     }
 
@@ -54,7 +55,7 @@ public class GlobalExceptionHandler {
     public String handleOptimisticLock(OptimisticLockingFailureException exception, HttpServletRequest request,
                                        RedirectAttributes redirectAttributes) {
         log.warn("并发更新冲突：{}", exception.getMessage());
-        redirectAttributes.addFlashAttribute("error", "数据已被其他操作更新，请刷新页面后重试");
+        redirectAttributes.addFlashAttribute("error", "内容已更新，请核对后重试");
         String target = safeReferer(request);
         return "redirect:" + (target == null ? "/dashboard" : target);
     }
@@ -63,7 +64,7 @@ public class GlobalExceptionHandler {
     public String handleDataIntegrity(DataIntegrityViolationException exception, HttpServletRequest request,
                                       RedirectAttributes redirectAttributes) {
         log.warn("数据约束冲突：{}", exception.getMostSpecificCause().getMessage());
-        redirectAttributes.addFlashAttribute("error", "数据存在重复或关联约束，操作未完成，请检查后重试");
+        redirectAttributes.addFlashAttribute("error", "操作未完成，请检查是否有重复或关联的记录");
         String target = safeReferer(request);
         return "redirect:" + (target == null ? "/dashboard" : target);
     }
@@ -78,8 +79,8 @@ public class GlobalExceptionHandler {
             org.springframework.beans.InvalidPropertyException.class })
     public String handleBadRequest(Exception exception, HttpServletResponse response, Model model) {
         response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-        model.addAttribute("errorTitle", "请求参数有误");
-        model.addAttribute("errorMessage", "请检查地址中的参数或筛选条件后重试。");
+        model.addAttribute("errorTitle", "信息有误或不完整");
+        model.addAttribute("errorMessage", "请检查链接或填写的内容后重试。");
         return "error/error";
     }
 

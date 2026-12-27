@@ -23,11 +23,11 @@
                     </fieldset>
                     <div class="form-field">
                         <label for="title">标题</label>
-                        <input type="text" required maxlength="120" th:field="*{title}" placeholder="填写标题">
+                        <input type="text" required maxlength="120" th:field="*{title}">
                     </div>
                     <div class="form-field">
                         <label for="content">正文</label>
-                        <textarea rows="13" required maxlength="10000" th:field="*{content}" placeholder="填写正文，保留分段和换行"></textarea>
+                        <textarea rows="13" required maxlength="10000" th:field="*{content}"></textarea>
                         <p class="field-hint" id="bulletinLength" aria-live="off">最多 10,000 字</p>
                     </div>
                 </section>
@@ -55,7 +55,7 @@
                             <input type="checkbox" th:field="*{signatureRequired}">
                             <span class="switch-track"></span><span>要求签收</span>
                         </label>
-                        <p class="field-hint" id="signatureHint" role="status" th:hidden="${!form.signatureRequired}">已读不代表签收，接收人需在原文中确认。</p>
+                        <p class="field-hint" id="signatureHint" role="status" th:hidden="${!form.signatureRequired}">接收人需在原文中确认签收。</p>
                     </div>
                     <p id="audienceCount" class="bulletin-estimate" aria-live="polite"></p>
                     <div class="bulletin-actions">

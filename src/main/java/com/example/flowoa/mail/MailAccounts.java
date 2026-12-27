@@ -90,7 +90,7 @@ final class MailAccounts {
         var status = mail.status();
         if (!"ready".equals(status.state())) {
             throw new MailException(503, switch (status.state()) {
-                case "starting" -> "邮箱正在启动，请稍后重试";
+                case "starting" -> "正在连接邮箱，请稍后重试";
                 case "off" -> "邮件服务尚未启用";
                 default -> "邮件服务暂时不可用，请稍后重试";
             });
@@ -98,7 +98,7 @@ final class MailAccounts {
         boolean local = "local".equals(status.mode());
         String external = environment.getProperty("oa.mail.accounts-file", environment.getProperty("OA_MAIL_ACCOUNTS_FILE", ""));
         if (!local && (!"external".equals(status.mode()) || external.isBlank())) {
-            throw new MailException(503, "尚未配置企业邮箱账号");
+            throw new MailException(503, "邮箱尚未开通，请联系管理员");
         }
         try {
             Path path = local ? Path.of(environment.getRequiredProperty("user.home"), ".flowoa", "mail", "local", "accounts.json")
@@ -141,6 +141,6 @@ final class MailAccounts {
     }
 
     private static MailException invalidMapping() {
-        return new MailException(503, "企业邮箱账号配置无效，请联系管理员");
+        return new MailException(503, "无法连接企业邮箱，请联系管理员");
     }
 }

@@ -132,7 +132,7 @@ public class ApplicationController {
     public String withdraw(@PathVariable Long id, @AuthenticationPrincipal OaUserDetails user,
                            @RequestParam Map<String, String> params, RedirectAttributes redirectAttributes) {
         applicationService.withdraw(id, user.getId());
-        redirectAttributes.addFlashAttribute("success", "申请已撤回，相关待办已同步取消");
+        redirectAttributes.addFlashAttribute("success", "申请已撤回");
         return ApplicationOrigin.redirect(id, params);
     }
 

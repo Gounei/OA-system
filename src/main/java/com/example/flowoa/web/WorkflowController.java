@@ -72,7 +72,7 @@ public class WorkflowController {
             model.addAttribute("formError", exception.getMessage());
             return "workflow/form";
         }
-        redirectAttributes.addFlashAttribute("success", "审批流程已更新，新提交的申请将按新流程流转");
+        redirectAttributes.addFlashAttribute("success", "审批流程已更新");
         return "redirect:/workflow";
     }
 

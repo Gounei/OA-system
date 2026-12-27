@@ -302,7 +302,6 @@
 .cache-card { display: flex; flex-direction: column; padding: 20px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 .cache-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .cache-title { margin: 0; color: var(--ink); font-size: 14px; font-weight: 700; }
-.cache-key { display: inline-block; margin-top: 3px; color: var(--muted-2); font-family: var(--mono); font-size: 11.5px; }
 .cache-desc { margin: 10px 0 14px; color: var(--muted); font-size: 13px; line-height: 1.7; }
 .cache-stats { display: flex; align-items: center; gap: 9px; margin-top: auto; }
 .cache-stat { flex: 1; min-width: 75px; padding: 3px 0; overflow-wrap: anywhere; }
@@ -344,10 +343,9 @@
 .error-card h1 { margin-bottom: 9px; color: var(--ink); font-size: 21px; font-weight: 700; }
 .error-card p { max-width: 390px; margin: 0 auto 24px; color: var(--muted); font-size: 13px; line-height: 1.8; }
 .error-actions { display: flex; align-items: center; justify-content: center; gap: 9px; flex-wrap: wrap; }
-.error-foot { margin-top: 22px; color: var(--muted-2); font-size: 12px; }
 
 .form-layout > *, .detail-layout > *, .profile-grid > * { min-width: 0; }
-.cache-key, .cache-title-row, .profile-facts strong, .detail-title-row h1, .dept-title, .flow-heading, .audit-detail { min-width: 0; overflow-wrap: anywhere; }
+.cache-title-row, .profile-facts strong, .detail-title-row h1, .dept-title, .flow-heading, .audit-detail { min-width: 0; overflow-wrap: anywhere; }
 .error-brand .brand-mark { color: white; }
 .form-side, .side-stack { max-width: 100%; min-width: 0; }
 .form-side .tip-card { width: 100%; min-width: 0; }

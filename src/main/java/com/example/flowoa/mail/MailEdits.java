@@ -37,7 +37,7 @@ class MailEdits implements Serializable {
 
     synchronized Receipt write(String account, JmapMailbox mailbox, List<Contact> contacts, Input input, boolean send) {
         if (input.requestId() == null || !input.requestId().matches("[a-zA-Z0-9-]{8,80}")) {
-            throw new MailException(400, "本次操作缺少标识，请刷新后重试");
+            throw new MailException(400, "操作未完成，请先保留邮件内容，再刷新重试");
         }
         String key = account + (send ? "/send/" : "/save/") + input.requestId();
         if (receipts.containsKey(key)) return receipts.get(key);
@@ -67,7 +67,7 @@ class MailEdits implements Serializable {
         if (send && to.isEmpty()) throw new MailException(400, "请选择收件人");
         if (selected.size() > 50) throw new MailException(400, "收件人和抄送人合计不能超过 50 人");
         String draft = input.draftId();
-        if (draft != null && !draft.matches("[A-Za-z0-9_-]{1,255}")) throw new MailException(400, "草稿标识无效");
+        if (draft != null && !draft.matches("[A-Za-z0-9_-]{1,255}")) throw new MailException(400, "请从草稿箱重新打开邮件");
         var files = attachments(account, mailbox, draft, input.blobs());
         if (send && subject.isBlank() && body.isBlank() && files.isEmpty()) {
             throw new MailException(400, "请填写主题、正文或添加附件");

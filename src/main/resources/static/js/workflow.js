@@ -30,8 +30,8 @@ FlowPage.register('workflow', ({signal}) => {
             jointHint.hidden = mode !== 'ALL';
             if (!jointHint.hidden) {
                 jointHint.textContent = role === 'MANAGER'
-                    ? '申请人所在部门的负责人和代理经理须共同审批，两人都同意后流转。'
-                    : '会签至少需要两名独立审批人，全部同意后流转。';
+                    ? '申请人所在部门的负责人和代理经理均须同意。'
+                    : '至少两人会签，所有人同意后通过。';
             }
             input.setCustomValidity(!name ? '请输入节点名称' : name.includes('|') ? '名称中不能包含竖线' : '');
             row.setAttribute('aria-label', '第 ' + (index + 1) + ' 个审批节点');
@@ -131,7 +131,7 @@ FlowPage.register('workflow', ({signal}) => {
             });
             result.append(list);
         } catch {
-            if (revision === revisionAtStart) result.textContent = '试算失败，请检查登录状态后重试';
+            if (revision === revisionAtStart) result.textContent = '暂时无法试算，请稍后重试。';
         } finally {
             trial.disabled = false;
         }

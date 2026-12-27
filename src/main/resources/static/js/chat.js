@@ -448,9 +448,9 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
                 results.replaceChildren();
                 more.hidden = true;
             }
-            status.hidden = false;
+            status.hidden = !term;
             if (!term) {
-                status.textContent = '输入关键词查找聊天记录';
+                $('findTerm').focus();
                 return;
             }
             status.textContent = '正在查找…';
@@ -640,8 +640,7 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
         finder.hidden = context.hidden = true;
         $('openFinder').setAttribute('aria-expanded', 'false');
         $('findTerm').value = '';
-        $('findStatus').textContent = '输入关键词查找聊天记录';
-        $('findStatus').hidden = false;
+        $('findStatus').hidden = true;
         $('matches').replaceChildren();
         $('contextLines').replaceChildren();
         $('messages').replaceChildren();

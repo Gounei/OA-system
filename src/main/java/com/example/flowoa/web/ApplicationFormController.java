@@ -117,16 +117,15 @@ public class ApplicationFormController {
             return "redirect:/applications/new";
         }
         if (bindingResult.hasErrors()) {
-            model.addAttribute("formError", "请检查表单中的日期、金额和必填项。新附件需重新选择。");
+            model.addAttribute("formError", "请检查填写内容");
             return renderForm(model, type, user);
         }
         try {
             Long id = applicationService.submit(user.getId(), form);
-            redirectAttributes.addFlashAttribute("success", "申请已提交，系统已通知第一级审批人");
+            redirectAttributes.addFlashAttribute("success", "申请已提交");
             return "redirect:/applications/" + id;
         } catch (BusinessException exception) {
-            boolean reselect = form.getFiles().stream().anyMatch(file -> file != null && !file.isEmpty());
-            model.addAttribute("formError", exception.getMessage() + (reselect ? "。新附件需重新选择。" : ""));
+            model.addAttribute("formError", exception.getMessage());
             return renderForm(model, type, user);
         }
     }
@@ -156,6 +155,10 @@ public class ApplicationFormController {
             }
         } catch (BusinessException exception) {
             model.addAttribute("formError", exception.getMessage());
+        }
+        // 校验失败时浏览器不能回填文件控件，草稿中已有的附件仍可用。
+        if (model.containsAttribute("formError") && form.getFiles().stream().anyMatch(file -> file != null && !file.isEmpty())) {
+            model.addAttribute("reselectFiles", true);
         }
         model.addAttribute("priorities", Priority.values());
         model.addAttribute("activeSteps", steps);

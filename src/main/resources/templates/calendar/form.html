@@ -22,7 +22,7 @@
                     <div class="section-note danger" role="alert" th:if="${formError}" th:text="${formError}"></div>
                     <div class="form-field">
                         <label for="title" th:text="*{meeting} ? '会议主题' : '日程标题'"></label>
-                        <input type="text" required maxlength="100" th:field="*{title}" th:placeholder="*{meeting} ? '例如，季度产品评审' : null">
+                        <input type="text" required maxlength="100" th:field="*{title}">
                     </div>
                     <label class="switch" th:unless="*{meeting}">
                         <input type="checkbox" th:field="*{allDay}">
@@ -68,7 +68,7 @@
                     </th:block>
                     <div class="form-field">
                         <label for="location" th:text="*{meeting} ? '地点或会议链接' : '地点'"></label>
-                        <input type="text" th:field="*{location}" maxlength="200" th:placeholder="*{meeting} ? '不占用会议室时，请填写开会地点或链接' : '选填'">
+                        <input type="text" th:field="*{location}" maxlength="200" th:placeholder="*{meeting and roomId == null} ? '未选会议室时必填' : '选填'">
                     </div>
                     <div class="form-field">
                         <label for="notes" th:text="*{meeting} ? '会议议程' : '备注'"></label>

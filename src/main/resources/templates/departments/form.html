@@ -32,7 +32,7 @@
                         <div class="form-section-head">
                             <div>
                                 <h3>部门信息</h3>
-                                <p>部门编码与名称在系统内保持唯一</p>
+                                <p>部门编码和名称均不可重复。</p>
                             </div>
                         </div>
                         <div class="form-grid">
@@ -40,14 +40,14 @@
                                 <label for="code">部门编码 <span class="required-mark">*</span></label>
                                 <input type="text" id="code" th:field="*{code}" th:errorclass="is-invalid"
                                        maxlength="30" required pattern="[A-Za-z0-9_\-]{2,30}"
-                                       placeholder="例如：TECH、MKT" autocomplete="off" style="text-transform: uppercase;">
+                                       placeholder="例如 TECH" autocomplete="off" style="text-transform: uppercase;">
                                 <p class="field-error" th:if="${#fields.hasErrors('code')}" th:errors="*{code}">编码有误</p>
                                 <p class="field-hint">2–30 位字母、数字、下划线或短横线，字母自动转为大写。</p>
                             </div>
                             <div class="form-field">
                                 <label for="name">部门名称 <span class="required-mark">*</span></label>
                                 <input type="text" id="name" th:field="*{name}" th:errorclass="is-invalid"
-                                       maxlength="80" required placeholder="例如：技术部">
+                                       maxlength="80" required>
                                 <p class="field-error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}">名称有误</p>
                             </div>
                             <div class="form-field span-2">
@@ -76,7 +76,7 @@
                                     <option th:each="m : ${managers}" th:value="${m.id}"
                                             th:text="${m.fullName} + ' · ' + ${m.position}"></option>
                                 </select>
-                                <p class="field-hint">须与负责人不同。负责人缺位或需回避时，由代理经理审批。</p>
+                                <p class="field-hint">须与负责人不同，在负责人缺位或回避时接手审批。</p>
                             </div>
                             <div class="span-2" th:if="${editingId != null}" hidden
                                  th:attr="data-approval-preview=@{/departments/{id}/impact(id=${editingId})}">

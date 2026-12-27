@@ -62,7 +62,7 @@ public class BulletinController {
         try {
             if (binding.hasErrors()) throw new BusinessException("请检查表单内容，或重新打开发布页");
             service.publish(user.getId(), form);
-            flash.addFlashAttribute("success", "发布成功，已向接收人发送站内消息");
+            flash.addFlashAttribute("success", "已发布并通知接收人");
             return "redirect:/notifications?scope=sent";
         } catch (BusinessException e) {
             model.addAttribute("formError", e.getMessage());
@@ -102,7 +102,7 @@ public class BulletinController {
                            @RequestParam long revision, @RequestParam String reason, RedirectAttributes flash) {
         try {
             service.withdraw(user.getId(), id, revision, reason);
-            flash.addFlashAttribute("success", "已撤回，原有阅读及签收记录已保留");
+            flash.addFlashAttribute("success", "已撤回，阅读和签收记录已保留");
         } catch (BusinessException e) {
             flash.addFlashAttribute("error", e.getMessage());
         }

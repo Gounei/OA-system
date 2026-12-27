@@ -11,7 +11,7 @@
 
             <div class="section-note" th:if="${temporaryPassword != null}" role="status">
                 <span>账号 <strong th:text="${resetUsername}"></strong> 的临时密码为
-                    <code th:text="${temporaryPassword}"></code>。仅本次显示，请安全交付本人，登录后需立即修改。</span>
+                    <code th:text="${temporaryPassword}"></code>。仅显示一次，请安全交给本人，登录后须立即修改。</span>
             </div>
             <div class="page-head">
                 <div>
@@ -117,7 +117,7 @@
                                         编辑
                                     </a>
                                     <form th:if="${emp.id != loginUser.id}" th:action="@{/employees/{id}/reset-password(id=${emp.id})}" method="post"
-                                          data-action="重置密码" th:attr="data-confirm='确认将员工「' + ${emp.fullName} + '」的密码重置为随机临时密码吗？所有已登录设备将退出。'">
+                                          data-action="重置密码" th:attr="data-confirm=|为「${emp.fullName}」生成临时密码？原密码将失效，所有设备将退出登录。|">
                                         <input type="hidden" name="page" th:value="${employees.number}">
                                         <input type="hidden" name="revision" th:value="${emp.revision}">
                                         <button type="submit" class="btn-icon" data-tip="重置密码" aria-label="重置密码">
@@ -147,8 +147,7 @@
                             <td colspan="7" class="table-empty">
                                 <div class="empty-state">
                                     <span class="empty-icon"><svg class="icon"><use href="/icons.svg#users"></use></svg></span>
-                                    <h3>没有找到符合条件的员工</h3>
-                                    <p>尝试调整搜索关键词或筛选条件，也可以直接新增一位员工。</p>
+                                    <h3>没有符合条件的员工</h3>
                                     <a class="btn btn-primary btn-sm" th:href="@{/employees/new}">新增员工</a>
                                 </div>
                             </td>

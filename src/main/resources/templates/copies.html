@@ -12,7 +12,7 @@
                 <div class="page-head">
                     <div>
                         <h1 class="page-title">抄送给我</h1>
-                        <p class="page-subtitle" th:if="${items.content.^[readAt == null] != null}">首次查阅时间会同步给抄送人，无需审批。</p>
+                        <p class="page-subtitle" th:if="${items.content.^[readAt == null] != null}">发送人可查看首次查阅时间。</p>
                     </div>
                     <div class="segmented">
                         <a th:href="@{/copies(keyword=${keyword})}" th:classappend="${!unread} ? 'active'">全部</a>
@@ -34,7 +34,7 @@
                         <span th:class="${app.status.badgeClass}" th:text="${app.status.label}"></span>
                     </div>
                     <div class="empty-state" th:if="${items.empty}">
-                        <h3 th:text="${!keyword.empty ? '没有匹配的抄送' : (unread ? '暂无未读抄送' : '还没有收到抄送')}"></h3>
+                        <h3 th:text="${!keyword.empty ? '没有匹配的抄送' : (unread ? '暂无未读抄送' : '暂无抄送')}"></h3>
                     </div>
                     <div class="pagination" th:if="${items.totalPages > 1 or items.number > 0}">
                         <a class="page-link" th:if="${items.hasPrevious()}" th:href="@{/copies(unread=${unread},keyword=${keyword},page=${items.number - 1})}">上一页</a>

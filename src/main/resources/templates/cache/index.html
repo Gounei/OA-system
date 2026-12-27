@@ -20,7 +20,7 @@
                         刷新指标
                     </a>
                     <form th:action="@{/admin/cache/clear-all}" method="post" class="inline-form"
-                          data-action="清空全部缓存" data-confirm="确认清空全部业务缓存吗？所有缓存空间将被清理，后续访问会重新从数据库加载。">
+                          data-action="清空全部缓存" data-confirm="清空全部业务缓存？下次访问时将重新从数据库加载。">
                         <button type="submit" class="btn btn-danger">
                             <svg class="icon"><use href="/icons.svg#trash"></use></svg>
                             清空全部缓存
@@ -31,25 +31,25 @@
 
             <div class="section-note warning" th:if="${!overview.online}" style="margin-bottom: 18px;">
                 <svg class="icon"><use href="/icons.svg#alert-triangle"></use></svg>
-                <span>Redis 暂不可用，已切换为直接读取数据库。请检查 Redis 服务后刷新指标。</span>
+                <span>暂时无法获取缓存指标。请检查 Redis 服务后刷新。</span>
             </div>
 
-            <section class="metric-grid">
+            <section class="metric-grid" th:if="${overview.online}">
                 <div class="metric-card">
                     <div class="metric-value" th:text="${overview.memoryUsed}">1.2M</div>
-                    <div class="metric-label">Redis 内存占用</div>
+                    <div class="metric-label">内存占用</div>
                 </div>
                 <div class="metric-card">
                     <div class="metric-value" th:text="${overview.connectedClients}">1</div>
-                    <div class="metric-label">当前客户端连接数</div>
+                    <div class="metric-label">客户端连接数</div>
                 </div>
                 <div class="metric-card">
                     <div class="metric-value" th:text="${overview.uptimeDays} + ' 天'">1 天</div>
-                    <div class="metric-label">Redis 持续运行时长</div>
+                    <div class="metric-label">运行时长</div>
                 </div>
                 <div class="metric-card">
                     <div class="metric-value" th:text="${overview.hits} + ' / ' + ${overview.misses}">0 / 0</div>
-                    <div class="metric-label">Redis 实例命中 / 未命中次数</div>
+                    <div class="metric-label">命中 / 未命中次数</div>
                 </div>
             </section>
 
@@ -58,10 +58,9 @@
                     <div class="cache-card-head">
                         <div class="cache-title-row">
                             <h2 class="cache-title" th:text="${cache.label}">看板统计</h2>
-                            <span class="cache-key" th:text="'oa:cache:' + ${cache.name} + '::*'">oa:cache:dashboardStats::*</span>
                         </div>
                         <form th:action="@{/admin/cache/{name}/clear(name=${cache.name})}" method="post" class="inline-form"
-                              data-action="清空缓存" th:attr="data-confirm='确认清空「' + ${cache.label} + '」缓存空间吗？后续访问会重新从数据库加载。'">
+                              data-action="清空缓存" th:attr="data-confirm=|清空「${cache.label}」缓存？下次访问时将重新从数据库加载。|">
                             <button type="submit" class="btn btn-secondary btn-sm">
                                 <svg class="icon-sm"><use href="/icons.svg#trash"></use></svg>
                                 清空
@@ -71,11 +70,11 @@
                     <p class="cache-desc" th:text="${cache.description}">缓存说明</p>
                     <div class="cache-stats">
                         <div class="cache-stat">
-                            <small>当前键数量</small>
-                            <strong th:text="${cache.keyCount} + ' 个'">0 个</strong>
+                            <small>缓存条数</small>
+                            <strong th:text="${overview.online ? cache.keyCount + ' 条' : '—'}">0 条</strong>
                         </div>
                         <div class="cache-stat">
-                            <small>过期时间（TTL）</small>
+                            <small>有效期</small>
                             <strong th:text="${cache.ttlMinutes} + ' 分钟'">5 分钟</strong>
                         </div>
                         <div class="cache-stat">

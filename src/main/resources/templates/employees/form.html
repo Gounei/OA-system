@@ -34,7 +34,7 @@
                 <section class="panel form-main">
                     <div class="section-note danger" th:if="${formError != null or stale}" role="alert">
                         <div>
-                            <strong th:text="${formError ?: '表单版本无效，请核对最新信息。'}">保存失败</strong>
+                            <strong th:text="${formError ?: '员工资料已更新，请核对后再保存。'}">保存失败</strong>
                             <p th:if="${stale and assignment}" th:text="|当前任职为 ${person.department.name} · ${person.position} · ${person.role.label}|"></p>
                             <p th:if="${stale and !assignment}" th:text="|当前资料为 ${person.fullName} · ${person.email} · ${person.phone ?: '未填写手机号'}|"></p>
                         </div>
@@ -63,7 +63,7 @@
                             <div class="form-field">
                                 <label for="fullName">员工姓名 <span class="required-mark">*</span></label>
                                 <input type="text" id="fullName" th:field="*{fullName}" th:errorclass="is-invalid"
-                                       maxlength="50" required placeholder="请输入真实姓名">
+                                       maxlength="50" required>
                                 <p class="field-error" th:if="${#fields.hasErrors('fullName')}" th:errors="*{fullName}">姓名有误</p>
                             </div>
                             <div class="form-field">
@@ -117,7 +117,7 @@
                             <div class="form-field span-2">
                                 <label for="position">岗位 <span class="required-mark">*</span></label>
                                 <input type="text" id="position" th:field="*{position}" th:errorclass="is-invalid"
-                                       maxlength="60" required placeholder="例如：Java 开发工程师、市场策划专员">
+                                       maxlength="60" required>
                                 <p class="field-error" th:if="${#fields.hasErrors('position')}" th:errors="*{position}">岗位有误</p>
                             </div>
                             <div class="form-field">

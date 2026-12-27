@@ -85,15 +85,15 @@ public class ApprovalController {
     private String feedback(String decision, ApprovalDecisionResult result) {
         String message;
         if ("return".equalsIgnoreCase(decision)) {
-            message = "已通知申请人补正，原单据和审批意见已保留";
+            message = "已通知申请人补正";
         } else if (!result.isApproved()) {
-            message = "申请已驳回，并已通知申请人";
+            message = "已驳回并通知申请人";
         } else if (result.isWaitingForOthers()) {
-            message = "已记录您的意见，等待其他会签人审批";
+            message = "已会签，等待其他会签人审批";
         } else if (result.isFinished()) {
-            message = "申请已通过，全部审批流程已完成";
+            message = "申请已通过";
         } else {
-            message = "审批已通过，流程已流转至下一节点";
+            message = "已通过，等待下一步审批";
         }
         return message;
     }
@@ -103,7 +103,7 @@ public class ApprovalController {
                             @RequestParam Long employeeId, @RequestParam String position, @RequestParam String reason,
                             @RequestParam Map<String, String> params, RedirectAttributes flash) {
         Long id = approvalService.addSigner(taskId, user.getId(), employeeId, position, reason);
-        flash.addFlashAttribute("success", "BEFORE".equals(position) ? "已通知加签人，完成后将恢复原节点" : "已添加后加签，请继续处理当前审批");
+        flash.addFlashAttribute("success", "BEFORE".equals(position) ? "已通知加签人，待其通过后继续审批" : "已添加后加签，请继续处理当前审批");
         if (!"BEFORE".equals(position)) return ApplicationOrigin.redirect(id, params);
         var origin = ApplicationOrigin.workspace(params);
         return origin == null ? "redirect:/approvals" : "redirect:" + origin.href();

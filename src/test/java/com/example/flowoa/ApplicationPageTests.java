@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
@@ -91,7 +92,36 @@ class ApplicationPageTests {
                 .andExpect(status().isOk()).andExpect(view().name("applications/expense"))
                 .andExpect(model().attributeHasFieldErrors("form", "amount"))
                 .andReturn().getResponse().getContentAsString();
-        assertThat(html).contains("杭州差旅报销", "客户现场调研交通费", "金额必须大于 0");
+        assertThat(html).contains("杭州差旅报销", "客户现场调研交通费", "金额必须大于 0")
+                .doesNotContain("请重新选择本次添加的附件");
+    }
+
+    @Test
+    void invalidFieldsUseChineseFeedbackAndOnlyNewUploadsNeedReselection() throws Exception {
+        var trip = mvc.perform(multipart(CENTER + "/trip").file("files", new byte[0]).with(csrf())
+                        .param("type", "TRIP").param("title", "客户现场调研")
+                        .param("reason", "华东客户现场调研").param("startDate", "2027-02-30"))
+                .andExpect(status().isOk()).andExpect(model().attributeHasFieldErrors("form", "startDate"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(trip).contains("请输入有效日期").doesNotContain("Failed to convert", "java.time", "请重新选择本次添加的附件");
+
+        var expense = mvc.perform(multipart(CENTER + "/expense").file("files", new byte[]{1}).with(csrf())
+                        .param("type", "EXPENSE").param("title", "杭州差旅报销")
+                        .param("reason", "客户现场调研交通费").param("amount", "not-an-amount"))
+                .andExpect(status().isOk()).andExpect(model().attributeHasFieldErrors("form", "amount"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(expense).contains("请输入有效金额", "请重新选择本次添加的附件")
+                .doesNotContain("Failed to convert", "BigDecimal");
+    }
+
+    @Test
+    void errorPagesOfferRecoveryWithoutImplementationDetails() throws Exception {
+        var bad = mvc.perform(get(CENTER + "/leave").param("date", "bad-date"))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
+        assertThat(bad).contains("请检查链接或填写的内容后重试").doesNotContain("请求参数", "服务端日志");
+        var missing = mvc.perform(get("/missing-help-page"))
+                .andExpect(status().isNotFound()).andReturn().getResponse().getContentAsString();
+        assertThat(missing).contains("页面不存在", "返回工作台").doesNotContain("走丢", "企业员工 OA 审批管理系统");
     }
 
     @Test

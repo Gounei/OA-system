@@ -21,7 +21,7 @@
                     <span class="text-muted" th:text="${i.responseLabel}"></span>
                     <a class="panel-link" th:href="@{/calendar/events/{id}(id=${e.id})}" th:text="${i.response == 'PENDING' ? '回复邀请' : '查看详情'}"></a>
                 </div>
-                <div class="empty-state" th:if="${invites.empty}"><h3>暂无未结束的日程邀请</h3></div>
+                <div class="empty-state" th:if="${invites.empty}"><h3>暂无日程邀请</h3></div>
             </section>
         </main>
     </div>

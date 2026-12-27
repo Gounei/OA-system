@@ -100,7 +100,7 @@ public class ChatService {
      */
     public Sync sync(Long actor, Long peer, Long after, boolean resume) {
         if (peer == null) return new Sync(actor, recent(actor), null, 0, 0, false, List.of());
-        if (after != null && after < 0) throw new BusinessException("消息位置无效");
+        if (after != null && after < 0) throw new BusinessException("请重新打开对话");
         boolean tail = after != null && (after > 0 || resume);
         var batch = tail ? newer(actor, peer, after) : history(actor, peer, Long.MAX_VALUE);
         // 先读消息页，再查未读边界，避免首屏两次查询之间集中到达的消息被当成历史。
@@ -174,7 +174,7 @@ public class ChatService {
         String value = text == null ? "" : text.strip();
         if (value.isBlank() || value.length() > 2000) throw new BusinessException("请输入 1 至 2000 个字符");
         if (clientId == null || !clientId.matches("[a-z0-9-]{1,36}")) {
-            throw new BusinessException("消息编号无效，请重新发送");
+            throw new BusinessException("消息未发送，请重试");
         }
         return value;
     }
@@ -191,7 +191,7 @@ public class ChatService {
         if (previous.isPresent()) {
             var sent = previous.get();
             if (!sent.getRecipient().getId().equals(peer) || !sent.getBody().equals(value)) {
-                throw new BusinessException("消息编号已使用，请重新发送");
+                throw new BusinessException("发送失败，请重试");
             }
             return sent.getId();
         }

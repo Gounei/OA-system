@@ -29,12 +29,7 @@
                              th:if="${formError != impact.message}" th:text="${impact.message}"></div>
                     </div>
                     <div class="form-section">
-                        <div class="form-section-head">
-                            <div>
-                                <h3>日程交接</h3>
-                                <p>停用时系统会同步更新日历。</p>
-                            </div>
-                        </div>
+                        <div class="form-section-head"><h3>日程交接</h3></div>
                         <div class="span-2" th:fragment="calendar" data-handover>
                             <div class="form-grid" th:if="${handover.hosted > 0}">
                                 <div class="form-field">
@@ -53,7 +48,7 @@
                                         <option th:each="person : ${handover.candidates}" th:value="${person.id}"
                                                 th:text="|${person.fullName} · ${person.department.name} · ${person.employeeNo}|"></option>
                                     </select>
-                                    <p class="field-hint">接手人可查看和修改这些安排。原预订和其他参与人的回复保留。</p>
+                                    <p class="field-hint">接手人可查看和修改安排，原预订和其他参与人的回复保留。</p>
                                 </div>
                             </div>
                             <p class="field-hint" th:if="${handover.hosted == 0}">没有需要转交的会议或共享日程。</p>
@@ -61,7 +56,7 @@
                                th:text="|将撤回该员工收到的 ${handover.invited} 份未结束的邀请，并通知组织者。|"></p>
                             <p class="field-hint" th:if="${handover.returning > 0}"
                                th:text="|将把 ${handover.returning} 项未完成的协作任务退回各自的创建人。个人任务保留。|"></p>
-                            <p class="field-hint">已结束的安排和个人日程不受影响。<span th:if="${handover.hosted > 0}">交接结果将通知相关人员。</span></p>
+                            <p class="field-hint" th:if="${handover.hosted > 0 or handover.invited > 0}">已结束的安排和个人日程不受影响。<span th:if="${handover.hosted > 0}">交接结果将通知相关人员。</span></p>
                         </div>
                     </div>
                     <div class="form-actions">
@@ -71,8 +66,8 @@
                 </form>
                 <aside class="form-side">
                     <div class="tip-card blue">
-                        <h3>停用后</h3>
-                        <p>员工无法继续登录。系统将检查待办交接，若无人可接手审批任务，本次停用和日程变更都不会生效。</p>
+                        <h3>停用影响</h3>
+                        <p>停用后员工将无法登录。若审批无人接手，账号和日程均保持原状。</p>
                     </div>
                 </aside>
             </div>

@@ -32,7 +32,7 @@ FlowPage.register('request', ({cleanup}) => {
             add.disabled = count >= 30;
             amount.readOnly = count > 0;
             amount.value = count ? (complete ? (cents / 100n) + '.' + String(cents % 100n).padStart(2, '0') : '') : manualValue;
-            hint.textContent = count ? (complete ? '共 ' + count + ' 项，金额由明细自动合计' : '请补全明细后核对金额') : initialHint;
+            hint.textContent = count ? (complete ? '已合计 ' + count + ' 项明细' : '请补全明细后核对金额') : initialHint;
             if (cents > 999999999999n) hint.textContent = '金额超出上限，请核对明细';
             amount.dispatchEvent(new Event('change', {bubbles: true}));
         }
@@ -59,7 +59,7 @@ FlowPage.register('request', ({cleanup}) => {
         warning.className = 'conflict-hint span-3';
         warning.hidden = true;
         warning.setAttribute('role', 'status');
-        warning.textContent = '这段时间已有日程、会议、请假或出差安排，请核对日期。';
+        warning.textContent = '这段时间已有其他安排，请核对日期。';
         period.append(warning);
         let timer;
         let request;
@@ -109,9 +109,9 @@ FlowPage.register('request', ({cleanup}) => {
                 row.hidden = valid && row.dataset.route === (high ? 'LOW' : 'HIGH');
                 if (!row.hidden) count++;
             }
-            document.getElementById('routeMatch').textContent = (valid
-                ? (high ? '加审 · ' : '常规 · ') + v + (high ? ' ≥ ' : ' < ')
-                : '加审阈值 ') + threshold + ' ' + unit;
+            document.getElementById('routeMatch').textContent = valid
+                ? (high ? '加审 · ' : '常规 · ') + v + (high ? ' ≥ ' : ' < ') + threshold + ' ' + unit
+                : '满 ' + threshold + ' ' + unit + ' 需加审';
             document.getElementById('routeCount').textContent = valid ? '共 ' + count + ' 级' : '待匹配';
         }
         form.addEventListener('input', updatePath);
@@ -144,13 +144,14 @@ FlowPage.register('request', ({cleanup}) => {
         const existing = form.querySelectorAll('input[name=removed]:not(:checked)').length;
         let message = '';
         if (existing + selected.length > 5) message = '最多上传 5 个附件，请移除多余文件';
-        else if (selected.some(f => !f.size || f.size > 5242880 || !/\.(png|jpe?g|pdf)$/i.test(f.name))) {
-            message = '请检查附件格式和大小，单个文件不能超过 5 MB，不能上传空文件';
-        }
+        else if (selected.some(f => !f.size)) message = '请移除空文件';
+        else if (selected.some(f => f.size > 5242880)) message = '单个附件不能超过 5 MB';
+        else if (selected.some(f => !/\.(png|jpe?g|pdf)$/i.test(f.name))) message = '仅支持 PDF、PNG 和 JPG 格式';
         error.textContent = message;
         error.hidden = !message;
     }
     uploads.addEventListener('change', () => {
+        if (uploads.files.length) document.getElementById('reselectFiles')?.remove();
         selected.push(...uploads.files);
         sync();
     });

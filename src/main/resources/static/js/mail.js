@@ -44,6 +44,7 @@ FlowPage.register('mail', ({signal, cleanup, onPop, beforeLeave, push, replace})
 
     async function request(path, method = 'GET', data) {
         const headers = {Accept: 'application/json'};
+        const fallback = path === 'send' ? '暂时无法确认发送结果，请先查看已发送和草稿箱' : '暂时无法连接邮箱，请稍后重试';
         if (method !== 'GET') headers['X-CSRF-TOKEN'] = app.dataset.token;
         const form = data instanceof FormData;
         if (data && !form) headers['Content-Type'] = 'application/json';
@@ -54,12 +55,15 @@ FlowPage.register('mail', ({signal, cleanup, onPop, beforeLeave, push, replace})
                 body: data && (form ? data : JSON.stringify(data))
             });
         } catch {
-            throw new Error('网络连接中断，请稍后重试');
+            throw new Error(fallback);
         }
         if (response.type === 'opaqueredirect' || response.status === 401) throw new Error('登录已过期，请重新登录');
-        const payload = response.headers.get('content-type')?.includes('application/json') ? await response.json() : null;
-        if (!response.ok) {
-            const error = new Error(payload?.error || (response.status === 403 ? '登录已过期，请重新登录' : '操作失败，请稍后重试'));
+        const payload = response.headers.get('content-type')?.includes('application/json')
+            ? await response.json().catch(() => null) : null;
+        // 标记已读、删除草稿成功时没有正文。其余请求异常时不展示解析错误或网关状态码。
+        if (!response.ok || (!payload && method !== 'DELETE' && !path.includes('/seen?'))) {
+            const message = typeof payload?.error === 'string' && /[一-龥]/.test(payload.error) ? payload.error : '';
+            const error = new Error(message || (response.status === 403 ? '登录已过期，请重新登录' : fallback));
             error.status = response.status;
             throw error;
         }
@@ -177,6 +181,7 @@ FlowPage.register('mail', ({signal, cleanup, onPop, beforeLeave, push, replace})
     function listStatus(text) {
         $('mailListStatus').textContent = text;
         $('mailListStatus').hidden = !text;
+        $('mailWelcome').querySelector('p').hidden = !state.rows.length;
     }
 
     function updateListStatus() {

@@ -34,14 +34,14 @@ public class CacheController {
     public String clear(@PathVariable String name, @AuthenticationPrincipal OaUserDetails user,
                         RedirectAttributes redirectAttributes) {
         cacheAdminService.clear(name, user.getId());
-        redirectAttributes.addFlashAttribute("success", "缓存空间已清空，后续访问将重新从数据库加载");
+        redirectAttributes.addFlashAttribute("success", "缓存已清空");
         return "redirect:/admin/cache";
     }
 
     @PostMapping("/clear-all")
     public String clearAll(@AuthenticationPrincipal OaUserDetails user, RedirectAttributes redirectAttributes) {
         int count = cacheAdminService.clearAll(user.getId());
-        redirectAttributes.addFlashAttribute("success", "已清空全部 " + count + " 个业务缓存空间");
+        redirectAttributes.addFlashAttribute("success", "已清空全部 " + count + " 项业务缓存");
         return "redirect:/admin/cache";
     }
 }

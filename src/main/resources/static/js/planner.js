@@ -76,7 +76,7 @@ FlowPage.register('planner', ({signal, cleanup}) => {
                 return;
             }
             if (!data.options.length) {
-                slots.textContent = '从所选时间起 7 天内没有共同空闲时段，可更换会议室或调整时长。';
+                slots.textContent = '所选时间起 7 天内无共同空闲时段，请调整时长或会议室。';
                 return;
             }
             const buttons = data.options.map(slot => {
@@ -138,6 +138,7 @@ FlowPage.register('planner', ({signal, cleanup}) => {
             allDay, selected, roomSelect?.value, fields.inviteParticipants?.value]);
         if (query === lastQuery) return;
         lastQuery = query;
+        if (roomSelect) fields.location.placeholder = roomSelect.value ? '选填' : '未选会议室时必填';
         clearTimeout(timer);
         request?.abort();
         search?.abort();
@@ -209,7 +210,8 @@ FlowPage.register('planner', ({signal, cleanup}) => {
             } catch {
                 if (!signal.aborted) {
                     lastQuery = null;
-                    hint.textContent = '暂时无法查询忙闲，保存时将再次核对会议室。';
+                    hint.textContent = roomSelect?.value
+                        ? '暂时无法查询忙闲，保存时将核对会议室。' : '暂时无法查询忙闲，请稍后重试。';
                 }
             }
         }, 180);

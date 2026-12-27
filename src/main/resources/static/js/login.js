@@ -17,8 +17,6 @@
             return link.remove();
         }
         const label = link.querySelector('[data-ready-label]');
-        const hint = document.querySelector('[data-ready-hint]');
-        if (hint) hint.textContent = hint.dataset.readyHint;
         link.href = link.dataset.loginUrl;
         link.removeAttribute('aria-disabled');
         label.textContent = label.dataset.readyLabel;

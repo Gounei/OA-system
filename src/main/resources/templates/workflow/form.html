@@ -16,12 +16,12 @@
             <div class="page-head">
                 <div>
                     <h1 class="page-title">配置审批流程</h1>
-                    <p class="page-subtitle"><span th:text="|当前版本 V${flow.revision} · ${@fmt.dateTime(flow.updatedAt)} 发布|"></span></p>
+                    <p class="page-subtitle"><span th:text="|V${flow.revision} · ${@fmt.dateTime(flow.updatedAt)} 发布|"></span></p>
                 </div>
                 <div class="page-actions">
-                    <span class="badge badge-blue" th:text="'流程类型：' + ${flow.type.label}">流程类型</span>
-                    <span class="badge badge-green" th:if="${flow.enabled}">当前已启用</span>
-                    <span class="badge badge-gray" th:if="${!flow.enabled}">当前已停用</span>
+                    <span class="badge badge-blue" th:text="${flow.type.label}">流程类型</span>
+                    <span class="badge badge-green" th:if="${flow.enabled}">已启用</span>
+                    <span class="badge badge-gray" th:if="${!flow.enabled}">已停用</span>
                 </div>
             </div>
 
@@ -50,7 +50,7 @@
                                 <div class="form-field span-2">
                                     <label for="description">流程说明</label>
                                     <textarea id="description" th:field="*{description}" th:errorclass="is-invalid"
-                                              rows="2" maxlength="300" placeholder="简要说明流程的适用场景与审批要点（选填）"></textarea>
+                                              rows="2" maxlength="300" placeholder="适用场景与审批要点（选填）"></textarea>
                                     <p class="field-error" th:if="${#fields.hasErrors('description')}" th:errors="*{description}">说明有误</p>
                                 </div>
                                 <div class="form-field span-2">
@@ -69,7 +69,6 @@
                             <div class="form-section-head">
                                 <div>
                                     <h3>审批节点</h3>
-                                    <p>按从上到下的顺序审批，可配置 1 至 6 个节点。</p>
                                 </div>
                             </div>
                             <div>
@@ -116,8 +115,13 @@
                                     <label for="stepsText">节点配置 <span class="required-mark">*</span></label>
                                     <textarea id="stepsText" class="code-textarea" th:field="*{stepsText}"
                                               th:errorclass="is-invalid" rows="8" required spellcheck="false"
-                                              placeholder="部门经理审批|MANAGER&#10;财务审核|FINANCE"></textarea>
-                                    <p class="field-hint">每行格式为「节点名称|角色代码|ANY 或 ALL|BOTH、LOW 或 HIGH」，节点名称最长为 60 个字符。角色代码可选：MANAGER（部门经理）、HR（人事专员）、FINANCE（财务专员）、ADMIN（系统管理员）。</p>
+                                              placeholder="部门经理审批|MANAGER|ANY|BOTH&#10;财务审核|FINANCE|ANY|BOTH"></textarea>
+                                    <p class="field-hint">每行一个节点，最多 6 个。按「节点名称|角色代码|审批方式|适用路径」填写，节点名称限 60 字。</p>
+                                    <details>
+                                        <summary>查看填写规则</summary>
+                                        <p class="field-hint">角色可选 MANAGER（部门经理）、HR（人事专员）、FINANCE（财务专员）或 ADMIN（系统管理员）。</p>
+                                        <p class="field-hint">审批方式可选 ANY（单人审批）或 ALL（全员会签）。适用路径可选 BOTH（通用）、LOW（常规）或 HIGH（加审）。</p>
+                                    </details>
                                 </div>
                                 <p class="field-error" th:if="${#fields.hasErrors('stepsText')}" th:errors="*{stepsText}">节点配置有误</p>
                             </div>
@@ -125,7 +129,7 @@
                             <div class="form-actions">
                                 <button type="submit" class="btn btn-primary btn-lg">
                                     <svg class="icon"><use href="/icons.svg#check"></use></svg>
-                                    发布流程配置
+                                    发布流程
                                 </button>
                                 <a class="btn btn-ghost" th:href="@{/workflow}">取消</a>
                             </div>
@@ -135,7 +139,7 @@
                     <aside class="form-side">
                         <section class="tip-card trial-card">
                             <h3>流程试算</h3>
-                            <p class="field-hint">用当前配置检查审批路径和人员，无需发布。</p>
+                            <p class="field-hint">试算不会发布流程。</p>
                             <div class="form-field">
                                 <label for="person">申请人</label>
                                 <select name="employeeId" id="person">

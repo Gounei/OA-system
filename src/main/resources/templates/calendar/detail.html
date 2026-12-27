@@ -65,7 +65,7 @@
                     </form>
                     <details class="external-invite" th:if="${external != null}" id="externalInvite">
                         <summary>邀请外部联系人</summary>
-                        <p class="field-hint">选择有邮箱的供应商或客户，确认内容后在本机邮件客户端发送。改期或取消需另行通知。</p>
+                        <p class="field-hint" th:unless="${external.empty}">请在邮件客户端确认并发送邀请。改期或取消需另行通知。</p>
                         <div class="form-field" th:unless="${external.empty}">
                             <label for="recipient">收件人</label>
                             <select id="recipient">
@@ -74,7 +74,7 @@
                                         th:text="|${to.company} · ${to.name} · ${to.email}|"></option>
                             </select>
                         </div>
-                        <p class="field-hint" th:if="${external.empty}">尚无可用的外部邮箱。<a class="panel-link" th:href="@{/contacts/new}">添加联系人</a></p>
+                        <p class="field-hint" th:if="${external.empty}">暂无已填写邮箱的外部联系人。<a class="panel-link" th:href="@{/contacts/new}">添加联系人</a></p>
                         <div class="form-field">
                             <label for="letter">邀请正文</label>
                             <textarea id="letter" rows="6" maxlength="1400" th:attr="data-subject=${event.title}"

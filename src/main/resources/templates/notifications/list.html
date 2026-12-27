@@ -19,7 +19,7 @@
                 </h1>
                 <div class="page-actions">
                     <form th:if="${!archive and filter.state != 'read'}" th:action="@{/notifications/read-all}" method="post" data-action="全部标为已读" data-safe="true"
-                          th:attr="data-confirm=${filter.filtered() or filter.state != 'all' ? '将全部消息标为已读，包括当前筛选范围外的消息。确认继续？' : null}">
+                          th:attr="data-confirm=${filter.filtered() or filter.state != 'all' ? '筛选范围外的消息也会标为已读。' : null}">
                         <th:block th:fragment="returnState">
                             <input type="hidden" name="state" th:value="${filter.state}">
                             <input type="hidden" name="type" th:if="${filter.type != null}" th:value="${filter.type.name()}">
@@ -29,7 +29,7 @@
                         <button type="submit" class="btn btn-secondary btn-sm" data-read-all th:disabled="${unreadCount == 0}">全部标为已读</button>
                     </form>
                     <form th:if="${!archive and filter.state == 'read' and !notifications.empty}" th:action="@{/notifications/clear-read}" method="post" data-action="清理已读消息"
-                          data-confirm="清理全部已读消息，包括筛选范围外的消息。公告原文和签收记录会保留，其他已读消息无法恢复。确认清理？">
+                          data-confirm="将清理全部已读消息，包括筛选范围外的消息。公告原文和签收记录会保留，其他已读消息无法恢复。">
                         <th:block th:replace="~{:: returnState}"></th:block>
                         <button type="submit" class="btn btn-ghost btn-sm">清理已读</button>
                     </form>

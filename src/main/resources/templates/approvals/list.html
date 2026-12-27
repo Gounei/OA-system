@@ -78,8 +78,7 @@
                     <span class="empty-icon">
                         <svg class="icon"><use href="/icons.svg#check"></use></svg>
                     </span>
-                    <h3 th:text="${keyword != '' ? '没有匹配的待办' : '待办已清空'}"></h3>
-                    <p th:if="${keyword == ''}">新待办会通过通知中心提醒。</p>
+                    <h3 th:text="${keyword != '' ? '没有匹配的待办' : '暂无待办审批'}"></h3>
                     <a th:if="${keyword != ''}" th:href="${queue.href('', 0)}" class="panel-link">查看全部待办</a>
                     <a class="btn btn-secondary btn-sm" th:if="${keyword == ''}" th:href="@{/approvals/history}">查看审批记录</a>
                 </div>

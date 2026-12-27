@@ -17,7 +17,7 @@
             </div>
             <section class="app-favorites panel">
                 <h2>工作台常用应用</h2>
-                <p th:if="${pinned.empty}">点击应用右侧的星标，可将常用应用固定到工作台，最多 8 个。</p>
+                <p th:if="${pinned.empty}">点亮星标即可固定到工作台，最多 8 个。</p>
                 <div class="pinned-list" th:unless="${pinned.empty}">
                     <a th:each="app : ${pinned}" th:href="${app.url}" th:text="${app.title}"></a>
                 </div>

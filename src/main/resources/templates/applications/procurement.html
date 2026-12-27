@@ -8,7 +8,7 @@
         <input type="text" th:field="*{details.contact}" placeholder="供应商全称" maxlength="80">
     </div>
     <div th:replace="~{applications/fragments/lines :: items(false)}"></div>
-    <div th:replace="~{applications/fragments/fields :: amount('采购总金额', '填写本次采购的含税总额，最多保留两位小数。')}"></div>
+    <div th:replace="~{applications/fragments/fields :: amount('采购总金额', '含税总额，最多两位小数。')}"></div>
     <div th:replace="~{applications/fragments/fields :: reason('采购用途', '说明采购原因、使用部门和预计交付时间')}"></div>
 </th:block>
 </html>

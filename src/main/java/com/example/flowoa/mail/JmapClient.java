@@ -82,7 +82,7 @@ final class JmapClient {
         try {
             return JSON.readTree(execute(request, 8 * 1024 * 1024));
         } catch (IOException malformed) {
-            throw new MailException("无法解析邮件服务响应");
+            throw new MailException("暂时无法读取邮箱内容，请稍后重试");
         }
     }
 
@@ -92,7 +92,7 @@ final class JmapClient {
             try (var input = response.body()) {
                 int status = response.statusCode();
                 if (status == 401 || status == 403) throw new MailException(403, "邮箱授权失败，请联系管理员");
-                if (status == 429) throw new MailException(429, "请求过于频繁，请稍后再试");
+                if (status == 429) throw new MailException(429, "操作过于频繁，请稍后再试");
                 if (status < 200 || status >= 300) throw new MailException("邮件服务暂不可用，请稍后重试");
                 byte[] bytes = input.readNBytes(limit + 1);
                 if (bytes.length > limit) throw new MailException(413, "邮件内容过大，请使用邮件客户端查看");
@@ -107,7 +107,7 @@ final class JmapClient {
     }
 
     private static String validId(String id) {
-        if (!id.matches("[a-zA-Z0-9_-]{1,512}")) throw new MailException("邮箱标识无效");
+        if (!id.matches("[a-zA-Z0-9_-]{1,512}")) throw new MailException("暂时无法访问邮箱，请稍后重试");
         return id;
     }
 }

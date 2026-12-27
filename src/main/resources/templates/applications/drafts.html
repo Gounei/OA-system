@@ -27,7 +27,7 @@
                     </form>
                 </div>
                 <div class="empty-state" th:if="${items.empty}">
-                    <h3>还没有草稿</h3><p>填写申请时选择「存草稿」，就可以在这里继续编辑。</p>
+                    <h3>暂无草稿</h3>
                 </div>
                 <div class="pagination" th:if="${items.totalPages > 1 or items.number > 0}">
                     <a class="page-link" th:if="${items.hasPrevious()}" th:href="@{/applications/drafts(page=${items.number - 1})}">上一页</a>

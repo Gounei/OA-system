@@ -118,7 +118,7 @@ public class CompanyChatService {
         var previous = messages.findBySenderIdAndClientId(actor, clientId);
         if (previous.isPresent()) {
             var sent = previous.get();
-            if (!sent.getBody().equals(value)) throw new BusinessException("消息编号已使用，请重新发送");
+            if (!sent.getBody().equals(value)) throw new BusinessException("发送失败，请重试");
             return sent.getId();
         }
         // 与两端数据库的微秒精度对齐。时钟回拨时沿用上一条的时间，同一微秒内由 ID 排序。

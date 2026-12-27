@@ -50,7 +50,7 @@ final class JmapMailbox {
                 if (role.equals("drafts")) drafts = box.path("totalEmails").asInt();
             }
         }
-        if (!folderIds.containsKey(folder)) throw new MailException("邮箱缺少必要的邮件目录");
+        if (!folderIds.containsKey(folder)) throw new MailException("邮件目录不完整，请联系管理员");
         return folderIds.get(folder);
     }
 
@@ -246,7 +246,7 @@ final class JmapMailbox {
                 return submit(letter, identity.path("id").asText());
             }
         }
-        throw new MailException("未找到匹配的发件身份，请联系管理员");
+        throw new MailException("发件账号不可用，请联系管理员");
     }
 
     private String submit(Letter letter, String identity) {

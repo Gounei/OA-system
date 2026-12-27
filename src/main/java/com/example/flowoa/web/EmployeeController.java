@@ -84,7 +84,7 @@ public class EmployeeController {
             assignmentOptions(model, user);
             return "employees/form";
         }
-        redirectAttributes.addFlashAttribute("success", "员工账号已创建，可将初始密码告知本人");
+        redirectAttributes.addFlashAttribute("success", "员工账号已创建");
         return "redirect:/employees";
     }
 
@@ -133,7 +133,7 @@ public class EmployeeController {
         }
         if (model.getAttribute("form") == null) {
             if (model.asMap().remove(BindingResult.MODEL_KEY_PREFIX + "form") != null) {
-                model.addAttribute("formError", "表单参数无效，请核对最新资料后再提交");
+                model.addAttribute("formError", "请核对最新员工资料后重新提交");
             }
             model.addAttribute("form", assignment
                     ? EmployeeEdit.Assignment.of(employee) : EmployeeEdit.Profile.of(employee));
