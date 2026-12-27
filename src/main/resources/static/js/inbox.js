@@ -123,6 +123,7 @@ FlowPage.register('inbox', ({signal, cleanup, context, replace, navigate, before
             comment.addEventListener('input', () => drafts.set(link.dataset.task, comment.value));
             form.addEventListener('submit', decide);
             tools.replaceChildren(form);
+            document.dispatchEvent(new Event('approvalpreview'));
             say('');
             updateJump();
         } catch (error) {

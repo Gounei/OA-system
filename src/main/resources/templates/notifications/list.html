@@ -29,7 +29,7 @@
                         <button type="submit" class="btn btn-secondary btn-sm" data-read-all th:disabled="${unreadCount == 0}">全部标为已读</button>
                     </form>
                     <form th:if="${!archive and filter.state == 'read' and !notifications.empty}" th:action="@{/notifications/clear-read}" method="post" data-action="清理已读消息"
-                          data-confirm="将清理全部已读消息，包括筛选范围外的消息。公告原文和签收记录会保留，其他已读消息无法恢复。">
+                          data-confirm="将清理所有分类的已读消息，清理后无法恢复。待办审批、公告原文和签收记录会保留。">
                         <th:block th:replace="~{:: returnState}"></th:block>
                         <button type="submit" class="btn btn-ghost btn-sm">清理已读</button>
                     </form>

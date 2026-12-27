@@ -53,7 +53,12 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     int markAllRead(@Param("recipientId") Long recipientId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("delete from Notification n where n.recipient.id = :recipientId and n.read = true")
+    // 仍可办理的卡片与通知共享记录。完成、撤回或转交时 closeTodos 会把它转为可清理的 APPROVAL。
+    @Query("""
+            delete from Notification n where n.recipient.id = :recipientId and n.read = true
+              and (n.approvalTaskId is null or n.sourceType is null or n.sourceType <> 'APPLICATION'
+                   or n.type <> com.example.flowoa.domain.NotificationType.TODO)
+            """)
     int deleteAllRead(@Param("recipientId") Long recipientId);
 
     @Modifying

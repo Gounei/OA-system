@@ -17,7 +17,9 @@
                 <dt>预约状态</dt><dd>
                     <span class="text-danger" th:if="${holdError}" th:text="${holdError}"></span>
                     <th:block th:unless="${holdError}">
-                        <span th:text="${booking.seats > 1 ? '时段已暂留，通过后发送邀请' : '时段已暂留'}"></span>
+                        <span th:data-room-deadline="${booking.holdDeadlineMillis()}"
+                              th:data-original-end="${booking.originalEndMillis()}"
+                              th:text="${booking.seats > 1 ? '时段已暂留，通过后发送邀请' : '时段已暂留'}"></span>
                         <a class="text-primary" id="reservationCalendar" th:if="${owner}"
                            th:href="@{/calendar(date=${booking.startsAt.toLocalDate()})}">查看日历</a>
                     </th:block>

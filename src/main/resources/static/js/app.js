@@ -12,10 +12,46 @@
         initPasswordToggles();
         initApplicationForm(signal);
         initQueueLinks(signal);
+        initRoomDeadline(signal, cleanup);
         initCountPolling(signal, cleanup);
         initSearch(signal, navigate);
         document.getElementById('printRequest')?.addEventListener('click', () => window.print());
     });
+
+    // 申请详情和审批队列使用同一份预约时限。只更新失效的内容，保留已填写的意见。
+    function initRoomDeadline(signal, cleanup) {
+        if (!document.querySelector('.inbox, [data-room-deadline]')) return;
+        let timer;
+        function check() {
+            clearTimeout(timer);
+            const status = document.querySelector('[data-room-deadline]');
+            if (!status) return;
+            const now = Date.now();
+            const end = Number(status.dataset.originalEnd) || Infinity;
+            const deadline = Number(status.dataset.roomDeadline);
+            if (now >= deadline) {
+                const scope = status.closest('.reader, .detail-layout');
+                const ended = now >= end;
+                status.classList.add('text-danger');
+                status.textContent = ended ? '原会议已结束，预约时段已释放' : '预约时间已过，时段已释放';
+                scope.querySelectorAll('[data-hold-required], [data-decision-form] [value="approve"]')
+                    .forEach(control => control.remove());
+                const collaborate = scope.querySelector('[data-collaborate]');
+                if (collaborate) collaborate.textContent = '抄送';
+                const form = scope.querySelector('[data-decision-form]');
+                if (form) {
+                    if (ended) form.querySelector('[value="return"]')?.remove();
+                    form.elements.comment.placeholder = ended ? '请填写驳回原因' : '请填写退回或驳回原因';
+                }
+            }
+            const next = now < deadline ? deadline : end;
+            if (Number.isFinite(next) && now < next) timer = setTimeout(check, Math.min(2147483647, next - now));
+        }
+        document.addEventListener('approvalpreview', check, {signal});
+        document.addEventListener('visibilitychange', check, {signal});
+        cleanup(() => clearTimeout(timer));
+        check();
+    }
 
     function initSidebar(signal) {
         var toggle = document.getElementById('menuToggle');

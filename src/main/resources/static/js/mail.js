@@ -8,6 +8,7 @@ FlowPage.register('mail', ({signal, cleanup, onPop, beforeLeave, push, replace})
     const folders = {inbox: '收件箱', drafts: '草稿箱', sent: '已发送'};
     const state = {folder: 'inbox', query: '', rows: [], current: null, unread: 0, drafts: 0, total: 0};
     let composer, edits = 0, listRequest = 0, readRequest = 0, refreshTimer, searchTimer, toastTimer, polling;
+    let checking = false, seenRevision = 0, pendingCount = 0;
     cleanup(() => {
         listRequest++;
         readRequest++;
@@ -224,10 +225,54 @@ FlowPage.register('mail', ({signal, cleanup, onPop, beforeLeave, push, replace})
         if (anchor) pane.scrollTop += anchor.getBoundingClientRect().top - before;
     }
 
+    // 翻页、阅读或写信时只核对收件箱首封和目录计数，不移动用户的阅读位置。
+    function keepList() {
+        return !!state.query || state.rows.length > 30 || app.querySelector('.mail-scroll').scrollTop > 0
+            || workspace.classList.contains('reading') || composer.isEditing() || !$('mailIncoming').hidden;
+    }
+
+    async function checkMail() {
+        if (signal.aborted || document.hidden || checking || $('mailMore').disabled || $('mailMark').disabled) return;
+        checking = true;
+        try {
+            await load(false, false, true);
+        } finally {
+            checking = false;
+        }
+    }
+
+    function mergePage(page, more) {
+        const unique = new Map((more ? state.rows : []).concat(page.messages).map(m => [m.id, m]));
+        const added = page.total - state.total;
+        if (more) {
+            // 翻页期间也可能刚好收到新邮件。尚未加载的头部邮件不计入当前列表的总数。
+            if (state.folder === 'inbox' && !state.query) {
+                pendingCount = Math.max(0, added);
+                $('mailIncoming').hidden = !pendingCount;
+            }
+        } else if (!$('mailIncoming').hidden) {
+            // 只新增了头部邮件时，保留已加载的后续页及其选中项。
+            if (added > 0 && added < page.messages.length
+                    && page.messages.slice(added).every((m, i) => m.id === state.rows[i]?.id)) {
+                for (const row of state.rows.slice(page.messages.length - added)) unique.set(row.id, row);
+            }
+            app.querySelector('.mail-scroll').scrollTop = 0;
+            $('mailIncoming').hidden = true;
+            pendingCount = 0;
+        }
+        state.rows = Array.from(unique.values());
+        state.total = page.total - pendingCount;
+        renderRows();
+        updateListStatus();
+    }
+
     async function load(reset = false, more = false, background = false, message = null) {
         const requestId = ++listRequest, revision = edits, reading = readRequest;
-        const offset = more ? state.rows.length : 0;
+        const seen = seenRevision, headOnly = background && keepList();
+        const offset = more ? state.rows.length + pendingCount : 0;
         if (reset) {
+            pendingCount = 0;
+            $('mailIncoming').hidden = true;
             $('mailList').inert = false;
             state.rows = [];
             state.total = 0;
@@ -237,27 +282,35 @@ FlowPage.register('mail', ({signal, cleanup, onPop, beforeLeave, push, replace})
             listStatus('正在加载…');
             app.querySelector('.mail-scroll').scrollTop = 0;
         }
-        if (!background) $('mailRefresh').classList.add('busy');
-        $('mailMore').disabled = true;
-        const query = new URLSearchParams({folder: state.folder, offset, q: state.query});
+        if (!background) {
+            $('mailRefresh').classList.add('busy');
+            $('mailMore').disabled = true;
+        }
+        const query = new URLSearchParams(headOnly
+            ? {folder: 'inbox', limit: 1} : {folder: state.folder, offset, q: state.query});
         try {
             const page = await request('messages?' + query);
             if (listRequest !== requestId) return;
-            if (revision !== edits && state.folder !== 'inbox') {
+            if (background && (seen !== seenRevision || $('mailMark').disabled)) return;
+            if (!background && revision !== edits && state.folder !== 'inbox') {
                 // 与存稿并发的查询可能仍返回旧草稿。重读同一页，不覆盖本地已确认的修改。
                 return load(reset, more, background, message);
             }
-            const unique = new Map((more ? state.rows : []).concat(page.messages).map(m => [m.id, m]));
-            state.rows = Array.from(unique.values());
             state.unread = page.unread;
             badge('mailUnread', page.unread);
             if (revision === edits) {
                 state.drafts = page.drafts;
                 badge('mailDrafts', state.drafts);
             }
-            state.total = page.total;
-            renderRows();
-            updateListStatus();
+            // 请求发出后，用户可能才开始编辑、滚动或打开邮件。
+            if (background && (headOnly || keepList() || revision !== edits || reading !== readRequest)) {
+                const latest = page.messages[0]?.id;
+                const incoming = state.folder === 'inbox' && !state.query && latest && !state.rows.some(m => m.id === latest);
+                $('mailIncoming').hidden = !incoming;
+                pendingCount = incoming ? Math.max(0, page.total - state.total) : 0;
+                return;
+            }
+            mergePage(page, more);
             // 列表请求期间用户已返回或打开其他邮件，不再恢复先前的阅读区。
             if (reading !== readRequest) return;
             if (message) openMail({id: message}, false, true);
@@ -267,7 +320,7 @@ FlowPage.register('mail', ({signal, cleanup, onPop, beforeLeave, push, replace})
             if (!state.rows.length) listStatus(error.message);
             else if (!background) toast(error.message);
         } finally {
-            if (listRequest === requestId) {
+            if (!background && listRequest === requestId) {
                 $('mailRefresh').classList.remove('busy');
                 $('mailMore').disabled = false;
             }
@@ -340,6 +393,7 @@ FlowPage.register('mail', ({signal, cleanup, onPop, beforeLeave, push, replace})
         $('mailMark').disabled = true;
         try {
             await request('messages/' + encodeURIComponent(m.id) + '/seen?seen=' + seen, 'POST');
+            seenRevision++;
             m.seen = seen;
             const row = state.rows.find(item => item.id === m.id);
             if (row && row.seen !== seen) {
@@ -382,11 +436,13 @@ FlowPage.register('mail', ({signal, cleanup, onPop, beforeLeave, push, replace})
             $('mailMark').onclick = () => mark(state.current, !state.current.seen);
             $('mailMore').onclick = () => load(false, true);
             $('mailRefresh').onclick = () => load();
+            $('mailIncoming').onclick = () => load();
             app.querySelectorAll('[data-folder]').forEach(button => button.onclick = () => selectFolder(button.dataset.folder));
             $('mailSearch').oninput = () => {
                 // 不让用户在防抖间隔内点开马上会被旧查询覆盖的邮件。
                 clearTimeout(searchTimer);
                 listRequest++;
+                $('mailIncoming').hidden = true;
                 $('mailList').inert = true;
                 $('mailMore').disabled = true;
                 state.query = $('mailSearch').value.trim();
@@ -400,9 +456,8 @@ FlowPage.register('mail', ({signal, cleanup, onPop, beforeLeave, push, replace})
                 return true;
             });
             restoreRoute(true);
-            polling = setInterval(() => {
-                if (!document.hidden && !state.query && state.rows.length <= 30 && !composer.isEditing()) load(false, false, true);
-            }, 30000);
+            polling = setInterval(checkMail, 30000);
+            document.addEventListener('visibilitychange', checkMail, {signal});
         } catch (error) {
             if (signal.aborted) return;
             $('mailOffline').querySelector('p').textContent = error.message;

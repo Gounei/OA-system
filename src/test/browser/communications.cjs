@@ -1,4 +1,4 @@
-// 仅用于隔离演示库。创建历史消息、五组会话并驳回一笔新报销，邮件接口使用浏览器模拟数据，绝不投递。
+// 仅用于隔离演示库。创建会话、报销与会议室预约，邮件接口使用浏览器模拟数据，绝不投递。
 // OA_E2E_URL=http://127.0.0.1:18971 node src/test/browser/communications.cjs
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
@@ -242,6 +242,131 @@ async function approvalChat(browser) {
     console.log('PASS 会话收到审批待办、直接驳回并更新原卡片、申请人收到结果与回执、群聊草稿和申请详情');
 }
 
+async function approvalFollowUp(browser) {
+    const context = await browser.newContext({baseURL, viewport: {width: 1440, height: 900}});
+    const reader = await login(context, 'wangfang', '123456');
+    const applicant = await context.newPage();
+    applicant.setDefaultTimeout(8000);
+    applicant.on('pageerror', e => errors.push(e.message));
+    const manager = await login(browser, 'manager', 'manager123');
+    const reason = '客户现场会务支出' + randomUUID().slice(0, 6);
+    const submit = async title => {
+        await applicant.goto('/applications/new/expense');
+        await applicant.fill('#title', title);
+        await applicant.fill('#reason', reason);
+        await applicant.fill('#amount', '65.80');
+        await applicant.click('[data-application] button[type=submit]');
+        await applicant.waitForURL(/\/applications\/\d+$/);
+        const card = manager.locator('#messages .approval-result').filter({hasText: title});
+        await card.locator('button[value=approve]').waitFor();
+        return card;
+    };
+    const clear = async page => {
+        await page.goto('/notifications?state=read');
+        await page.click('form[action$="/clear-read"] button');
+        await page.click('#confirmDialog button[value=confirm]');
+        await page.locator('.flash-success').waitFor();
+    };
+    const reject = async card => {
+        await card.locator('button[value=reject]').click();
+        await manager.fill('#chatComment', '请附明细清单');
+        await manager.click('#chatDecision button[type=submit]');
+        await card.filter({hasText: '已驳回'}).waitFor();
+    };
+    await manager.goto('/chat/approvals');
+    const title = '会场布置费用';
+    const card = await submit(title);
+    await card.locator('button[value=reject]').click();
+    await manager.fill('#chatComment', '待补充票据说明');
+    await applicant.click('form[action$="/remind"] button');
+    await card.filter({hasText: '催办提醒'}).waitFor();
+    assert.equal(await card.count(), 1, '同一任务催办后只展示一个操作区');
+    assert.ok(await manager.locator('#chatDecision').isVisible());
+    assert.equal(await manager.inputValue('#chatComment'), '待补充票据说明');
+    await manager.click('#chatDecision button[type=button]');
+    await manager.locator('a[href="/chat/approvals"] b').waitFor({state: 'hidden'});
+    await manager.click('#openFinder');
+    await manager.fill('#findTerm', reason);
+    await manager.click('#findForm button');
+    await manager.locator('#matches mark').filter({hasText: reason}).waitFor();
+    assert.equal(await manager.locator('#matches .chat-match').count(), 1);
+    await manager.click('#matches .chat-match');
+    await manager.locator('#contextLines .is-located').filter({hasText: title}).waitFor();
+    await clear(manager);
+    await manager.goto('/chat/approvals');
+    await reject(card);
+    await reader.goto('/chat/approvals');
+    const results = reader.locator('#messages .approval-result');
+    await results.filter({hasText: title}).waitFor();
+    await reader.locator('a[href="/chat/approvals"] b').waitFor({state: 'hidden'});
+
+    // 标签页 A 暂停同步。B 清除旧结果，在 A 返回前又有新结果，卡片总数保持不变。
+    await reader.evaluate(() => {
+        Object.defineProperty(document, 'hidden', {value: true, configurable: true});
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await clear(applicant);
+    const replacement = '会场交通费用';
+    await reject(await submit(replacement));
+    await reader.evaluate(() => {
+        delete document.hidden;
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await results.filter({hasText: replacement}).waitFor();
+    assert.equal(await results.filter({hasText: title}).count(), 0, '恢复同步后旧卡片必须消失');
+    await Promise.all([context.close(), manager.close()]);
+    console.log('PASS 催办折叠、事由搜索定位、清理后继续审批、跨标签页结果等量增删');
+}
+
+async function roomCardExpiry(browser) {
+    const owner = await login(browser, 'zhangwei', '123456');
+    const hr = await login(browser, 'hr', 'hr123');
+    await owner.goto('/calendar/new?meeting=true&date=' + (new Date().getFullYear() + 1) + '-09-08');
+    const title = '审批预约时限核对';
+    await owner.fill('#title', title);
+    await owner.locator('#roomList button:enabled').first().click();
+    await owner.locator('#roomList button.chosen:enabled').waitFor();
+    await owner.click('#eventForm button[type=submit]');
+    await owner.waitForURL(/\/applications\/\d+$/);
+    const sync = await (await hr.request.get('/api/chat?peer=-1')).json();
+    const room = sync.batch.lines.find(line => line.result?.title === title).result;
+    const expiry = room.approveUntil;
+    assert.ok(expiry > Date.now());
+    // 仅推进浏览器时钟，后台还没返回失效状态时也要立即撤下旧操作。
+    await hr.clock.install({time: new Date(expiry - 60000)});
+    await hr.goto('/chat/approvals');
+    const card = hr.locator('#messages .approval-result').filter({hasText: title});
+    await card.locator('button[value=approve]').click();
+    await hr.locator('#chatDecision').waitFor();
+    await hr.clock.fastForward(61000);
+    await hr.locator('#chatDecision').waitFor({state: 'hidden'});
+    assert.equal(await card.locator('button[value=approve]').count(), 0);
+    assert.match(await card.innerText(), /预约失效/);
+    assert.ok(await card.locator('a.panel-link').isVisible());
+    const context = await browser.newContext({baseURL, storageState: await hr.context().storageState()});
+    await Promise.all([owner.close(), hr.close()]);
+    const reviewer = await context.newPage();
+    await reviewer.clock.install({time: new Date(expiry - 60000)});
+    const preview = await context.newPage();
+    await Promise.all([
+        reviewer.goto('/applications/' + room.applicationId),
+        preview.goto('/approvals?selected=' + room.applicationId + '&keyword=' + encodeURIComponent(title))
+    ]);
+    for (const page of [reviewer, preview]) {
+        await page.locator('[data-decision-form] [value=approve]').waitFor();
+        await page.fill('#comment', '请重新核对时间');
+    }
+    await reviewer.clock.fastForward(61000);
+    for (const page of [reviewer, preview]) {
+        await page.locator('[data-room-deadline]').filter({hasText: '时段已释放'}).waitFor();
+        assert.equal(await page.locator('[data-decision-form] [value=approve]').count(), 0);
+        assert.ok(await page.locator('[data-decision-form] [value=return]').isVisible());
+        assert.equal(await page.inputValue('#comment'), '请重新核对时间');
+    }
+    await context.close();
+    console.log('PASS 预约到期后撤下聊天、详情和队列的通过操作，保留补正意见');
+}
+
 function checkBounds(actual, expected, stage) {
     for (const [key, value] of Object.entries(expected)) {
         assert.ok(Math.abs(actual[key] - value) <= 2, stage + ' ' + key + ' 预期 ' + value + '，实际 ' + actual[key]);
@@ -352,13 +477,77 @@ async function arrangeComposer(page) {
     return resized;
 }
 
+async function checkMailUpdates(page, incoming, lists) {
+    await page.clock.install();
+    await page.goto('/mail');
+    await page.waitForSelector('[data-id=inbox1]');
+    const advance = async id => {
+        incoming.unshift(id);
+        await page.clock.fastForward(31000);
+        await page.locator('#mailUnread').filter({hasText: String(incoming.length)}).waitFor();
+        await page.waitForSelector('#mailIncoming');
+        assert.deepEqual(lists.at(-1), ['inbox', 0, 1], '只需获取收件箱首封摘要和未读数量');
+        assert.equal(await page.locator('[data-id="' + id + '"]').count(), 0);
+    };
+
+    // 手机端最小化后仍有草稿。暂不重建列表，用户可以选择查看新邮件。
+    await page.click('#mailCompose');
+    await page.fill('#mailBody', '待补充会议纪要');
+    await page.click('#mailMinimize');
+    await page.waitForSelector('#mailComposer.minimized');
+    await advance('inboxNew1');
+    assert.ok(await page.isVisible('#mailComposer.minimized'));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.click('#mailRestore');
+    assert.equal(await page.inputValue('#mailBody'), '待补充会议纪要');
+    await page.click('#mailClose');
+    await page.waitForSelector('#mailComposer', {state: 'hidden'});
+
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.click('#mailMore');
+    await page.waitForSelector('[data-id=inbox36]');
+    assert.deepEqual(lists.at(-1), ['inbox', 31, 30], '待加载的新邮件占用服务端列表位置');
+    assert.equal(await page.locator('.mail-row').count(), 36);
+    assert.ok(await page.isHidden('#mailMore'));
+    await page.click('#mailIncoming');
+    await page.waitForSelector('[data-id=inboxNew1]');
+    await advance('inboxNew2');
+    assert.equal(await page.locator('.mail-row').count(), 37);
+    await page.click('[data-id=inbox36]');
+    await page.locator('#mailContent').filter({hasText: 'inbox36'}).waitFor();
+    await page.waitForSelector('#mailMark:enabled');
+    const selected = await page.locator('[data-id=inbox36]').elementHandle();
+    const top = () => page.locator('.mail-scroll').evaluate(node => node.scrollTop);
+    const position = await top();
+    assert.ok(position > 0);
+    await advance('inboxNew3');
+    assert.equal(await top(), position);
+    assert.ok(await selected.evaluate(row => row.isConnected && row.getAttribute('aria-current') === 'true'));
+    await page.click('#mailIncoming');
+    await page.waitForSelector('[data-id=inboxNew3]');
+    assert.equal(await page.locator('.mail-row').count(), 39);
+    assert.equal(await page.getAttribute('.mail-row[aria-current]', 'data-id'), 'inbox36');
+    assert.match(await page.innerText('#mailContent'), /inbox36/);
+    assert.equal(await top(), 0);
+    assert.ok(await page.isHidden('#mailIncoming'));
+
+    // 首屏未操作时直接显示新信，无需手工刷新。
+    await page.click('[data-folder=inbox]');
+    await page.waitForSelector('[data-id=inboxNew3]');
+    incoming.unshift('inboxNew4');
+    await page.clock.fastForward(31000);
+    await page.waitForSelector('[data-id=inboxNew4]');
+    assert.ok(await page.isHidden('#mailIncoming'));
+    console.log('PASS 写信最小化及翻页时检查新信，保留草稿、阅读区、已加载范围与滚动位置');
+}
+
 async function mail(browser) {
     const page = await login(browser, 'zhangwei', '123456');
     const me = {name: '张伟', email: 'zhangwei@flowoa.test'};
     const contacts = Array.from({length: 51}, (_, i) => ({
         id: i + 1, name: i === 10 ? '王芳' : '同事' + (i + 1), email: 'user' + (i + 1) + '@flowoa.test', department: '产品部'
     }));
-    const lists = [], saves = [], searches = [];
+    const lists = [], saves = [], searches = [], incoming = [];
     const row = (id, folder) => ({
         id, folder, from: folder === 'inbox' ? [contacts[0]] : [me], to: folder === 'inbox' ? [me] : [contacts[0]],
         cc: [], date: new Date().toISOString(), subject: '测试邮件 ' + id, preview: '归档清单', seen: folder !== 'inbox',
@@ -372,10 +561,14 @@ async function mail(browser) {
         if (path === 'session') data = {mode: 'local', self: me};
         else if (path === 'messages') {
             const folder = url.searchParams.get('folder'), offset = Number(url.searchParams.get('offset'));
-            lists.push([folder, offset]);
-            const total = folder === 'drafts' ? 0 : 36;
-            data = {messages: Array.from({length: Math.min(30, total - offset)}, (_, i) => row(folder + (i + offset + 1), folder)),
-                total, drafts: saves.length ? 1 : 0, unread: 0};
+            const limit = Number(url.searchParams.get('limit') || 30);
+            lists.push([folder, offset, limit]);
+            const added = folder === 'inbox' ? incoming.length : 0;
+            const total = folder === 'drafts' ? 0 : 36 + added;
+            data = {messages: Array.from({length: Math.min(limit, total - offset)}, (_, i) => {
+                const index = i + offset;
+                return row(index < added ? incoming[index] : folder + (index - added + 1), folder);
+            }), total, drafts: saves.length ? 1 : 0, unread: incoming.length};
         } else if (path.startsWith('messages/')) {
             const id = path.split('/')[1];
             data = row(id, id.startsWith('inbox') ? 'inbox' : 'sent');
@@ -545,8 +738,9 @@ async function mail(browser) {
     await page.click('#mailBack');
     await page.waitForSelector('.mail-workspace:not(.reading)');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    await page.close();
     console.log('PASS 通讯录写信、手机系统后退与工具栏返回（模拟邮件接口）');
+    await checkMailUpdates(page, incoming, lists);
+    await page.close();
 }
 
 (async () => {
@@ -558,6 +752,8 @@ async function mail(browser) {
         await chat(browser);
         await conversations(browser);
         await approvalChat(browser);
+        await approvalFollowUp(browser);
+        await roomCardExpiry(browser);
         assert.deepEqual(errors, []);
     } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

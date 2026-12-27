@@ -1,6 +1,7 @@
 package com.example.flowoa.domain;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -109,6 +110,21 @@ public class RoomBooking {
 
     public boolean originalChanged() {
         return originalEvent != null && !Objects.equals(originalEvent.getRevision(), originalRevision);
+    }
+
+    /** 原会议结束后改签失效，即使新时段尚未开始。 */
+    public long holdDeadlineMillis() {
+        var deadline = originalEvent != null && originalEvent.getEndsAt().isBefore(startsAt)
+                ? originalEvent.getEndsAt() : startsAt;
+        return timestamp(deadline);
+    }
+
+    public Long originalEndMillis() {
+        return originalEvent == null ? null : timestamp(originalEvent.getEndsAt());
+    }
+
+    private static long timestamp(LocalDateTime time) {
+        return time.atZone(ZoneId.of("Asia/Shanghai")).toInstant().toEpochMilli();
     }
 
     public String holdError(LocalDateTime now) {

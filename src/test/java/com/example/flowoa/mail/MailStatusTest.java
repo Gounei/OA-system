@@ -38,6 +38,17 @@ class MailStatusTest {
     }
 
     @Test
+    void acceptsOneSummaryForInboxCheckAndCapsPageSize(@Autowired WebApplicationContext context,
+                                                        @Autowired EmployeeRepository employees) throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        var staff = new OaUserDetails(employees.findByUsername("zhangwei").orElseThrow());
+        String url = "/api/mail/messages";
+        mvc.perform(get(url).with(user(staff)).param("limit", "1")).andExpect(status().isServiceUnavailable());
+        mvc.perform(get(url).with(user(staff)).param("limit", "0")).andExpect(status().isBadRequest());
+        mvc.perform(get(url).with(user(staff)).param("limit", "31")).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void onlyAdministratorsCanReadNonSensitiveStatus(@Autowired WebApplicationContext context,
                                                      @Autowired EmployeeRepository employees) throws Exception {
         var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();

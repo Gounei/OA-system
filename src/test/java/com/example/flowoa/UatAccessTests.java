@@ -135,6 +135,8 @@ class UatAccessTests {
         var count = notices.unreadCount(b);
         var pending = approvals.pending(a, 0).map(ApprovalTask::getId).getContent();
         assertThat(pending).isNotEmpty();
+        var protectedCards = notices.page(a, true, NotificationType.TODO, "", 0);
+        assertThat(protectedCards).extracting(Notification::getApprovalTaskId).containsExactlyInAnyOrderElementsOf(pending);
         var ids = notices.page(a, true, 0).map(Notification::getId).getContent();
         assertThat(ids).hasSize(3);
         notices.open(ids.get(0), a);
@@ -144,7 +146,9 @@ class UatAccessTests {
         assertThat(notices.page(a, true, 0)).extracting(Notification::getId).containsExactly(ids.get(2));
         notices.markAllRead(a);
         assertThat(notices.unreadCount(a)).isZero();
-        assertThat(notices.page(a, false, 0)).extracting(Notification::getId).containsExactly(ids.get(2));
+        var expected = new java.util.ArrayList<>(protectedCards.map(Notification::getId).getContent());
+        expected.add(ids.get(2));
+        assertThat(notices.page(a, false, 0)).extracting(Notification::getId).containsExactlyInAnyOrderElementsOf(expected);
         assertThat(approvals.pending(a, 0).map(ApprovalTask::getId).getContent()).isEqualTo(pending);
         assertThat(snapshot(b)).isEqualTo(other);
         assertThat(notices.unreadCount(b)).isEqualTo(count);

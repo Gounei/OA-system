@@ -84,6 +84,63 @@ class ApprovalResultChatTests {
     }
 
     @Test
+    void reminderReplacesTheCardAndCleanupRetainsItOnlyUntilTheTaskCloses() {
+        var before = chat.unread(manager);
+        var id = expense();
+        var original = pending(manager, id);
+        applications.remind(id, applicant, original.result().taskId());
+        var latest = pending(manager, id);
+        assertThat(latest.id()).isGreaterThan(original.id());
+        assertThat(latest.result().label()).isEqualTo("催办提醒");
+        assertThat(chat.unread(manager)).isEqualTo(before + 1);
+        assertThat(chat.approvalCards(manager, List.of(original.id(), latest.id())).lines()).containsExactly(latest);
+        assertThat(chat.newer(manager, APPROVALS, original.id()).lines()).containsExactly(latest);
+        assertThat(chat.history(manager, APPROVALS, latest.id()).lines()).doesNotContain(original);
+        assertThat(chat.search(manager, APPROVALS, "往返客户现场", Long.MAX_VALUE).lines()).containsExactly(latest);
+        chat.read(manager, APPROVALS, latest.id());
+        assertThat(notices.approvalReminders(id, latest.result().taskId())).hasSize(2).allMatch(n -> n.isRead());
+        inbox.clearRead(manager);
+        assertThat(card(manager, id)).isEqualTo(latest);
+        decide(id, manager, "approve", "已核对");
+        assertClosed(manager, latest, "已核对");
+        inbox.clearRead(manager);
+        assertThat(chat.approvalCards(manager, List.of(original.id(), latest.id())).lines()).isEmpty();
+    }
+
+    @Test
+    void onlyCardsShowingTheReasonCanMatchIt() {
+        var id = expense();
+        String term = "往返客户现场";
+        var first = pending(manager, id);
+        assertThat(chat.search(manager, APPROVALS, term, Long.MAX_VALUE).lines()).containsExactly(first);
+        decide(id, manager, "approve", "");
+        assertThat(chat.search(manager, APPROVALS, term, Long.MAX_VALUE).lines()).isEmpty();
+        var finance = employees.findByUsername("finance").orElseThrow().getId();
+        var alternate = employees.findByUsername("finance2").orElseThrow().getId();
+        assertThat(chat.search(alternate, APPROVALS, term, Long.MAX_VALUE).lines()).containsExactly(pending(alternate, id));
+        decide(id, finance, "reject", "请重新核对");
+        assertThat(chat.search(alternate, APPROVALS, term, Long.MAX_VALUE).lines()).isEmpty();
+        assertThat(chat.search(applicant, APPROVALS, term, Long.MAX_VALUE).lines()).containsExactly(card(applicant, id));
+    }
+
+    @Test
+    void revisionChangesEvenWhenClearingAndReceivingOneResultBetweenSyncs() {
+        decide(expense(), manager, "reject", "材料不齐");
+        var first = chat.sync(applicant, APPROVALS, 0).chats().stream()
+                .filter(c -> c.peer().id() == APPROVALS).findFirst().orElseThrow().revision();
+        chat.read(applicant, APPROVALS, first.latest());
+        inbox.clearRead(applicant);
+        decide(expense(), manager, "reject", "金额有误");
+        var next = chat.sync(applicant, APPROVALS, first.latest(), true);
+        var revision = next.chats().stream().filter(c -> c.peer().id() == APPROVALS).findFirst().orElseThrow().revision();
+        assertThat(revision.total()).isEqualTo(first.total());
+        assertThat(revision.closed()).isEqualTo(first.closed());
+        assertThat(revision.latest()).isGreaterThan(first.latest());
+        assertThat(next.batch().lines()).extracting(ChatService.Line::id).containsExactly(revision.latest());
+        assertThat(chat.approvalCards(applicant, List.of(first.latest())).lines()).isEmpty();
+    }
+
+    @Test
     void onlyTheActiveStageCanActAndAllCandidateCardsCloseInPlace() {
         var finance = employees.findByUsername("finance").orElseThrow().getId();
         var alternate = employees.findByUsername("finance2").orElseThrow().getId();

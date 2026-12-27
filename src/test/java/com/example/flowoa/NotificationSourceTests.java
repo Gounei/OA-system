@@ -29,6 +29,7 @@ import com.example.flowoa.service.ApplicationService;
 import com.example.flowoa.service.ApprovalRouting;
 import com.example.flowoa.service.ApprovalService;
 import com.example.flowoa.service.BulletinService;
+import com.example.flowoa.service.ChatService;
 import com.example.flowoa.service.WorkTaskService;
 import com.example.flowoa.service.WorkflowService;
 
@@ -42,6 +43,7 @@ class NotificationSourceTests {
     @Autowired private NotificationRepository notices;
     @Autowired private ApplicationService applications;
     @Autowired private ApprovalService approvals;
+    @Autowired private ChatService chat;
     @Autowired private ApprovalRouting routing;
     @Autowired private WorkflowService flows;
     @Autowired private WorkTaskService tasks;
@@ -178,6 +180,11 @@ class NotificationSourceTests {
         var b = task(id, "finance2");
         assertThat(a).isNotNull().isNotEqualTo(b);
         applications.remind(id, user("zhangwei"), a);
+        for (String signer : List.of("finance", "finance2")) {
+            var cards = chat.history(user(signer), ChatService.APPROVALS, Long.MAX_VALUE).lines();
+            assertThat(cards).filteredOn(line -> id.equals(line.result().applicationId())).singleElement()
+                    .satisfies(line -> assertThat(line.result().taskId()).isEqualTo(task(id, signer)));
+        }
         var inbox = pending(id);
         assertThat(inbox).hasSize(4);
         assertThat(inbox).filteredOn(n -> a.equals(n.getApprovalTaskId())).hasSize(2)

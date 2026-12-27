@@ -369,8 +369,18 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
             }
             if (peer === APPROVALS) {
                 const before = prior?.revision, after = updated?.revision;
-                await approvals.reconcile(before, after, lineNode);
+                const changed = await approvals.reconcile(before, after, lineNode, data.batch?.lines);
                 if (session.aborted) return;
+                if (changed) {
+                    const head = $('messages').querySelector('[data-message-id]');
+                    first = head ? Number(head.dataset.messageId) : 0;
+                    if (!head) lastTime = null;
+                    refreshMatches();
+                    if (!$('contextLines').querySelector('[data-message-id]') && !context.hidden) {
+                        $('contextStatus').textContent = '原消息已被清理或替换';
+                        $('contextOlder').hidden = $('contextNewer').hidden = true;
+                    }
+                }
                 // 不同申请可能逆序提交。若未读插到了已加载的游标之前，重新从未读边界补齐。
                 if (after && data.batch && last !== null && !target && !data.moreNew
                         && after.total > (before?.total || 0) + data.batch.lines.length) {
@@ -528,12 +538,14 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
                     label.append(node('strong', line.mine ? '我' : line.senderName),
                         node('time', timestamp(line.time, true)));
                     const text = node('span');
-                    const index = line.body.toLowerCase().indexOf(term.toLowerCase());
+                    const body = line.result ? [line.body, line.result.title, line.result.reason]
+                        .find(value => value?.toLowerCase().includes(term.toLowerCase())) || line.body : line.body;
+                    const index = body.toLowerCase().indexOf(term.toLowerCase());
                     if (index >= 0) {
                         const start = Math.max(0, index - 24);
-                        text.append((start ? '…' : '') + line.body.slice(start, index),
-                            node('mark', line.body.slice(index, index + term.length)), line.body.slice(index + term.length));
-                    } else text.textContent = line.body;
+                        text.append((start ? '…' : '') + body.slice(start, index),
+                            node('mark', body.slice(index, index + term.length)), body.slice(index + term.length));
+                    } else text.textContent = body;
                     button.append(label, text);
                     button.onclick = () => {
                         results.querySelector('.active')?.classList.remove('active');
@@ -568,6 +580,16 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
             if (!finder.hidden) finderVisible(false);
             else if (!context.hidden) returnLive();
         }, {signal});
+        return () => {
+            if (!term) return;
+            if (!finder.hidden && $('findTerm').value.trim() === term) find(false);
+            else {
+                request++;
+                term = '';
+                results.replaceChildren();
+                more.hidden = status.hidden = true;
+            }
+        };
     }
 
     function openContext(address) {
@@ -575,7 +597,7 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
         if (target && /^[1-9]\d*$/.test(target)) locate(Number(target));
     }
 
-    setupFinder();
+    const refreshMatches = setupFinder();
     openContext(new URL(location.href));
     $('older').onclick = () => loadPage($('older'), scroll, $('messages'), first, true);
     $('newer').onclick = () => navigate('next');

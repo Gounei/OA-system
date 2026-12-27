@@ -37,6 +37,29 @@ class JmapMailboxTest {
     }
 
     @Test
+    void inboxCheckReadsOnlyTheLatestSummaryAndFolderCounters() throws Exception {
+        when(client.call(eq("Email/query"), anyMap())).thenAnswer(call -> {
+            JsonNode args = JSON.valueToTree(call.getArgument(1, Map.class));
+            assertThat(args.at("/filter/inMailbox").asText()).isEqualTo("i");
+            assertThat(args.path("position").asInt()).isZero();
+            assertThat(args.path("limit").asInt()).isOne();
+            assertThat(args.at("/sort/0/isAscending").asBoolean(true)).isFalse();
+            return JSON.readTree("{\"total\":37,\"ids\":[\"new\"]}");
+        });
+        when(client.call(eq("Email/get"), anyMap())).thenAnswer(call -> {
+            JsonNode args = JSON.valueToTree(call.getArgument(1, Map.class));
+            assertThat(args.path("properties").toString()).doesNotContain("bodyValues");
+            return JSON.readTree("{\"list\":[{\"id\":\"new\",\"mailboxIds\":{\"i\":true}}]}");
+        });
+        Page page = mailbox.list("inbox", "", 0, 1);
+        assertThat(page.messages()).extracting(Message::id).containsExactly("new");
+        assertThat(page.total()).isEqualTo(37);
+        assertThat(page.unread()).isEqualTo(2);
+        assertThat(page.drafts()).isEqualTo(3);
+        verify(client, never()).call(eq("Email/set"), anyMap());
+    }
+
+    @Test
     void filtersChineseSummariesThenPaginatesWithoutFetchingBodies() throws Exception {
         when(client.call(eq("Email/query"), anyMap())).thenReturn(JSON.readTree("""
                 {"total":3,"ids":["a","b","c"]}

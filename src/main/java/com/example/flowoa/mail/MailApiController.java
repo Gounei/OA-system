@@ -66,9 +66,10 @@ public class MailApiController {
 
     @GetMapping("/messages")
     public Page messages(@AuthenticationPrincipal OaUserDetails user, @RequestParam(defaultValue = "inbox") String folder,
-                         @RequestParam(defaultValue = "0") int offset, @RequestParam(defaultValue = "") String q) {
-        if (offset < 0 || q.length() > 100) throw new MailException(400, "查询条件无效");
-        return new JmapMailbox(connect(user)).list(folder, q, offset, 30);
+                         @RequestParam(defaultValue = "0") int offset, @RequestParam(defaultValue = "") String q,
+                         @RequestParam(defaultValue = "30") int limit) {
+        if (offset < 0 || q.length() > 100 || limit < 1 || limit > 30) throw new MailException(400, "查询条件无效");
+        return new JmapMailbox(connect(user)).list(folder, q, offset, limit);
     }
 
     @GetMapping("/messages/{id}")

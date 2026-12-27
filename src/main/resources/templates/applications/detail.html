@@ -42,7 +42,7 @@
                     </div>
 
                     <section class="side-card collaboration" id="collaboration" th:if="${ccRecords != null}">
-                        <details th:if="${signers != null and holdError == null}">
+                        <details data-hold-required th:if="${signers != null and holdError == null}">
                             <summary>加签</summary>
                             <form method="post" id="signerForm" th:unless="${signers.empty}"
                                   th:action="@{/approvals/tasks/{id}/signers(id=${view.actionableTaskId})}">
@@ -113,7 +113,7 @@
                         <div class="request-followup" th:if="${owner}">
                             <a class="btn btn-primary" th:if="${app.type.name() == 'TRIP' and app.status.name() == 'APPROVED'}"
                                th:href="@{/applications/new/expense(tripId=${app.id})}">发起差旅报销</a>
-                            <form th:if="${currentTask != null and holdError == null}" method="post" th:action="@{/applications/{id}/remind(id=${app.id})}">
+                            <form data-hold-required th:if="${currentTask != null and holdError == null}" method="post" th:action="@{/applications/{id}/remind(id=${app.id})}">
                                 <th:block th:replace="~{applications/fragments/actions :: context}"></th:block>
                                 <input type="hidden" name="taskId" th:value="${currentTask.id}">
                                 <button class="btn btn-secondary" th:disabled="${!canRemind}" th:text="${canRemind ? '催办' : '已提醒审批人'}"></button>

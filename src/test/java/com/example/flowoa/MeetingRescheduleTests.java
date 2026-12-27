@@ -34,6 +34,7 @@ import com.example.flowoa.repository.RoomBookingRepository;
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.ApplicationService;
 import com.example.flowoa.service.ApprovalService;
+import com.example.flowoa.service.ChatService;
 import com.example.flowoa.service.ChineseCalendar;
 import com.example.flowoa.service.EventService;
 import com.example.flowoa.service.MeetingSubmissionService;
@@ -48,6 +49,7 @@ class MeetingRescheduleTests {
     @Autowired private MeetingSubmissionService submissions;
     @Autowired private ApplicationService applications;
     @Autowired private ApprovalService approvals;
+    @Autowired private ChatService chat;
     @Autowired private ApprovalTaskRepository tasks;
     @Autowired private EmployeeRepository employees;
     @Autowired private RoomBookingRepository bookings;
@@ -101,6 +103,27 @@ class MeetingRescheduleTests {
     private String detail(Long id) throws Exception {
         return mvc.perform(get("/applications/" + id)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    void expiredRoomCardLeadsToTheDetailWithoutQuickApproval(@Autowired EntityManager em) {
+        var id = change("11:00", "12:00");
+        var line = chat.history(hr, ChatService.APPROVALS, Long.MAX_VALUE).lines().stream()
+                .filter(l -> l.result().applicationId().equals(id)).findFirst().orElseThrow();
+        assertThat(line.result().taskId()).isEqualTo(task(id));
+        assertThat(line.result().approveUntil()).isEqualTo(events.detail(event, owner).event().getEndsAt()
+                .atZone(java.time.ZoneId.of("Asia/Shanghai")).toInstant().toEpochMilli());
+        var yesterday = LocalDate.now().minusDays(1);
+        em.createQuery("update RoomBooking b set b.startsAt = :start, b.endsAt = :end where b.applicationId = :id")
+                .setParameter("start", yesterday.atTime(11, 0)).setParameter("end", yesterday.atTime(12, 0))
+                .setParameter("id", id).executeUpdate();
+        em.clear();
+        var card = chat.approvalCards(hr, List.of(line.id())).lines().getFirst().result();
+        assertThat(card.holdError()).contains("预约时间已过");
+        assertThat(card.taskId()).isNull();
+        assertThat(card.approveUntil()).isNull();
+        assertThat(card.canOpen()).isTrue();
+        assertThatThrownBy(() -> decide(id, "approve")).hasMessageContaining("预约时间已过");
     }
 
     @Test
@@ -184,6 +207,11 @@ class MeetingRescheduleTests {
         original.setTitle("更正会议名称");
         events.save(owner, event, original);
         assertThat(detail(id)).contains("原会议已变更").doesNotContain("/" + id + "/remind");
+        assertThat(chat.history(hr, ChatService.APPROVALS, Long.MAX_VALUE).lines())
+                .filteredOn(l -> id.equals(l.result().applicationId())).singleElement().satisfies(l -> {
+                    assertThat(l.result().holdError()).contains("原会议已变更");
+                    assertThat(l.result().taskId()).isNull();
+                });
         int before = notices.approvalReminders(id, null).size();
         assertThatThrownBy(() -> applications.remind(id, owner, task(id))).hasMessageContaining("无法催办");
         assertThat(notices.approvalReminders(id, null)).hasSize(before);

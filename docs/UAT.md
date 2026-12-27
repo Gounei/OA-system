@@ -35,7 +35,7 @@ TC01 至 TC40 均已关联主要判据的自动化断言。表中“自动”表
 | TC12 · F04.2 | 自动 | [并发决定] `opposingFinanceDecisionsProduceOneResult` 与 `finalApprovalAndWithdrawalProduceOneResult` | 两位财务一人通过、一人驳回。另用一单同时终审与撤回。每单仅一个终态，意见、通知、成功日志一致。 |
 | TC13 · F04.1 | 自动 | [交接] `tc13MissingFinanceRollsBackTheManagerDecisionUntilRetry` | 以财务节点重做。候选人不足时，经理原待办保留，无下级通知或成功日志。补足候选人后才能推进。 |
 | TC14 · F05.1 | 自动 | [边界] `tc14And22OnlyTheCurrentAssigneeOrActivePoolCanAct` | 财务甲终审后，乙打开旧提醒回到通知列表。无其他授权的乙不能再读原单或提交意见。 |
-| TC15 · F05.2 | 自动 | [账号与权限] `clearReadPreservesOtherRecipientsAndPendingTasks` | 甲逐条阅读、清理已读，仅甲的已读项删除。再设为全部已读，甲的待办保持不变，乙的完整列表和计数不变。 |
+| TC15 · F05.2 | 自动 | [账号与权限] `clearReadPreservesOtherRecipientsAndPendingTasks` | 甲阅读审批卡片后清理已读，仍可从会话办理该审批。办理结束后可以清理历史记录。乙的消息列表和计数保持不变。 |
 | TC16 · F06.1 | 自动 | [边界] `tc07And16PublicationCannotChangeInFlightProcurement` | 采购进入财务节点后更改顺序并停用模板。旧单按原顺序办结，停用期间不得新建，重新启用后新单按新顺序办理。 |
 | TC17 · F07.1 | 自动 | [账号与权限] `fiveRolesSeeScopedTotalsAndPersonalQueues`、[审批浏览器]、[申请页面] `financeGetsCompanyTotalsWithoutEmployeeOrCompanyListAccess`、[集成] `leaveApplicationFlowsThroughManagerAndHrWithNotifications` | 员工、经理仅看本人，HR、财务、管理员看公司汇总。逐一核对个人待办。财务切换公司列表仍只看本人的申请，不能查看无关详情。 |
 | TC18 · F07.2 | 自动 | [边界] `tc18FourRecordsAreCountedByCreationAndCompletionMonth`、[Redis 恢复] `monthlyStatsExpireAtCalendarBoundary` | 800 元报销 3 月末提交、4 月初通过。4 月新增 2,000 元采购及请假各一笔并通过，500 元报销驳回。3 月新增 1 单，4 月新增 3 单、通过 3 单、通过金额 2,800 元。 |
@@ -81,10 +81,13 @@ TC01 至 TC40 均已关联主要判据的自动化断言。表中“自动”表
 | 会议室预约 | 从日历选房、提交并查看申请。人事退回后检查时段释放，员工从原申请补正，终审通过后查看会议和邀请。再从申请中心预约冲突时段并确认无法重复占用。 | [审批浏览器]、[工作空间] |
 | 日历与任务 | 从日历选人预订会议，核对冲突与改期通知。将纪要行动项转为任务，确认流转图与实际日志一致。 | [审批浏览器]、[工作空间]、[任务图] |
 | 任务协作与验收 | 三个账号分别创建、负责和协作。验证编辑窗口开关不移动正文，分派及改派子任务后待办随之转移。未完成时阻止送审。协作人完成后，负责人提交，创建人退回，复提并验收通过。核对看板列、时间线和待办同步更新。 | [任务图]、[协作测试] |
+| 采购与用印交接 | 分批收货后停用申请人，接手人只登记余量。原保管人停用时按名单转交用印，缺少替补则拦截。 | [交接回归](../src/test/java/com/example/flowoa/ExecutionHandoverTests.java) |
+| 任务与会议交接 | 预览验收职责并指定新验收人，原验收要求仍生效。参会人停用后在审预约退回，原有会议不随改签失效而消失。 | [协作测试]、[日程交接](../src/test/java/com/example/flowoa/CalendarHandoverTests.java) |
+| 审批卡片 | 催办后只有一张有效卡片，关键词能命中可见事由。分别在两个标签页清理和接收消息，核对后台恢复后的结果。会议过期后不得继续快捷同意。 | [卡片回归](../src/test/java/com/example/flowoa/ApprovalResultChatTests.java)、[消息] |
 | 通讯录与消息 | 按部门查看组织图，核对上下游联系人范围。跨账号测试单聊、全员群、可见回执、水印与草稿隔离。 | [组织图]、[消息]、[会话切换] |
 | 公告与无刷新导航 | 按发布范围签收、撤回，核对阅读和签收分别记录。切换页面再后退，筛选、焦点和未提交输入应保留。 | [工作空间]、[导航] |
 | 统一认证 | 在隔离环境验证本地登录、跨应用免登、双向退出、未绑定和停用账号。 | [SSO 验证](SSO.md#自动化验证)、[统一认证脚本] |
-| 邮箱 | 在隔离邮件域验证选人、草稿、跨账号投递、回复、附件内容与已读状态。模拟接口只能验证页面交互。 | [邮件验收](MAIL.md)、[邮件浏览器]、[五角色收发] |
+| 邮箱 | 在隔离邮件域验证选人、草稿、跨账号投递、回复、附件内容与已读状态。写信最小化、翻页或阅读时收到新邮件，核对未读数、草稿、选中邮件和滚动位置。模拟接口只能验证页面交互。 | [邮件验收](MAIL.md)、[邮件浏览器]、[五角色收发] |
 
 最后两项需要独立的身份服务和邮件服务，须分别附上实际运行结果。
 

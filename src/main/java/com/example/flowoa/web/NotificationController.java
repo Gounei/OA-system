@@ -153,7 +153,7 @@ public class NotificationController {
     public String clearRead(@AuthenticationPrincipal OaUserDetails user, @ModelAttribute("filter") Filter filter,
                             RedirectAttributes flash) {
         int count = notificationService.clearRead(user.getId());
-        flash.addFlashAttribute("success", count > 0 ? "已清理 " + count + " 条已读消息" : "暂无已读消息需要清理");
+        flash.addFlashAttribute("success", count > 0 ? "已清理 " + count + " 条已读消息" : "暂无可清理的已读消息");
         return filter.back(flash);
     }
 }
