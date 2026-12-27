@@ -5,7 +5,7 @@ import jakarta.validation.constraints.Size;
 
 public class ChangePasswordForm {
 
-    @NotBlank(message = "请输入当前密码")
+    @NotBlank(message = "请输入原密码")
     private String currentPassword;
 
     @NotBlank(message = "请输入新密码")

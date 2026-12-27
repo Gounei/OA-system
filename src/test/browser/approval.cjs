@@ -866,12 +866,15 @@ async function checkPasswordFeedback(page) {
     const original = page.url();
     await page.goto('/profile');
     const sample = 'Example-42';
-    const warning = '新密码不能与当前密码相同';
+    const warning = '新密码不能与原密码相同';
     const group = page.locator('.form-field:has(#newPassword)');
     const error = group.locator('.field-error').filter({hasText: warning});
     const initial = await page.innerText('.profile-form');
     assert.doesNotMatch(initial, /BCrypt|避免跨网站复用|请勿将账号借给/i);
-    assert.match(initial, /所有设备需重新登录/);
+    assert.doesNotMatch(initial, /演示账号|所有设备需重新登录|当前密码|本地密码/);
+    assert.equal(await page.innerText('.profile-form h2'), '修改密码');
+    assert.match(await page.innerText('label[for="currentPassword"]'), /^原密码/);
+    assert.equal(await page.getAttribute('#currentPassword', 'placeholder'), '请输入原密码');
     assert.match(await page.getAttribute('#newPassword', 'placeholder'), /6-64/);
     assert.ok(!initial.includes(warning));
     await page.fill('#currentPassword', sample);

@@ -83,12 +83,29 @@ class SessionTests {
     }
 
     @Test
+    void profileShowsPasswordFeedbackOnlyWhenNeeded() throws Exception {
+        var session = login("123456");
+        var profile = mvc.perform(get("/profile").session(session)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(profile).contains("placeholder=\"请输入原密码\"")
+                .doesNotContain("演示账号", "本地密码", "所有设备需重新登录", "临时密码", "新密码不能与原密码相同");
+        for (String original : new String[]{"", "wrong-password"}) {
+            var result = mvc.perform(post("/profile/password").session(session).with(csrf())
+                            .param("currentPassword", original).param("newPassword", "changedInTest42")
+                            .param("confirmPassword", "changedInTest42"))
+                    .andExpect(status().isOk()).andReturn().getResponse();
+            assertThat(result.getContentAsString()).contains(original.isEmpty() ? "请输入原密码</p>" : "原密码不正确");
+        }
+        assertThat(session.isInvalid()).isFalse();
+    }
+
+    @Test
     void passwordReuseIsRejectedEvenWithoutBrowserValidation() throws Exception {
         var session = login("123456");
         var result = mvc.perform(post("/profile/password").session(session).with(csrf())
                         .param("currentPassword", "123456").param("newPassword", "123456").param("confirmPassword", "123456"))
                 .andExpect(status().isOk()).andReturn().getResponse();
-        assertThat(result.getContentAsString()).contains("新密码不能与当前密码相同").doesNotContain("BCrypt");
+        assertThat(result.getContentAsString()).contains("新密码不能与原密码相同").doesNotContain("BCrypt");
         assertThat(session.isInvalid()).isFalse();
     }
 
@@ -112,7 +129,9 @@ class SessionTests {
         mvc.perform(get("/profile").session(b)).andExpect(redirectedUrl("/login?expired"));
         var restricted = login(temporary);
         mvc.perform(get("/applications").session(restricted)).andExpect(redirectedUrl("/profile"));
-        mvc.perform(get("/profile").session(restricted)).andExpect(status().isOk());
+        var profile = mvc.perform(get("/profile").session(restricted)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(profile).contains("在「原密码」中输入临时密码");
         change(restricted, temporary);
     }
 }

@@ -107,6 +107,10 @@ async function checkEmployee(context) {
     await enterCredentials(page, 'zhangwei', '123456');
     await page.waitForURL(oa + '/dashboard');
     assert.equal(await page.innerText('.account-label strong'), '张伟');
+    await page.goto(oa + '/profile');
+    assert.equal(await page.innerText('.profile-form h2'), '修改 OA 密码');
+    assert.equal(await page.getAttribute('#currentPassword', 'placeholder'), '请输入原密码');
+    assert.doesNotMatch(await page.innerText('.profile-form'), /演示账号|本地密码|所有设备需重新登录/);
     const forbidden = await page.goto(oa + '/manage');
     assert.equal(forbidden.status(), 403, '普通员工不能访问管理后台');
     await page.goto(oa + '/dashboard');

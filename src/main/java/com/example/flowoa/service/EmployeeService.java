@@ -307,7 +307,7 @@ public class EmployeeService {
         Employee employee = employeeRepository.findByIdForUpdate(employeeId)
                 .filter(Employee::isEnabled).orElseThrow(() -> new BusinessException("当前账号不可用"));
         if (!passwordEncoder.matches(form.getCurrentPassword(), employee.getPasswordHash())) {
-            throw new BusinessException("当前密码不正确");
+            throw new BusinessException("原密码不正确");
         }
         if (!form.getNewPassword().equals(form.getConfirmPassword())) {
             throw new BusinessException("两次输入的新密码不一致");
@@ -316,7 +316,7 @@ public class EmployeeService {
             throw new BusinessException("新密码长度需在 6-64 位之间");
         }
         if (passwordEncoder.matches(form.getNewPassword(), employee.getPasswordHash())) {
-            throw new BusinessException("新密码不能与当前密码相同");
+            throw new BusinessException("新密码不能与原密码相同");
         }
         employee.setPasswordHash(passwordEncoder.encode(form.getNewPassword()));
         employee.setPasswordChangeRequired(false);

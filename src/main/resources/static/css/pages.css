@@ -325,10 +325,6 @@
 .profile-facts strong { color: var(--ink-2); font-size: 13px; font-weight: 500; text-align: right; word-break: break-all; }
 .profile-form { padding: 24px 26px 26px; }
 .profile-form .field-error { line-height: 1.6; }
-@media (max-width: 380px) {
-    .profile-form .detail-section-head { display: grid; grid-template-columns: auto 1fr; row-gap: 4px; }
-    .profile-form .detail-section-head small { grid-column: 2; margin-left: 0; }
-}
 
 /* ---------- 审计日志 ---------- */
 .audit-actor { display: flex; align-items: center; gap: 8px; min-width: 110px; }

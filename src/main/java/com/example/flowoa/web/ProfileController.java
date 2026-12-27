@@ -1,7 +1,5 @@
 package com.example.flowoa.web;
 
-import java.util.Optional;
-
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -20,7 +18,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import com.example.flowoa.dto.ChangePasswordForm;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.security.OaUserDetails;
-import com.example.flowoa.security.SsoLogin;
 import com.example.flowoa.service.EmployeeService;
 
 @Controller
@@ -29,16 +26,8 @@ public class ProfileController {
 
     private final EmployeeService employeeService;
 
-    private final Optional<SsoLogin> sso;
-
-    public ProfileController(EmployeeService employeeService, Optional<SsoLogin> sso) {
+    public ProfileController(EmployeeService employeeService) {
         this.employeeService = employeeService;
-        this.sso = sso;
-    }
-
-    @ModelAttribute("usesDemoPassword")
-    boolean usesDemoPassword(@AuthenticationPrincipal OaUserDetails user) {
-        return sso.map(login -> login.usesDemoPassword(user.getUsername())).orElse(false);
     }
 
     @GetMapping

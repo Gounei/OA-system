@@ -23,7 +23,7 @@
             if (field.matches('select')) return '请选择' + label;
             return (field.matches('textarea') ? '请填写' : '请输入') + label;
         }
-        if (repeatsCurrentPassword(field)) return '新密码不能与当前密码相同';
+        if (repeatsCurrentPassword(field)) return '新密码不能与原密码相同';
         if (state.typeMismatch) return '请输入正确的邮箱地址';
         if (state.patternMismatch) return field.id === 'code'
             ? '部门编码需为 2–30 位字母、数字、下划线或短横线'

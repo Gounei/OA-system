@@ -122,10 +122,6 @@ public class SsoLogin {
                 .filter(this::allowDemoIdentity);
     }
 
-    public boolean usesDemoPassword(String username) {
-        return !memory && DataInitializer.DEMO_SSO_PASSWORDS.containsKey(username);
-    }
-
     private boolean allowDemoIdentity(Employee employee) {
         if (memory) return true;
         String initial = DataInitializer.DEMO_SSO_PASSWORDS.get(employee.getUsername());
