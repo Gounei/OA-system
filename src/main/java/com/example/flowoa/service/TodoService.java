@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.example.flowoa.domain.ApplicationType;
 import com.example.flowoa.domain.Role;
+import com.example.flowoa.domain.WorkTask;
 import com.example.flowoa.repository.TodoRepository;
 import com.example.flowoa.repository.TodoRepository.Criteria;
 import com.example.flowoa.security.OaUserDetails;
@@ -162,6 +163,10 @@ public class TodoService {
         return new Snapshot(now, summary, custodian);
     }
 
+    public boolean canCompleteDirectly(Long actor, Long taskId) {
+        return !queue.notes(actor, List.of(taskId)).isEmpty();
+    }
+
     private List<Item> items(OaUserDetails user, Snapshot state, Criteria criteria, String kind, int offset, int limit) {
         return queue.rows(user, state.now(), state.custodian(), criteria, kind, offset, limit).stream()
                 .map(this::item).toList();
@@ -177,8 +182,12 @@ public class TodoService {
                     "/payments?keyword=" + URLEncoder.encode(row.details(), StandardCharsets.UTF_8));
             case "receipt" -> item(row, "待收货", row.details(), "登记收货", app + "#execution");
             case "seal" -> item(row, "待用印", details, "登记用印", app + "#execution");
-            case "task" -> item(row, "我的任务", row.person() + " 创建 · "
-                    + ("DOING".equals(row.details()) ? "进行中" : "待开始"), "处理任务", "/tasks/" + row.id());
+            case "task" -> switch (row.details()) {
+                case "REVIEW" -> item(row, "待验收", row.person() + " 提交验收", "去验收", "/tasks/" + row.id());
+                case "SUBTASK" -> item(row, "子任务", row.person() + " 负责 · 有子任务待处理", "处理子任务", "/tasks/" + row.id());
+                default -> item(row, "我的任务", row.person() + " 创建 · " + WorkTask.label(row.details()),
+                        "处理任务", "/tasks/" + row.id());
+            };
             case "bulletin" -> item(row, "待签收", row.person() + " 发布了"
                     + ("POLICY".equals(row.details()) ? "制度" : "公告"), "查看原文", "/bulletins/" + row.id());
             case "invitation" -> item(row, "待回复日程", row.person() + " 邀请你参加" + row.details(),

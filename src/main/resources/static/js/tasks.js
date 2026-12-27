@@ -2,18 +2,51 @@ FlowPage.register('tasks', () => {
     const due = document.getElementById('due');
     due?.addEventListener('change', () => due.form.requestSubmit());
 
+    const assignee = document.getElementById('assigneeId');
     const transfer = document.getElementById('transferHint');
-    if (transfer) {
-        const assignee = document.getElementById('assigneeId');
-        const update = () => { transfer.hidden = !assignee.value || assignee.value === transfer.dataset.assignee; };
+    const review = document.querySelector('.work-review-option');
+    const team = document.getElementById('collaboratorIds');
+    if (assignee) {
+        // 同一人只承担一个角色。切换负责人时也同步已加载的通讯录选项。
+        let excluded;
+        const updateTeam = () => {
+            if (!team) return;
+            const id = assignee.value;
+            team.dataset.exclude = id;
+            const control = team.tomselect;
+            if (!control) {
+                for (const option of team.options) {
+                    option.disabled = option.value === id;
+                    if (option.disabled) option.selected = false;
+                }
+                return;
+            }
+            if (excluded && excluded.value !== id) {
+                control.addOption(excluded);
+                excluded = null;
+            }
+            if (control.options[id]) {
+                excluded = control.options[id];
+                control.removeOption(id);
+            }
+        };
+        function update() {
+            if (transfer) transfer.hidden = !assignee.value || assignee.value === transfer.dataset.assignee;
+            if (review) {
+                review.hidden = !assignee.value || assignee.value === review.dataset.creator;
+                review.querySelector('input[type=checkbox]').disabled = review.hidden;
+            }
+            updateTeam();
+        }
         assignee.addEventListener('change', update);
+        team?.tomselect?.on('load', updateTeam);
         update();
     }
 
     const time = document.getElementById('dueTime');
     if (!time) return;
     const date = time.form.elements.dueDate;
-    const adjusting = !!time.form.querySelector('[value="assign"]');
+    const adjusting = !!time.form.querySelector('[value="update"]');
     const validate = () => {
         const invalid = time.value && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time.value);
         // 已逾期的任务可以只转交负责人，不必同时改期。
@@ -24,7 +57,11 @@ FlowPage.register('tasks', () => {
         time.dispatchEvent(new Event('validitychange', { bubbles: true }));
     };
     if (window.IMask) {
-        IMask(time, { mask: '00:00', overwrite: true, prepare: value => value.normalize('NFKC') }).on('accept', validate);
+        const mask = IMask(time, { mask: '00:00', overwrite: true, prepare: value => value.normalize('NFKC') }).on('accept', validate);
+        time.form.addEventListener('reset', () => {
+            mask.value = time.defaultValue;
+            date.dispatchEvent(new CustomEvent('datechosen', {detail: date.defaultValue}));
+        });
     } else time.addEventListener('input', validate);
     for (const event of ['change', 'validitychange']) date.addEventListener(event, validate);
     time.form.addEventListener('submit', event => {
@@ -34,57 +71,85 @@ FlowPage.register('tasks', () => {
     validate();
 });
 
-// 真实流转可反复重开、转交。初次定位到最新节点，历史节点可查看当时的操作说明。
-FlowPage.register('tasks', ({cleanup}) => {
-    const steps = document.getElementById('taskSteps');
-    if (!steps) return;
-    const controls = document.querySelector('.flow-controls');
-    const [previous, next] = controls.querySelectorAll('button');
-    const info = document.getElementById('stepInfo');
-    const buttons = [...steps.querySelectorAll('button')];
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-    const behavior = () => reduced.matches ? 'instant' : 'smooth';
-    function update() {
-        const limit = steps.scrollWidth - steps.clientWidth;
-        controls.hidden = limit < 2;
-        previous.disabled = steps.scrollLeft <= 1;
-        next.disabled = steps.scrollLeft >= limit - 1;
-    }
-    function move(direction) {
-        const stride = steps.firstElementChild.offsetWidth;
-        const count = Math.max(1, Math.floor(steps.clientWidth / stride) - 1);
-        steps.scrollBy({left: direction * stride * count, behavior: behavior()});
-    }
-    previous.addEventListener('click', () => move(-1));
-    next.addEventListener('click', () => move(1));
-    steps.addEventListener('scroll', update, {passive: true});
-    steps.addEventListener('click', event => {
-        const step = event.target.closest('button');
-        if (!step) return;
-        const open = step.getAttribute('aria-expanded') !== 'true';
-        for (const button of buttons) button.setAttribute('aria-expanded', String(open && button === step));
-        info.hidden = !open;
-        info.replaceChildren();
-        if (open) {
-            info.append(step.nextElementSibling.content.cloneNode(true));
-            step.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: behavior()});
+FlowPage.register('tasks', () => {
+    const record = document.querySelector('.task-record');
+    if (!record) return;
+    const more = document.getElementById('moreSteps');
+    if (more) {
+        const earlier = [...document.querySelectorAll('#taskSteps li')].slice(4);
+        function expand(open) {
+            earlier.forEach(item => { item.hidden = !open; });
+            more.setAttribute('aria-expanded', String(open));
+            more.textContent = open ? '收起记录' : '查看更早记录（' + earlier.length + '）';
         }
-    });
-    steps.addEventListener('keydown', event => {
-        const index = buttons.indexOf(event.target);
-        if (index === -1) return;
-        if (event.key === 'Escape') {
-            steps.querySelector('[aria-expanded=true]')?.click();
-            return;
+        expand(false);
+        more.hidden = false;
+        more.addEventListener('click', () => expand(more.getAttribute('aria-expanded') !== 'true'));
+    }
+
+    // 多个子任务共用一个编辑器。校验失败时保留服务器返回的草稿。
+    function preparePart(dialog, form, button) {
+        const fields = form.elements;
+        if (button) {
+            fields.subtaskId.value = button.dataset.part || '';
+            fields.subtaskTitle.value = button.closest('li')?.querySelector('.part-name').textContent || '';
+            const owner = fields.subtaskAssigneeId;
+            owner.value = button.dataset.owner || dialog.dataset.defaultOwner;
+            owner.dispatchEvent(new Event('change', {bubbles: true}));
+            const error = form.querySelector('[role=alert]');
+            if (error) error.hidden = true;
         }
-        const targets = {ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: buttons.length - 1};
-        if (!Object.hasOwn(targets, event.key)) return;
-        event.preventDefault();
-        buttons[targets[event.key]]?.focus();
-    });
-    steps.scrollLeft = steps.scrollWidth;
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(steps);
-    cleanup(() => observer.disconnect());
+        const editing = !!fields.subtaskId.value;
+        const label = editing ? '编辑子任务' : '添加子任务';
+        dialog.setAttribute('aria-label', label);
+        dialog.querySelector('h2').textContent = label;
+        const submit = form.querySelector('[name=operation]');
+        if (submit) {
+            submit.value = editing ? 'updateSubtask' : 'addSubtask';
+            submit.textContent = editing ? '保存' : '添加';
+        }
+    }
+
+    for (const dialog of record.querySelectorAll('.work-dialog')) {
+        const form = dialog.querySelector('form');
+        const controls = [...form.querySelectorAll('select')].filter(el => el.tomselect);
+        // 多选 getValue() 返回控件内部数组，不能引用它保存编辑前的成员名单。
+        const initial = controls.map(({tomselect}) => tomselect.items.map(id => ({
+            value: id, text: tomselect.options[id].text
+        })));
+        const show = button => {
+            if (dialog.id === 'subtaskEditor') preparePart(dialog, form, button);
+            dialog.showModal();
+            dialog.querySelector('.work-dialog-body').scrollTop = 0;
+            form.querySelector('input[type=text],textarea')?.focus({preventScroll: true});
+        };
+        for (const trigger of record.querySelectorAll('[data-task-dialog="' + dialog.id + '"]')) {
+            trigger.addEventListener('click', () => show(trigger));
+        }
+        dialog.addEventListener('click', event => {
+            if (event.target.closest('[data-dismiss-task]')) dialog.close();
+            if (event.target !== dialog) return;
+            const box = dialog.getBoundingClientRect();
+            if (event.clientX < box.left || event.clientX > box.right ||
+                event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+        });
+        dialog.addEventListener('close', () => {
+            if (!dialog.isConnected) return;
+            form.reset();
+            for (const field of form.querySelectorAll('.is-invalid')) {
+                field.classList.remove('is-invalid');
+                const group = field.closest('.form-field');
+                group?.querySelector('[aria-invalid]')?.setAttribute('aria-invalid', 'false');
+                const error = group?.querySelector('.field-error');
+                if (error) error.hidden = true;
+            }
+            controls.forEach((el, i) => {
+                el.tomselect.close();
+                el.tomselect.addOptions(initial[i]);
+                el.tomselect.setValue(initial[i].map(option => option.value), true);
+                el.dispatchEvent(new Event('change', {bubbles: true}));
+            });
+        });
+        if (record.dataset.dialog === dialog.id) show();
+    }
 });

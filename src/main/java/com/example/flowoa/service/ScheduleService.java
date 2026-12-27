@@ -86,9 +86,11 @@ public class ScheduleService {
         var own = calendar.stream().filter(e -> !e.isMeeting() && owner.equals(e.getOrganizer().getId())).toList();
         Set<Long> shared = own.isEmpty() ? Set.of() : invites.sharedIds(own);
         calendar.forEach(e -> entries.add(Entry.from(e, responses.get(e.getId()), shared.contains(e.getId()))));
-        tasks.deadlines(owner, first.atStartOfDay(), until.atStartOfDay()).forEach(w ->
-                entries.add(new Entry(w.getTitle(), "/tasks/" + w.getId(), "task", "任务", w.getStatusLabel(),
-                        null, w.getDueAt(), w.getDueAt().plusNanos(1), false)));
+        tasks.deadlines(owner, first.atStartOfDay(), until.atStartOfDay()).forEach(w -> {
+            boolean subtask = !w.isReview() && !owner.equals(w.getAssignee().getId());
+            entries.add(new Entry(w.getTitle(), "/tasks/" + w.getId(), "task", subtask ? "子任务" : "任务",
+                    subtask ? "待处理" : w.getStatusLabel(), null, w.getDueAt(), w.getDueAt().plusNanos(1), false));
+        });
         entries.sort(Comparator.comparing(Entry::start));
         // 按开始时间分配到实际覆盖的日期。结束时刻为开区间，午夜结束的日程不占下一天。
         var byDate = new HashMap<LocalDate, List<Entry>>();

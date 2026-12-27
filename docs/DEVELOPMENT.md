@@ -98,8 +98,8 @@ flowchart TD
 ### 组织架构和任务流转
 
 - **组织架构图**　[通讯录](http://127.0.0.1:8090/contacts?view=chart)和[部门管理](http://127.0.0.1:8090/departments?view=chart)使用同一个[视图片段](../src/main/resources/templates/fragments/organization-chart.html)。由服务端按当前入口的权限提供部门、直属成员链接和管理操作。切换视图保留原列表和查询条件，返回时展开并定位上一次查看的部门。上下游联系人不参与内部组织树。
-- **任务流转**　[任务服务](../src/main/java/com/example/flowoa/service/WorkTaskService.java)校验查看权限后，按日志编号读取创建、开始、转交、收回、完成、取消和重开记录。跨页任务会单独查询流转动作。评论里的文字不会生成节点。末端显示任务当前状态、负责人和截止时间。
-- **浏览器验证**　[组织架构](../src/test/browser/organization-chart.cjs)检查五种角色、三级部门、列表和图形切换、返回定位及窄屏布局。[任务流转](../src/test/browser/task-flow.cjs)检查操作后的节点顺序、权限、键盘操作和手机布局。
+- **任务流转**　[任务服务](../src/main/java/com/example/flowoa/service/WorkTaskService.java)校验查看权限后，按日志编号读取创建、开始、转交、收回、送审、退回、验收通过、完成、取消和重开记录。跨页任务会单独查询流转动作。评论不会生成节点，最近四步在时间线上直接显示。
+- **浏览器验证**　[组织架构](../src/test/browser/organization-chart.cjs)检查五种角色、三级部门、列表和图形切换、返回定位及窄屏布局。[任务流转](../src/test/browser/task-flow.cjs)检查节点顺序、编辑窗口位置、三人协作、子任务转派、看板拖动、退回再验收、键盘操作和手机布局。
 
 ## 配置说明
 
@@ -141,7 +141,7 @@ mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
 
 **先停止应用并备份数据库。** MySQL 的 DDL 会自动提交。若之前通过 Hibernate 改动了结构，或曾中断迁移，先对照表结构核实已执行的部分。每份增量脚本只执行一次。
 
-找到当前库对应的起始版本，从该行开始依次执行到末尾。使用 `9680743` 全员群版本时从员工档案脚本开始。已执行 `upgrade-36c1cfe-mysql.sql` 的库只需添加通知时间索引。原有单聊消息和回执会保留。
+找到当前库对应的起始版本，从该行开始依次执行到末尾。使用 `9680743` 全员群版本时从员工档案脚本开始。已执行 `upgrade-36c1cfe-mysql.sql` 的库从通知时间索引开始。已升级通知时间索引的库只需执行任务协作脚本。原有单聊消息和回执会保留。
 
 | 起始版本与脚本 | 主要变更 |
 | --- | --- |
@@ -158,6 +158,7 @@ mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
 | [9680743 通知与办理](upgrade-9680743-notifications-mysql.sql) | 业务来源、审批任务编号、会议室版本、采购和用印待办索引 |
 | [36c1cfe](upgrade-36c1cfe-mysql.sql) | 安全设置。聊天水印默认开启，保留已保存的开关 |
 | [11ed0fa 通知时间索引](upgrade-notification-timeline-mysql.sql) | 按接收人、创建时间、主键查询全部通知，保留原有的已读筛选索引 |
+| [8c75814 任务协作](upgrade-8c75814-mysql.sql) | 支持待验收状态，添加验收选项、协作人及子任务表，既有任务保持原状态 |
 
 ```bash
 # 仅从 53c837f 升级时需要执行首行，其他版本从对应文件名所在行开始
@@ -174,13 +175,16 @@ mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-9680743-employees-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-9680743-notifications-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-36c1cfe-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-notification-timeline-mysql.sql
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-8c75814-mysql.sql
 ```
 
 升级后首次启动时，应用以每批 100 条补录可识别的通知来源与办理状态。无法还原具体审批任务的旧提醒按申请和接收人处理。缺少或损坏的历史明细仍可查阅，需先核实才能办理。建议升级前先用备份在隔离环境试跑。
 
 从 `53c837f` 升级时，系统按升级时可用的姓名、工号、部门和岗位补录一次申请人档案，无法还原更早的人员变更。旧记录缺失的凭证、办理结果和节点激活时间保留为空。请核对部门负责人和代理经理，特别是原来依赖跨部门代审的部门。存量演示账号不会自动删除，正式启用前请核对并停用。
 
-H2 演示库首次升级前请备份 `data` 目录。默认 `ddl-auto=update` 下，应用会自动扩展审批状态枚举，无需执行 MySQL 脚本。
+任务协作脚本适用于带有 `ck_work_state` 检查约束的原始 MySQL 任务表。若约束名不同，请先查阅 `SHOW CREATE TABLE work_tasks` 并核对后再执行。旧任务的 `review_required` 留空，仍按直接完成处理。版本回退时请恢复升级前快照，旧应用无法处理待验收中的任务。
+
+H2 演示库首次升级前请备份 `data` 目录。默认 `ddl-auto=update` 下，应用会自动扩展审批状态枚举并补充验收字段、协作人与子任务表，无需执行 MySQL 脚本。
 
 ### 连接与初始化
 

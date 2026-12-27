@@ -87,6 +87,7 @@ public class TodoController {
                          @ModelAttribute("view") View view, RedirectAttributes flash) {
         try {
             if ("task".equals(source) && "complete".equals(operation)) {
+                if (!todos.canCompleteDirectly(user.getId(), id)) throw new BusinessException("请在任务详情中核对当前进度");
                 tasks.change(user.getId(), id, revision, "complete", "", null);
                 flash.addFlashAttribute("success", "任务已完成");
             } else if ("invitation".equals(source)) {

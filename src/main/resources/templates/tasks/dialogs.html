@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<th:block th:fragment="header(label)">
+    <header>
+        <h2 class="panel-title" th:text="${label}"></h2>
+        <button type="button" class="btn-icon" data-dismiss-task aria-label="关闭">
+            <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#x"></use></svg>
+        </button>
+    </header>
+    <input type="hidden" name="revision" th:value="${task.revision}">
+</th:block>
+<footer th:fragment="buttons(operation,label)" class="work-buttons">
+    <button class="btn btn-secondary" type="button" data-dismiss-task>取消</button>
+    <button class="btn btn-primary" type="submit" name="operation" th:value="${operation}"
+            th:unless="${stale == true}" th:text="${label}"></button>
+    <a class="btn btn-primary" th:if="${stale == true}" th:href="${path}">打开最新版本</a>
+</footer>
+<th:block th:fragment="dialogs">
+    <dialog th:if="${detail.creator and task.editable}" id="taskEditor" class="work-dialog" aria-label="编辑任务">
+        <form th:action="${path}" method="post" th:object="${form}">
+            <th:block th:replace="~{tasks/dialogs :: header('编辑任务')}"></th:block>
+            <div class="work-dialog-body">
+                <p class="field-error" role="alert" th:if="${openDialog == 'taskEditor'}"
+                   th:text="${stale == true ? '任务已有变更，请先复制本次修改，再打开最新版本。' : dialogError}"></p>
+                <th:block th:replace="~{tasks/fields :: editor}"></th:block>
+            </div>
+            <footer th:replace="~{tasks/dialogs :: buttons('update','保存修改')}"></footer>
+        </form>
+    </dialog>
+    <dialog th:if="${task.editable and (detail.creator or detail.mine)}" id="subtaskEditor"
+            class="work-dialog work-compact" aria-label="添加子任务" th:attr="data-default-owner=${task.assignee.id}">
+        <form th:action="${path}" method="post">
+            <input type="hidden" name="subtaskId" th:value="${subtaskDraft?.subtaskId}">
+            <th:block th:replace="~{tasks/dialogs :: header('添加子任务')}"></th:block>
+            <div class="work-dialog-body">
+                <p class="field-error" role="alert" th:if="${openDialog == 'subtaskEditor'}" th:text="${dialogError}"></p>
+                <div class="form-field">
+                    <label for="subtaskTitle">子任务名称 <span class="required-mark">*</span></label>
+                    <input type="text" id="subtaskTitle" name="subtaskTitle" required maxlength="120" th:value="${subtaskDraft?.subtaskTitle}">
+                </div>
+                <div class="form-field">
+                    <label for="subtaskAssigneeId">负责人 <span class="required-mark">*</span></label>
+                    <select id="subtaskAssigneeId" name="subtaskAssigneeId" required>
+                        <option th:each="p : ${detail.members}" th:value="${p.id}" th:text="|${p.name} · ${p.employeeNo}|"
+                                th:selected="${p.id == (subtaskDraft?.subtaskAssigneeId ?: task.assignee.id)}"></option>
+                    </select>
+                </div>
+            </div>
+            <footer th:replace="~{tasks/dialogs :: buttons('addSubtask','添加')}"></footer>
+        </form>
+    </dialog>
+    <th:block th:if="${task.editable and detail.mine and task.reviewRequired}">
+        <dialog th:replace="~{tasks/dialogs :: decision('submitReview','提交验收','完成说明','complete',false)}"></dialog>
+    </th:block>
+    <th:block th:if="${task.review and detail.creator}">
+        <dialog th:replace="~{tasks/dialogs :: decision('returnTask','退回修改','退回原因','return',true)}"></dialog>
+    </th:block>
+</th:block>
+<dialog th:fragment="decision(id,label,caption,operation,mandatory)" class="work-dialog work-compact"
+        th:id="${id}" th:aria-label="${label}">
+    <form th:action="${path}" method="post">
+        <th:block th:replace="~{tasks/dialogs :: header(${label})}"></th:block>
+        <div class="work-dialog-body">
+            <p class="field-error" role="alert" th:if="${openDialog == id}" th:text="${dialogError}"></p>
+            <div class="form-field">
+                <label th:for="|${id}Note|"><span th:text="${caption}"></span>
+                    <span th:if="${mandatory}" class="required-mark">*</span></label>
+                <textarea th:id="|${id}Note|" name="note" rows="4" maxlength="1000" th:required="${mandatory}"
+                          th:placeholder="${mandatory ? '请说明需要补充或修改的内容' : '补充交付结果或文档链接（选填）'}"
+                          th:text="${decisionDraft}"></textarea>
+            </div>
+        </div>
+        <footer th:replace="~{tasks/dialogs :: buttons(${operation},${label})}"></footer>
+    </form>
+</dialog>
+</body>
+</html>

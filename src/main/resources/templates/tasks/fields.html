@@ -1,12 +1,33 @@
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <body>
-<th:block th:fragment="assignment">
+<th:block th:fragment="editor">
     <div class="form-field">
+        <label for="title">任务名称 <span class="required-mark">*</span></label>
+        <input type="text" th:field="*{title}" maxlength="120" required>
+    </div>
+    <div class="form-field">
+        <label for="details">任务说明</label>
+        <textarea th:field="*{details}" rows="3" maxlength="2000" placeholder="补充交付要求或验收方式"></textarea>
+    </div>
+    <div class="form-field" th:if="${form.applicationId == null}">
         <label for="assigneeId">负责人 <span class="required-mark">*</span></label>
         <select th:field="*{assigneeId}" th:attr="data-directory=${people.hasNext() ? 'single' : null}" required>
             <option th:each="p : ${people}" th:value="${p.id}"
+                    th:if="${origin.allowed == null or origin.allowed.contains(p.id) or (task != null and p.id == task.assignee.id)}"
                     th:text="|${p.name} · ${p.unit} · ${p.code}${p.id == loginUser.id ? '（我）' : ''}|"></option>
+        </select>
+        <p class="field-hint" th:if="${task != null}" id="transferHint" th:attr="data-assignee=${task.assignee.id}"
+           role="status" hidden>新负责人可查看全部进展，任务将回到待开始状态。</p>
+    </div>
+    <input th:if="${form.applicationId != null}" type="hidden" th:field="*{assigneeId}">
+    <div class="form-field work-collaborators" th:if="${origin.allowed == null or origin.allowed.size() > 2 or (detail != null and !detail.collaborators.empty)}">
+        <label for="collaboratorIds">协作人</label>
+        <select id="collaboratorIds" th:field="*{collaboratorIds}" multiple data-limit="20"
+                th:attr="data-directory=${people.hasNext() ? 'multiple' : null}">
+            <option th:each="p : ${people}" th:if="${p.id != loginUser.id and (origin.allowed == null or origin.allowed.contains(p.id)
+                    or (task != null and p.id != task.assignee.id))}" th:value="${p.id}"
+                    th:text="|${p.name} · ${p.unit} · ${p.code}|"></option>
         </select>
     </div>
     <div class="request-period">
@@ -17,6 +38,11 @@
         </div>
         <p class="field-hint" id="duration">北京时间</p>
     </div>
+    <label th:if="${form.applicationId == null}" class="work-review-option" th:attr="data-creator=${loginUser.id}"
+           th:hidden="${form.assigneeId == loginUser.id}">
+        <input type="checkbox" th:field="*{reviewRequired}">
+        <span>负责人提交后由我验收</span>
+    </label>
 </th:block>
 </body>
 </html>

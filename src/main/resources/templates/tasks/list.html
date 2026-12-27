@@ -10,23 +10,42 @@
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
             <div class="page-head">
                 <h1 class="page-title">任务中心</h1>
-                <a class="btn btn-primary" th:href="@{/tasks/new}"><svg class="icon-sm"><use href="/icons.svg#plus"></use></svg>新建任务</a>
+                <a class="btn btn-primary" th:href="@{${selection.newPath()}}"><svg class="icon-sm"><use href="/icons.svg#plus"></use></svg>新建任务</a>
             </div>
-            <section class="panel work-list" th:with="scope=${selection.scope},state=${selection.state},due=${selection.due},keyword=${selection.keyword}">
-                <nav class="work-tabs" aria-label="任务范围">
-                    <a th:href="@{/tasks(scope='mine',state=${state},due=${due},keyword=${keyword})}"
-                       th:attr="aria-current=${scope == 'mine' ? 'page' : null}">我负责的</a>
-                    <a th:href="@{/tasks(scope='created',state=${state},due=${due},keyword=${keyword})}"
-                       th:attr="aria-current=${scope == 'created' ? 'page' : null}">我创建的</a>
-                    <span class="work-count" th:text="|共 ${items.totalElements} 项|"></span>
-                    <a class="work-clear" th:if="${selection.filtered()}" th:href="@{/tasks(scope=${scope})}">重置</a>
-                </nav>
+            <section class="work-list" th:classappend="${selection.board()} ? 'work-board' : 'panel'"
+                     th:with="scope=${selection.scope},state=${selection.state},due=${selection.due},
+                              keyword=${selection.keyword},kanban=${selection.board()},mode=${kanban ? 'board' : null}">
+                <header class="work-views">
+                    <nav class="work-tabs" aria-label="任务范围">
+                        <a th:href="@{/tasks(scope='mine',state=${state},due=${due},keyword=${keyword},view=${mode})}"
+                           th:attr="aria-current=${scope == 'mine' ? 'page' : null}">我负责的</a>
+                        <a th:href="@{/tasks(scope='created',state=${state},due=${due},keyword=${keyword},view=${mode})}"
+                           th:attr="aria-current=${scope == 'created' ? 'page' : null}">我创建的</a>
+                        <a th:href="@{/tasks(scope='collaborating',state=${state},due=${due},keyword=${keyword},view=${mode})}"
+                           th:attr="aria-current=${scope == 'collaborating' ? 'page' : null}">我协作的</a>
+                    </nav>
+                    <nav class="segmented task-view-switch" aria-label="任务视图">
+                        <a th:href="@{/tasks(scope=${scope},state=${state},due=${due},keyword=${keyword})}"
+                           th:classappend="${!kanban} ? 'active'" th:attr="aria-current=${!kanban ? 'page' : null}">
+                            <svg aria-hidden="true" class="icon-sm"><use href="/icons.svg#menu"></use></svg>列表
+                        </a>
+                        <a th:href="@{/tasks(scope=${scope},state=${state},due=${due},keyword=${keyword},view='board')}"
+                           th:classappend="${kanban} ? 'active'" th:attr="aria-current=${kanban ? 'page' : null}">
+                            <svg aria-hidden="true" viewBox="0 0 16 16" class="icon-sm" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+                                <rect x="1.5" y="2" width="13" height="12" rx="2"/><path d="M5.8 2v12M10.2 2v12"/>
+                            </svg>看板
+                        </a>
+                    </nav>
+                </header>
                 <div class="work-tools">
-                    <nav aria-label="任务状态">
+                    <nav th:unless="${kanban}" aria-label="任务状态">
                         <a th:each="f : ${filters}" th:href="@{/tasks(scope=${scope},state=${f.key},due=${due},keyword=${keyword})}"
                            th:attr="aria-current=${f.key == state ? 'page' : null}" th:text="${f.label}"></a>
                     </nav>
+                    <span class="work-count" th:text="|共 ${total} 项|"></span>
+                    <a class="work-clear panel-link" th:if="${selection.filtered()}" th:href="@{/tasks(scope=${scope},view=${mode})}">重置</a>
                     <form method="get" th:action="@{/tasks}" role="search">
+                        <input th:if="${kanban}" type="hidden" name="view" value="board">
                         <input type="hidden" name="scope" th:value="${scope}">
                         <input type="hidden" name="state" th:value="${state}">
                         <div class="filter-field">
@@ -34,7 +53,7 @@
                                 <option value="all" th:selected="${due == 'all'}">全部期限</option>
                                 <option value="today" th:selected="${due == 'today'}">今天截止</option>
                                 <option value="week" th:selected="${due == 'week'}">未来七天</option>
-                                <option value="late" th:if="${state != 'done' and state != 'cancelled'}" th:selected="${due == 'late'}">已逾期</option>
+                                <option value="late" th:if="${kanban or (state != 'done' and state != 'cancelled')}" th:selected="${due == 'late'}">已逾期</option>
                             </select>
                         </div>
                         <div class="work-search">
@@ -45,6 +64,10 @@
                 </div>
                 <p class="work-interval" th:if="${due == 'week'}"
                    th:text="|${#temporals.format(today,'M 月 d 日')} 至 ${#temporals.format(today.plusDays(6),'M 月 d 日')} 截止，含今天|"></p>
+                <th:block th:if="${kanban}">
+                    <section th:replace="~{tasks/board :: board}"></section>
+                </th:block>
+                <th:block th:unless="${kanban}">
                 <div class="work-row work-head" th:unless="${items.empty}">
                     <span>任务名称</span><span>负责人</span><span>创建人</span><span>状态</span><span>截止时间 ↑</span>
                 </div>
@@ -63,7 +86,7 @@
                 <div class="empty-state" th:if="${items.empty}">
                     <h3 th:text="${selection.filtered() ? '没有符合筛选条件的任务' : '暂无未完成任务'}"></h3>
                     <a th:if="${selection.filtered()}" th:href="@{/tasks(scope=${scope})}" class="panel-link">清除筛选</a>
-                    <a th:unless="${selection.filtered()}" th:href="@{/tasks/new}" class="panel-link">新建任务</a>
+                    <a th:unless="${selection.filtered()}" th:href="@{${selection.newPath()}}" class="panel-link">新建任务</a>
                 </div>
                 <nav class="pagination" aria-label="任务分页" th:if="${items.totalPages > 1}">
                     <span class="page-info" th:text="|第 ${items.number + 1} / ${items.totalPages} 页|"></span>
@@ -73,11 +96,13 @@
                            th:href="@{/tasks(scope=${scope},state=${state},due=${due},keyword=${keyword},page=${i})}"></a>
                     </div>
                 </nav>
+                </th:block>
             </section>
         </main>
     </div>
 </div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:if="${selection.board()}" th:src="@{/js/task-board.js}"></script>
 <script th:src="@{/js/tasks.js}"></script>
 </body>
 </html>

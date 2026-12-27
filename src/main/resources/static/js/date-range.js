@@ -65,7 +65,9 @@ FlowPage.register('date-range', ({signal, cleanup}) => {
         const days = [...'日一二三四五六'];
         const months = Array.from({ length: 12 }, (_, i) => (i + 1) + '月');
         const localDay = iso => iso && new Date(iso + 'T00:00:00');
+        const dialog = input.closest('dialog.work-dialog');
         const dp = new AirDatepicker(picker, {
+            ...(dialog && {container: dialog}),
             locale: {
                 days: days.map(d => '星期' + d), daysShort: days, daysMin: days,
                 months, monthsShort: months, firstDay: 1, today: '今天', clear: '清空',
@@ -80,8 +82,8 @@ FlowPage.register('date-range', ({signal, cleanup}) => {
                 const height = $datepicker.offsetHeight;
                 const above = innerHeight - anchor.bottom < height + 12 && anchor.top > height + 12;
                 const y = above ? anchor.top - height - 6 : Math.min(anchor.bottom + 6, innerHeight - height - 8);
-                $datepicker.style.left = scrollX + x + 'px';
-                $datepicker.style.top = scrollY + Math.max(8, y) + 'px';
+                $datepicker.style.left = (dialog ? 0 : scrollX) + x + 'px';
+                $datepicker.style.top = (dialog ? 0 : scrollY) + Math.max(8, y) + 'px';
             },
             onShow() { picker.setAttribute('aria-expanded', 'true'); },
             onHide() { picker.setAttribute('aria-expanded', 'false'); },
@@ -92,6 +94,11 @@ FlowPage.register('date-range', ({signal, cleanup}) => {
             }
         });
 
+        if (dialog) {
+            const hide = () => { if (dp.visible) dp.hide(); };
+            dialog.addEventListener('close', hide);
+            dialog.querySelector('.work-dialog-body')?.addEventListener('scroll', hide, {passive: true});
+        }
         cleanup(() => dp.destroy());
         function open() {
             picker.focus({ preventScroll: true });

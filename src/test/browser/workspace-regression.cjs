@@ -97,12 +97,12 @@ async function work(owner, manager) {
     assert.ok(await owner.locator(box).evaluate(node => node.readOnly));
     assert.equal(await owner.locator('button[value=comment]').count(), 0);
     await owner.click('button[value=reopen]');
-    await owner.locator('button[value=assign]').waitFor({state: 'attached'});
+    await owner.locator('button[value=update]').waitFor({state: 'attached'});
     await manager.reload();
     await manager.fill(box, '旧负责人未发送的文字');
-    await owner.click('.work-adjust summary');
-    await select(owner, '.work-adjust #assigneeId', '王芳');
-    await owner.click('button[value=assign]');
+    await owner.click('[data-task-dialog="taskEditor"]');
+    await select(owner, '#taskEditor #assigneeId', '王芳');
+    await owner.click('button[value=update]');
     await owner.locator('.work-meta').filter({hasText: '王芳'}).waitFor();
     await manager.click('button[value=comment]');
     await manager.locator('.work-detail').waitFor({state: 'detached'});

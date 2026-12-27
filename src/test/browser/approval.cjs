@@ -678,18 +678,17 @@ async function checkDailyWork(owner, manager, admin) {
 
     await owner.goto('/tasks?scope=created&state=open&due=week&keyword=' + encodeURIComponent(key));
     await owner.locator('a.work-row').filter({hasText: subject}).click();
-    await owner.click('.work-adjust summary');
+    await owner.click('[data-task-dialog="taskEditor"]');
     const transferHint = owner.locator('#transferHint');
     assert.ok(await transferHint.isHidden());
-    const assignee = owner.locator('.work-adjust #assigneeId');
+    const assignee = owner.locator('#taskEditor #assigneeId');
     const originalAssignee = await assignee.inputValue();
     await assignee.evaluate(el => el.tomselect.setValue([...el.options].find(o => o.value && o.value !== el.value).value));
     assert.ok(await transferHint.isVisible());
     await assignee.evaluate((el, previous) => el.tomselect.setValue(previous), originalAssignee);
     assert.ok(await transferHint.isHidden());
-    await owner.click('.work-edit summary');
     await owner.fill('#details', '请确认联调时间，补齐验收文档。');
-    await owner.click('button[value=edit]');
+    await owner.click('button[value=update]');
     await owner.locator('.work-text').filter({hasText: '补齐验收文档'}).waitFor();
     await owner.click('.back-link');
     await owner.waitForURL(url => url.pathname === '/tasks');

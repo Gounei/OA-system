@@ -44,19 +44,38 @@ public class WorkTaskSources {
 
     public Editor editor(Long actor, WorkTaskForm form) {
         Origin origin = verify(actor, form.getMeetingId(), form.getMessageId(), form.getApplicationId(), false);
-        return new Editor(origin, choices(origin, origin.allowed() == null ? form.getAssigneeId() : null));
+        return new Editor(origin, choices(origin, form.getAssigneeId(), form.getCollaboratorIds()));
     }
 
-    Slice<EmployeeChoice> choices(Origin origin, Long current) {
+    public Slice<EmployeeChoice> choices(Origin origin, Long current, List<Long> collaborators) {
+        return choices(origin, current, collaborators, false);
+    }
+
+    Slice<EmployeeChoice> existingChoices(Origin origin, WorkTask task) {
+        return choices(origin, task.getAssignee().getId(),
+                task.getCollaborators().stream().map(Employee::getId).toList(), true);
+    }
+
+    private Slice<EmployeeChoice> choices(Origin origin, Long current, List<Long> collaborators, boolean saved) {
         if (origin.allowed() != null) {
-            // 只有已保存的负责人能在退出会议后继续回显，不能凭表单参数扩大候选范围。
+            // 仅补齐已保存的成员。离会后可保留或移出原任务，不能凭表单参数扩大候选范围。
             var allowed = new HashSet<>(origin.allowed());
-            if (current != null) allowed.add(current);
+            if (saved) {
+                allowed.add(current);
+                allowed.addAll(collaborators);
+            }
             return new SliceImpl<>(employees.choicesFor(allowed));
         }
         var page = employees.firstChoices();
-        if (current == null || !page.hasNext() || page.stream().anyMatch(p -> current.equals(p.id()))) return page;
-        var choices = new ArrayList<>(employees.choicesFor(List.of(current)));
+        if (!page.hasNext()) return page;
+        // 远程检索选中的负责人和协作人可能在后续页，回显时一次补齐。
+        var extra = new HashSet<Long>();
+        if (current != null) extra.add(current);
+        if (collaborators != null) collaborators.stream().filter(Objects::nonNull)
+                .limit(WorkTaskForm.MAX_COLLABORATORS).forEach(extra::add);
+        page.forEach(item -> extra.remove(item.id()));
+        if (extra.isEmpty()) return page;
+        var choices = new ArrayList<>(employees.choicesFor(extra));
         choices.addAll(page.getContent());
         return new SliceImpl<>(choices, page.getPageable(), true);
     }

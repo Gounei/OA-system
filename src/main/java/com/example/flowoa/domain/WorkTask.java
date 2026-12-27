@@ -1,6 +1,8 @@
 package com.example.flowoa.domain;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 import jakarta.persistence.*;
 
@@ -34,6 +36,15 @@ public class WorkTask {
     private LocalDateTime updatedAt;
     @Column(length = 12, nullable = false)
     private String status;
+    // 旧任务没有验收配置。允许空列，兼容已有文件库的增量升级。
+    @Column(name = "review_required")
+    private Boolean reviewRequired;
+    @ManyToMany
+    @JoinTable(name = "work_task_collaborators",
+            joinColumns = @JoinColumn(name = "task_id"),
+            inverseJoinColumns = @JoinColumn(name = "employee_id"),
+            indexes = @Index(columnList = "employee_id,task_id"))
+    private Set<Employee> collaborators = new LinkedHashSet<>();
     private Long meetingId;
     private Long messageId;
     private Long applicationId;
@@ -78,13 +89,19 @@ public class WorkTask {
     public Long getApplicationId() { return applicationId; }
     public void setApplicationId(Long applicationId) { this.applicationId = applicationId; }
 
-    public boolean isActive() { return "OPEN".equals(status) || "DOING".equals(status); }
+    public boolean isReviewRequired() { return Boolean.TRUE.equals(reviewRequired); }
+    public void setReviewRequired(boolean reviewRequired) { this.reviewRequired = reviewRequired; }
+    public Set<Employee> getCollaborators() { return collaborators; }
+    public boolean isReview() { return "REVIEW".equals(status); }
+    public boolean isEditable() { return "OPEN".equals(status) || "DOING".equals(status); }
+    public boolean isActive() { return isEditable() || isReview(); }
     public boolean isOverdue() { return isActive() && dueAt.isBefore(LocalDateTime.now()); }
     public String getStatusLabel() { return label(status); }
     public static String label(String status) {
         return switch (status) {
             case "OPEN" -> "待开始";
             case "DOING" -> "进行中";
+            case "REVIEW" -> "待验收";
             case "DONE" -> "已完成";
             case "CANCELLED" -> "已取消";
             default -> throw new IllegalStateException(status);

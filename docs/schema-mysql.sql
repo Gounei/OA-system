@@ -462,6 +462,7 @@ CREATE TABLE IF NOT EXISTS work_tasks (
     created_at DATETIME(6) NOT NULL,
     updated_at DATETIME(6) NOT NULL,
     status VARCHAR(12) NOT NULL,
+    review_required BIT(1) NULL DEFAULT NULL,
     meeting_id BIGINT,
     message_id BIGINT,
     application_id BIGINT,
@@ -472,9 +473,31 @@ CREATE TABLE IF NOT EXISTS work_tasks (
     INDEX ix_meeting_work (meeting_id),
     CONSTRAINT fk_work_creator FOREIGN KEY (creator_id) REFERENCES employees(id),
     CONSTRAINT fk_work_owner FOREIGN KEY (assignee_id) REFERENCES employees(id),
-    CONSTRAINT ck_work_state CHECK (status IN ('OPEN', 'DOING', 'DONE', 'CANCELLED')),
+    CONSTRAINT ck_work_task_status CHECK (status IN ('OPEN', 'DOING', 'REVIEW', 'DONE', 'CANCELLED')),
     CONSTRAINT ck_work_origin CHECK ((meeting_id IS NOT NULL) + (message_id IS NOT NULL) +
                                       (application_id IS NOT NULL) <= 1)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS work_task_collaborators (
+    task_id BIGINT NOT NULL,
+    employee_id BIGINT NOT NULL,
+    PRIMARY KEY (task_id, employee_id),
+    INDEX idx_work_collaborator_employee (employee_id, task_id),
+    CONSTRAINT fk_work_collaborator_task FOREIGN KEY (task_id) REFERENCES work_tasks(id),
+    CONSTRAINT fk_work_collaborator_employee FOREIGN KEY (employee_id) REFERENCES employees(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS work_subtasks (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    task_id BIGINT NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    assignee_id BIGINT NOT NULL,
+    done BIT(1) NOT NULL DEFAULT b'0',
+    PRIMARY KEY (id),
+    INDEX idx_work_subtasks_task (task_id, id),
+    INDEX idx_work_subtasks_assignee (assignee_id, task_id),
+    CONSTRAINT fk_work_subtask_task FOREIGN KEY (task_id) REFERENCES work_tasks(id),
+    CONSTRAINT fk_work_subtask_assignee FOREIGN KEY (assignee_id) REFERENCES employees(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS work_task_logs (

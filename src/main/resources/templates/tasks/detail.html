@@ -8,30 +8,52 @@
         <header th:replace="~{fragments/layout :: topbar('任务中心')}"></header>
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
-            <div class="work-sheet">
-                <a class="back-link" th:href="${selection.listPage != null} ? @{${selection.listPath()}} :
-                   @{/tasks(scope=${detail.mine ? 'mine' : 'created'},state=${task.active ? 'active' : #strings.toLowerCase(task.status)})}">
+            <div class="work-sheet task-record" th:with="path=@{${selection.detailPath(task.id)}},
+                 scope=${detail.mine ? 'mine' : (detail.creator ? 'created' : 'collaborating')},
+                 mayPlan=${task.editable and (detail.creator or detail.mine)},
+                 remaining=${detail.subtasks.size() - detail.completedCount}"
+                 th:attr="data-dialog=${openDialog}">
+                <a class="back-link" th:href="${selection.listPage != null or selection.board()} ? @{${selection.listPath()}} :
+                   @{/tasks(scope=${scope},state=${task.active ? 'active' : #strings.toLowerCase(task.status)})}">
                     <svg class="icon-sm"><use href="/icons.svg#arrow-left"></use></svg>返回任务中心
                 </a>
-                <div class="panel work-detail" th:with="path=@{${selection.detailPath(task.id)}}">
+                <div class="panel work-detail">
                     <section class="work-summary">
                         <div class="work-from">
                             <span class="work-state" th:attr="data-state=${task.status}" th:text="${task.statusLabel}"></span>
-                            <a class="panel-link" th:if="${detail.origin.url != null}" th:href="${detail.origin.url}" th:text="${detail.origin.label}"></a>
+                            <a class="panel-link" th:if="${origin.url != null}" th:href="${origin.url}" th:text="${origin.label}"></a>
+                            <button th:if="${detail.creator and task.editable}" type="button" class="btn btn-ghost btn-sm"
+                                    data-task-dialog="taskEditor" aria-haspopup="dialog">
+                                <svg class="icon-sm"><use href="/icons.svg#edit"></use></svg>编辑任务
+                            </button>
                         </div>
                         <h1 class="page-title" th:text="${task.title}"></h1>
-                        <div class="work-meta">
-                            <span th:text="|负责人　${task.assignee.fullName}|"></span>
-                            <time th:classappend="${task.overdue} ? 'late'"
-                                  th:text="|${task.overdue ? '已逾期' : '截止'}　${#temporals.format(task.dueAt,'yyyy-MM-dd HH:mm')}|"></time>
-                            <span th:text="|${task.creator.fullName} 创建|"></span>
-                        </div>
+                        <dl class="work-meta">
+                            <div><dt>负责人</dt><dd th:text="${task.assignee.fullName}"></dd></div>
+                            <div><dt>截止时间</dt><dd><time th:classappend="${task.overdue} ? 'late'"
+                                  th:datetime="${task.dueAt}" th:text="|${#temporals.format(task.dueAt,'yyyy-MM-dd HH:mm')}${task.overdue ? ' · 已逾期' : ''}|"></time></dd></div>
+                            <div><dt>创建人</dt><dd th:text="${task.creator.fullName}"></dd></div>
+                            <div th:if="${task.reviewRequired}"><dt>验收人</dt><dd th:text="${task.creator.fullName}"></dd></div>
+                            <div class="work-people" th:unless="${detail.collaborators.empty}"><dt>协作人</dt><dd>
+                                <th:block th:each="p,it : ${detail.collaborators}"><span th:text="${p.name}" th:title="${p.employeeNo}"></span><th:block th:unless="${it.last}">、</th:block></th:block>
+                            </dd></div>
+                        </dl>
                         <p class="work-text" th:unless="${#strings.isEmpty(task.details)}" th:text="${task.details}"></p>
-                        <div class="work-actions" th:if="${detail.creator or (detail.mine and task.active)}">
-                            <form th:action="${path}" method="post" th:if="${detail.mine and task.active}">
+                        <div class="work-actions" th:if="${detail.creator or (detail.mine and task.editable)}">
+                            <form th:action="${path}" method="post" th:if="${detail.mine and task.editable}">
                                 <input type="hidden" name="revision" th:value="${task.revision}">
                                 <button class="btn btn-primary" type="submit" name="operation" value="start" th:if="${task.status == 'OPEN'}">开始任务</button>
-                                <button class="btn" th:classappend="${task.status == 'OPEN' ? 'btn-secondary' : 'btn-primary'}" type="submit" name="operation" value="complete">完成任务</button>
+                                <button class="btn" th:classappend="${task.status == 'OPEN' ? 'btn-secondary' : 'btn-primary'}"
+                                        th:disabled="${remaining > 0}" th:attr="aria-describedby=${remaining > 0 ? 'workRemaining' : null}"
+                                        th:if="${!task.reviewRequired}" type="submit" name="operation" value="complete">完成任务</button>
+                                <button class="btn" th:classappend="${task.status == 'OPEN' ? 'btn-secondary' : 'btn-primary'}"
+                                        th:disabled="${remaining > 0}" th:attr="aria-describedby=${remaining > 0 ? 'workRemaining' : null}"
+                                        type="button" th:if="${task.reviewRequired}" data-task-dialog="submitReview" aria-haspopup="dialog">提交验收</button>
+                            </form>
+                            <form th:action="${path}" method="post" th:if="${detail.creator and task.review}">
+                                <input type="hidden" name="revision" th:value="${task.revision}">
+                                <button class="btn btn-primary" type="submit" name="operation" value="accept">验收通过</button>
+                                <button class="btn btn-secondary" type="button" data-task-dialog="returnTask" aria-haspopup="dialog">退回修改</button>
                             </form>
                             <form th:action="${path}" method="post" th:if="${detail.creator and task.active}" data-action="取消任务" data-confirm="取消后，任务将从待办和日历中移除。">
                                 <input type="hidden" name="revision" th:value="${task.revision}">
@@ -42,84 +64,71 @@
                                 <button class="btn btn-secondary" type="submit" name="operation" value="reopen">重新打开</button>
                             </form>
                         </div>
-                        <details class="work-setting work-edit" name="settings" th:if="${detail.creator and task.active}" th:open="${editForm != null}">
-                            <summary>修改名称和说明</summary>
-                            <form th:action="${path}" method="post">
-                                <input type="hidden" name="revision" th:value="${task.revision}">
-                                <div class="form-field">
-                                    <label for="title">任务名称 <span class="required-mark">*</span></label>
-                                    <input id="title" type="text" name="title" maxlength="120" required
-                                           th:value="${editForm != null ? editForm.title : task.title}">
-                                </div>
-                                <div class="form-field">
-                                    <label for="details">任务说明</label>
-                                    <textarea id="details" name="details" rows="4" maxlength="2000"
-                                              th:text="${editForm != null ? editForm.details : task.details}"></textarea>
-                                </div>
-                                <p class="field-error" th:if="${stale == true}">任务已有变更，请先复制本次修改，再打开最新版本。</p>
-                                <button class="btn btn-primary btn-sm" name="operation" value="edit" type="submit" th:unless="${stale == true}">保存修改</button>
-                                <a class="btn btn-secondary btn-sm" th:href="${path}" th:text="${stale == true ? '打开最新版本' : '取消'}"></a>
-                            </form>
-                        </details>
-                        <details class="work-setting work-adjust" name="settings" th:if="${detail.creator and task.active}">
-                            <summary th:text="${task.applicationId == null ? '调整负责人或截止时间' : '调整截止时间'}"></summary>
-                            <form th:action="${path}" method="post" th:object="${form}">
-                                <input type="hidden" name="revision" th:value="${task.revision}">
-                                <th:block th:replace="~{tasks/fields :: assignment}"></th:block>
-                                <p class="field-hint" th:if="${task.applicationId == null}" id="transferHint"
-                                   th:attr="data-assignee=${task.assignee.id}" role="status" hidden>新负责人可查看全部进展，任务将回到待开始状态。</p>
-                                <button class="btn btn-primary btn-sm" name="operation" value="assign" type="submit">保存调整</button>
-                            </form>
-                        </details>
+                        <p class="field-hint" id="workRemaining" th:if="${detail.mine and task.editable and remaining > 0}"
+                           th:text="|还有 ${remaining} 项子任务未完成|"></p>
                     </section>
-                    <section class="task-flow" th:if="${!#lists.isEmpty(taskFlow)}" aria-labelledby="taskFlowTitle">
-                        <div class="flow-header">
-                            <h2 class="panel-title" id="taskFlowTitle">任务流转</h2>
-                            <div class="flow-controls" hidden>
-                                <button type="button" aria-label="查看较早节点" aria-controls="taskSteps">
-                                    <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#chevron-left"></use></svg>
+                    <section class="work-parts" th:if="${mayPlan or !detail.subtasks.empty}" aria-labelledby="partsTitle">
+                        <header>
+                            <h2 class="panel-title" id="partsTitle">子任务</h2>
+                            <th:block th:unless="${detail.subtasks.empty}">
+                                <span th:text="|${detail.completedCount}/${detail.subtasks.size()}|"></span>
+                                <progress aria-label="子任务进度" th:value="${detail.completedCount}" th:max="${detail.subtasks.size()}"></progress>
+                            </th:block>
+                            <button th:if="${mayPlan and detail.subtasks.size() < 100}" type="button" class="btn btn-ghost btn-sm"
+                                    data-task-dialog="subtaskEditor" aria-haspopup="dialog">
+                                <svg class="icon-sm"><use href="/icons.svg#plus"></use></svg>添加子任务
+                            </button>
+                        </header>
+                        <ul th:unless="${detail.subtasks.empty}">
+                            <li th:each="part : ${detail.subtasks}" th:classappend="${part.done} ? 'is-done'">
+                                <form th:action="${path}" method="post">
+                                    <input type="hidden" name="revision" th:value="${task.revision}">
+                                    <input type="hidden" name="subtaskId" th:value="${part.id}">
+                                    <button type="submit" name="operation" value="toggleSubtask" role="checkbox"
+                                            th:disabled="${!task.editable or !part.canToggle}" th:aria-checked="${part.done}"
+                                            th:aria-label="${part.title}">
+                                        <svg th:if="${part.done}" class="icon-sm"><use href="/icons.svg#check"></use></svg>
+                                    </button>
+                                </form>
+                                <span class="part-name" th:text="${part.title}"></span>
+                                <span class="part-owner" th:text="${part.assigneeName}"></span>
+                                <button th:if="${mayPlan and !part.done}" class="btn-icon" type="button" aria-haspopup="dialog"
+                                        data-task-dialog="subtaskEditor" th:aria-label="|编辑子任务 ${part.title}|"
+                                        th:attr="data-part=${part.id},data-owner=${part.assigneeId}">
+                                    <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#edit"></use></svg>
                                 </button>
-                                <button type="button" aria-label="查看较新节点" aria-controls="taskSteps">
-                                    <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#chevron-right"></use></svg>
-                                </button>
-                            </div>
-                        </div>
-                        <ol id="taskSteps" aria-label="按操作时间排列">
-                            <li th:each="step,it : ${taskFlow}" th:attr="data-kind=${step.kind}"
-                                th:with="last=${it.last and !task.active}">
-                                <button type="button" aria-controls="stepInfo" aria-expanded="false"
-                                        th:attr="aria-current=${last ? 'step' : null}">
-                                    <span class="flow-point" aria-hidden="true">
-                                        <svg th:if="${step.kind == 'complete' or step.kind == 'cancel'}" class="icon-sm">
-                                            <use th:href="${step.kind == 'complete' ? '/icons.svg#check' : '/icons.svg#x'}"></use>
-                                        </svg>
-                                    </span>
-                                    <strong th:text="${step.label}"></strong>
-                                    <span class="flow-person" th:text="${step.kind == 'transfer' and !#strings.isEmpty(step.note) ? step.note : step.actorName}"></span>
-                                    <time th:datetime="${step.createdAt}" th:text="${@fmt.smartTime(step.createdAt)}"></time>
-                                </button>
-                                <template>
-                                    <span th:text="|${step.actorName} · ${step.label}|"></span>
-                                    <time th:datetime="${step.createdAt}" th:text="${#temporals.format(step.createdAt,'yyyy-MM-dd HH:mm')}"></time>
-                                    <p th:unless="${#strings.isEmpty(step.note)}" th:text="${step.note}"></p>
-                                </template>
+                                <form th:if="${mayPlan}" th:action="${path}" method="post" data-action="删除子任务" data-confirm="删除后无法恢复，确认删除这项子任务？">
+                                    <input type="hidden" name="revision" th:value="${task.revision}">
+                                    <input type="hidden" name="subtaskId" th:value="${part.id}">
+                                    <button type="submit" class="btn-icon" name="operation" value="deleteSubtask" th:aria-label="|删除子任务 ${part.title}|">
+                                        <svg class="icon-sm"><use href="/icons.svg#trash"></use></svg>
+                                    </button>
+                                </form>
                             </li>
-                            <li th:if="${task.active}" data-kind="current" aria-current="step">
-                                <span class="flow-point" aria-hidden="true"></span>
-                                <strong th:text="${task.statusLabel}"></strong>
-                                <span class="flow-person" th:text="${task.assignee.fullName}"></span>
-                                <time th:datetime="${task.dueAt}" th:classappend="${task.overdue} ? 'late'"
-                                      th:text="|${#temporals.format(task.dueAt,'MM-dd HH:mm')} 截止|"></time>
+                        </ul>
+                    </section>
+                    <aside class="task-flow" th:unless="${flowHistory.empty}" aria-labelledby="taskFlowTitle">
+                        <h2 class="panel-title" id="taskFlowTitle">任务流转</h2>
+                        <ol id="taskSteps" aria-label="从最近的操作开始">
+                            <li th:each="step,it : ${flowHistory}" th:attr="data-kind=${step.kind},aria-current=${it.first ? 'step' : null}">
+                                <div class="step-heading">
+                                    <strong th:text="${step.label}"></strong>
+                                    <time th:datetime="${step.createdAt}" th:title="${#temporals.format(step.createdAt,'yyyy-MM-dd HH:mm')}"
+                                          th:text="${@fmt.smartTime(step.createdAt)}"></time>
+                                </div>
+                                <span th:text="${step.actorName}"></span>
+                                <p class="work-text" th:if="${!#strings.isEmpty(step.note) and step.kind != 'create'}" th:text="${step.note}"></p>
                             </li>
                         </ol>
-                        <div id="stepInfo" role="status" hidden></div>
-                    </section>
+                        <button type="button" class="panel-link" aria-controls="taskSteps" aria-expanded="false"
+                                id="moreSteps" hidden th:if="${flowHistory.size() > 4}">查看更早记录</button>
+                    </aside>
                     <section class="work-history">
-                        <h2 class="panel-title">任务进展</h2>
+                        <h2 class="panel-title">进展与记录</h2>
                         <form th:action="${path}" method="post" th:if="${task.active or progressError != null}">
                             <input type="hidden" name="revision" th:value="${task.revision}">
                             <p th:if="${progressError}" id="progressError" class="field-error" role="alert" th:text="${progressError}"></p>
-                            <textarea name="note" rows="2" maxlength="1000" required aria-label="进展内容" placeholder="记录进度、问题或结果"
+                            <textarea name="note" rows="2" maxlength="1000" required aria-label="进展内容" placeholder="记录进展、问题或结果"
                                       th:readonly="${!task.active}" th:autofocus="${progressError != null}"
                                       th:attr="aria-describedby=${progressError != null ? 'progressError' : null}" th:text="${progressDraft}"></textarea>
                             <button th:if="${task.active}" class="btn btn-secondary btn-sm" type="submit" name="operation" value="comment">更新进展</button>
@@ -134,12 +143,12 @@
                         </nav>
                     </section>
                 </div>
+                <th:block th:replace="~{tasks/dialogs :: dialogs}"></th:block>
             </div>
         </main>
     </div>
 </div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-
 <link rel="stylesheet" th:href="@{/webjars/air-datepicker/3.6.0/air-datepicker.css}">
 <script th:src="@{/webjars/imask/7.6.1/dist/imask.min.js}"></script>
 <script th:src="@{/webjars/air-datepicker/3.6.0/air-datepicker.js}"></script>

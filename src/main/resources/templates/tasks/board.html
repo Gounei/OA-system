@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<section th:fragment="board" id="taskBoard" aria-label="任务看板">
+    <nav class="task-lane-jump" aria-label="切换任务列">
+        <button type="button" th:each="lane : ${board.lanes}" th:attr="aria-controls=|lane-${lane.state}|">
+            <span th:text="${lane.title}"></span> <small th:text="${lane.items.totalElements}"></small>
+        </button>
+    </nav>
+    <div class="task-lanes">
+        <section class="task-lane" th:each="lane,it : ${board.lanes}" th:id="|lane-${lane.state}|"
+                 th:attr="data-lane=${lane.state},aria-label=${lane.title}" th:with="page=${lane.items}">
+            <h2><span th:text="${lane.title}"></span><small th:text="${page.totalElements}"></small></h2>
+            <div class="task-stack">
+                <p class="task-lane-empty" th:if="${page.empty}"
+                   th:text="${due == 'late' and lane.state == 'DONE' ? '已完成任务不计逾期' : '暂无任务'}"></p>
+                <article class="task-card" th:each="w : ${page}" th:id="|task-card-${w.id}|"
+                         th:with="path=${selection.detailPath(w.id)},progress=${board.progress[w.id]},
+                                  mine=${w.assignee.id == loginUser.id},created=${w.creator.id == loginUser.id},
+                                  ready=${progress == null or progress.completed == progress.total}">
+                    <a class="task-card-link" th:href="@{${path}}" draggable="false">
+                        <h3 th:text="${w.title}"></h3>
+                        <div class="task-card-info">
+                            <span th:title="|负责人 · ${w.assignee.fullName}|" th:text="${w.assignee.fullName}"></span>
+                            <time th:datetime="${w.dueAt}" th:title="|截止 ${@fmt.dateTime(w.dueAt)}|"
+                                  th:classappend="${w.overdue} ? 'late'"
+                                  th:text="${(w.overdue ? '逾期 · ' : '') +
+                                  (w.dueAt.toLocalDate().equals(today) ? '今天 ' + #temporals.format(w.dueAt, 'HH:mm')
+                                  : #temporals.format(w.dueAt, 'MM-dd HH:mm'))}"></time>
+                        </div>
+                        <div class="task-progress" th:if="${progress != null}">
+                            <progress th:value="${progress.completed}" th:max="${progress.total}" aria-label="子任务完成进度"></progress>
+                            <span th:text="|子任务 ${progress.completed}/${progress.total}|"></span>
+                        </div>
+                    </a>
+                    <form class="task-moves" method="post" th:action="@{${path}}"
+                          th:if="${(mine and w.editable and (w.status == 'OPEN' or ready)) or (created and (w.review or w.status == 'DONE'))}">
+                        <input type="hidden" name="fromBoard" value="true">
+                        <input type="hidden" name="revision" th:value="${w.revision}">
+                        <input type="hidden" name="note" value="">
+                        <button th:if="${mine and w.status == 'OPEN'}" name="operation" value="start" data-target="DOING">开始任务</button>
+                        <button th:if="${mine and w.editable and ready}" name="operation" value="complete"
+                                th:attr="data-target=${w.reviewRequired ? 'REVIEW' : 'DONE'}"
+                                th:text="${w.reviewRequired ? '提交验收' : '完成任务'}"></button>
+                        <th:block th:if="${created and w.review}">
+                            <button name="operation" value="accept" data-target="DONE">验收通过</button>
+                            <button name="operation" value="return" data-target="DOING">退回修改</button>
+                        </th:block>
+                        <button th:if="${created and w.status == 'DONE'}" name="operation" value="reopen" data-target="OPEN">重新打开</button>
+                    </form>
+                </article>
+                <nav class="task-lane-pages" th:if="${page.totalPages > 1}" th:attr="aria-label=|${lane.title}任务分页|">
+                    <a th:if="${page.hasPrevious()}" th:href="@{${selection.lanePath(it.index,page.number - 1)}}">上一页</a>
+                    <span th:text="|${page.number + 1} / ${page.totalPages}|"></span>
+                    <a th:if="${page.hasNext()}" th:href="@{${selection.lanePath(it.index,page.number + 1)}}">下一页</a>
+                </nav>
+            </div>
+        </section>
+    </div>
+    <dialog id="taskMoveDialog" class="confirm-dialog" aria-labelledby="taskMoveTitle">
+        <h2 id="taskMoveTitle"></h2>
+        <p></p>
+        <form method="dialog">
+            <div class="form-field">
+                <label for="taskMoveNote"></label>
+                <textarea id="taskMoveNote" rows="4" maxlength="1000" autofocus></textarea>
+            </div>
+            <button type="button" class="btn btn-secondary">取消</button>
+            <button type="submit" class="btn btn-primary"></button>
+        </form>
+    </dialog>
+</section>
+</body>
+</html>

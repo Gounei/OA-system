@@ -70,17 +70,45 @@ const FlowUI = (() => {
         };
     }
 
+    // 原生模态窗口在浏览器顶层，菜单须在同一窗口中，并跟随窗口内的滚动。
+    function positionMenu(choice, search, dialog) {
+        // 搜索、滚动与窄屏下都按控件位置计算空间。长列表在菜单内部滚动。
+        choice.hook('after', 'positionDropdown', () => {
+            if (!choice.isOpen) return;
+            const menu = choice.dropdown;
+            const anchor = choice.control.getBoundingClientRect();
+            const width = Math.min(innerWidth - 24, Math.max(anchor.width, search ? 208 : 150));
+            const below = innerHeight - anchor.bottom;
+            const above = below < (search ? 340 : 300) && anchor.top > below;
+            menu.style.width = width + 'px';
+            menu.style.left = (dialog ? 0 : scrollX) + Math.max(12, Math.min(innerWidth - width - 12, anchor.left)) + 'px';
+            menu.style.top = (dialog ? 0 : scrollY) + (above ? anchor.top - 10 : anchor.bottom) + 'px';
+            menu.classList.toggle('above', above);
+            const space = (above ? anchor.top : below) - (search ? 60 : 14);
+            choice.dropdown_content.style.maxHeight = Math.max(68, Math.min(space, 282)) + 'px';
+        });
+        if (dialog) {
+            const body = dialog.querySelector('.work-dialog-body');
+            const reposition = () => { if (choice.isOpen) choice.positionDropdown(); };
+            body?.addEventListener('scroll', reposition, {passive: true});
+            choice.on('destroy', () => body?.removeEventListener('scroll', reposition));
+        }
+    }
+
     function enhanceSelect(select) {
         if (!window.TomSelect || select.tomselect || select.hasAttribute('data-native')) return;
         const label = select.labels[0]?.textContent.replace('*', '').trim() || select.getAttribute('aria-label');
+        const dialog = select.closest('dialog.work-dialog');
         if (select.multiple) {
             const control = new TomSelect(select, {
                 plugins: { remove_button: { title: '移除' } },
                 maxItems: Number(select.dataset.limit || 20), maxOptions: 80, closeAfterSelect: false, hideSelected: true,
                 placeholder: '搜索姓名、部门或工号',
                 render: { no_results: () => '<div class="no-results">没有匹配的员工</div>' },
+                ...(dialog && {dropdownParent: '#' + dialog.id}),
                 ...(select.hasAttribute('data-directory') && directoryOptions(select))
             });
+            if (dialog) positionMenu(control, false, dialog);
             control.control_input.setAttribute('aria-label', label);
             return;
         }
@@ -98,7 +126,7 @@ const FlowUI = (() => {
             closeAfterSelect: true,
             maxOptions: null,
             refreshThrottle: 0,
-            dropdownParent: 'body',
+            dropdownParent: dialog ? '#' + dialog.id : 'body',
             render: { no_results: () => '<div class="no-results">没有匹配的选项</div>' },
             ...(select.hasAttribute('data-directory') && directoryOptions(select, plugins))
         });
@@ -112,21 +140,7 @@ const FlowUI = (() => {
         const activate = choice.setActiveOption.bind(choice);
         choice.hook('instead', 'setActiveOption', (option, scroll) =>
             activate(option?.matches('[aria-disabled=true]') ? choice.selectable()[0] : option, scroll));
-        // 搜索、滚动与窄屏下都按控件位置计算空间。长列表在菜单内部滚动。
-        choice.hook('after', 'positionDropdown', () => {
-            if (!choice.isOpen) return;
-            const menu = choice.dropdown;
-            const anchor = choice.control.getBoundingClientRect();
-            const width = Math.min(innerWidth - 24, Math.max(anchor.width, search ? 208 : 150));
-            const below = innerHeight - anchor.bottom;
-            const above = below < (search ? 340 : 300) && anchor.top > below;
-            menu.style.width = width + 'px';
-            menu.style.left = scrollX + Math.max(12, Math.min(innerWidth - width - 12, anchor.left)) + 'px';
-            menu.style.top = scrollY + (above ? anchor.top - 10 : anchor.bottom) + 'px';
-            menu.classList.toggle('above', above);
-            const space = (above ? anchor.top : below) - (search ? 60 : 14);
-            choice.dropdown_content.style.maxHeight = Math.max(68, Math.min(space, 282)) + 'px';
-        });
+        positionMenu(choice, search, dialog);
         // Tab 只移动焦点。使用点击、空格或方向键时才展开，搜索框不会截走 Tab。
         choice.hook('before', 'open', () => {
             if (choice.isOpen) return;

@@ -106,7 +106,11 @@ public class TodoRepository {
                        case when i.event.meeting = true then '会议' else '日程' end, i.event.startsAt, 0, i.id, null
             """ + INVITATION + """
                 union all
-                select 'task', w.id, w.title, w.creator.fullName, w.status, w.dueAt,
+                select 'task', w.id, w.title,
+                       case when w.status = 'REVIEW' or w.assignee.id <> :employeeId
+                            then w.assignee.fullName else w.creator.fullName end,
+                       case when w.status <> 'REVIEW' and w.assignee.id <> :employeeId
+                            then 'SUBTASK' else w.status end, w.dueAt,
                        case when w.dueAt < :now then 1 else 0 end, w.id, null
             """ + WorkTaskRepository.PENDING + """
                 union all
@@ -187,8 +191,13 @@ public class TodoRepository {
 
     public List<TaskNote> notes(Long employeeId, List<Long> ids) {
         if (ids.isEmpty()) return List.of();
-        return em.createQuery("select w.id, w.revision, w.title, w.details, w.dueAt "
-                + WorkTaskRepository.PENDING + "and w.id in :ids", TaskNote.class)
+        // 待办还包括验收和分派给我的子任务。只有能直接办结主任务的负责人可使用快捷完成。
+        return em.createQuery("""
+                select w.id, w.revision, w.title, w.details, w.dueAt from WorkTask w
+                where w.id in :ids and w.assignee.id = :employeeId and w.status in ('OPEN','DOING')
+                  and coalesce(w.reviewRequired, false) = false
+                  and not exists (select s.id from WorkSubtask s where s.task = w and s.done = false)
+                """, TaskNote.class)
                 .setParameter("employeeId", employeeId).setParameter("ids", ids).getResultList();
     }
 
