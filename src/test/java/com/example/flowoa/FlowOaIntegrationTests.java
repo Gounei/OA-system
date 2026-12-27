@@ -42,7 +42,8 @@ import com.example.flowoa.service.ApprovalService;
 import com.example.flowoa.service.EmployeeService;
 import com.example.flowoa.service.NotificationService;
 
-@SpringBootTest
+// 并发提交需要真实提交事务，不能把留下的待办带入其他测试的首页和审批队列。
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:flowoa-integration;MODE=MySQL;DATABASE_TO_LOWER=TRUE")
 @ActiveProfiles("test")
 class FlowOaIntegrationTests {
 

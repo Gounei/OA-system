@@ -12,7 +12,9 @@ import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = {"OA_METRICS_ENABLED=true", "OA_METRICS_TOKEN=integration-test-only-0123456789012345"})
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:operations;MODE=MySQL;DATABASE_TO_LOWER=TRUE",
+        "OA_METRICS_ENABLED=true", "OA_METRICS_TOKEN=integration-test-only-0123456789012345"})
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
 class OperationalEndpointsTests {
