@@ -7,7 +7,6 @@ import java.util.EnumMap;
 import java.util.List;
 
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -96,9 +95,5 @@ public class DashboardService {
             return 0;
         }
         return (int) Math.round(value * 100.0 / total);
-    }
-
-    public List<ApprovalApplication> corrections(Long owner) {
-        return applicationRepository.corrections(owner, PageRequest.of(0, 3));
     }
 }

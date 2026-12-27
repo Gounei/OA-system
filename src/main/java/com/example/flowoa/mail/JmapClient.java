@@ -41,7 +41,6 @@ final class JmapClient {
         accountId = validId(session.path("primaryAccounts").path("urn:ietf:params:jmap:mail").asText());
     }
 
-    String accountId() { return accountId; }
     Address sender() { return sender; }
 
     JsonNode call(String method, Map<String, ?> arguments) {

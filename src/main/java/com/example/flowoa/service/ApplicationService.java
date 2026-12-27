@@ -184,12 +184,6 @@ public class ApplicationService {
 
     @Transactional(readOnly = true)
     public Page<ApprovalApplication> search(Long actorId, String scope, ApplicationStatus status,
-                                            ApplicationType type, String keyword, int page) {
-        return search(actorId, scope, status, type, keyword, null, null, page);
-    }
-
-    @Transactional(readOnly = true)
-    public Page<ApprovalApplication> search(Long actorId, String scope, ApplicationStatus status,
                                             ApplicationType type, String keyword, LocalDate from, LocalDate to, int page) {
         Employee actor = getEmployee(actorId);
         boolean allScope = "all".equals(scope) && (actor.getRole().isCompanyApplications());
@@ -316,15 +310,6 @@ public class ApplicationService {
         Employee actor = employeeRepository.getReferenceById(actorId);
         auditService.record(actor, "撤回申请", "申请", applicationId,
                 "撤回申请「" + application.getTitle() + "」");
-    }
-
-    @Transactional(readOnly = true)
-    public List<ApprovalApplication> recent(Long actorId) {
-        Employee actor = getEmployee(actorId);
-        if (actor.getRole().isCompanyApplications()) {
-            return applicationRepository.findTop5ByOrderByCreatedAtDesc();
-        }
-        return applicationRepository.findTop5ByApplicantIdOrderByCreatedAtDesc(actorId);
     }
 
     private boolean sameRequest(ApprovalApplication app, ApplicationForm form, String data, String fingerprint) {

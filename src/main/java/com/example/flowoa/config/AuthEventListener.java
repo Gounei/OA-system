@@ -7,7 +7,6 @@ import org.springframework.security.authentication.event.AuthenticationSuccessEv
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.example.flowoa.domain.Employee;
 import com.example.flowoa.repository.EmployeeRepository;
 import com.example.flowoa.security.OaOidcUser;
 import com.example.flowoa.security.OaUserDetails;

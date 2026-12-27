@@ -96,12 +96,6 @@ public class EmployeeService {
     }
 
     @Transactional(readOnly = true)
-    public Employee getByUsername(String username) {
-        return employeeRepository.findByUsername(username)
-                .orElseThrow(() -> new BusinessException("账号不存在"));
-    }
-
-    @Transactional(readOnly = true)
     public CalendarHandoverService.Preview handoverPreview(Long id, Long actorId) {
         Employee actor = getById(actorId);
         Employee target = getById(id);
@@ -329,17 +323,6 @@ public class EmployeeService {
         employee.setPasswordChangeRequired(false);
         employeeRepository.save(employee);
         auditService.record(employee, "修改密码", "员工", employee.getId(), "员工修改了本人登录密码");
-    }
-
-    public List<Role> assignableRoles(Employee actor) {
-        List<Role> roles = new ArrayList<>();
-        for (Role role : Role.values()) {
-            if (role == Role.ADMIN && actor.getRole() != Role.ADMIN) {
-                continue;
-            }
-            roles.add(role);
-        }
-        return roles;
     }
 
     private void ensureCanManage(Employee actor, Employee target, Role requestedRole) {

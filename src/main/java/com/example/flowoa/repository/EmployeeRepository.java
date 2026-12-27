@@ -30,15 +30,11 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, JpaSp
 
     boolean existsByUsername(String username);
 
-    boolean existsByUsernameAndIdNot(String username, Long id);
-
     boolean existsByEmail(String email);
 
     boolean existsByEmailAndIdNot(String email, Long id);
 
     List<Employee> findByRoleAndEnabledTrueOrderByIdAsc(Role role);
-
-    List<Employee> findByRoleAndEnabledTrueAndIdNotOrderByIdAsc(Role role, Long id);
 
     long countByEnabledTrue();
     long countByEnabledTrueAndIdIn(List<Long> ids);

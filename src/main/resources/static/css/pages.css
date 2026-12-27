@@ -212,7 +212,6 @@
 
 /* ---------- 消息中心 ---------- */
 .notification-panel { overflow: hidden; }
-.notification-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 16px 20px; border-bottom: 1px solid var(--line); }
 .notification-list { display: flex; flex-direction: column; }
 .notification-item {
     display: grid;
@@ -227,29 +226,7 @@
 .notification-item:hover { background: var(--surface-soft); }
 .notification-title { grid-area: title; position: relative; margin: 0; color: var(--ink-2); font-size: 15px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
 .notification-item.unread .notification-title { color: var(--ink); font-weight: 650; }
-.unread-dot { position: absolute; left: -17px; top: .52em; width: 7px; height: 7px; border-radius: 50%; background: var(--primary); }
 .notification-text { grid-area: message; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
-.notification-foot { grid-area: meta; display: flex; gap: 4px 16px; flex-wrap: wrap; margin-top: 4px; color: var(--muted-2); font-size: 12px; }
-.notification-action { grid-area: action; display: flex; align-items: center; gap: 4px; padding-block: 3px; color: var(--primary); font-size: 12px; font-weight: 500; white-space: nowrap; }
-.notification-action:hover { text-decoration: underline; }
-.notification-action.is-read { color: var(--muted-2); font-weight: 500; }
-
-/* ---------- 部门管理 ---------- */
-.dept-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 17px; }
-.dept-card { position: relative; padding: 20px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; transition: transform .2s ease, box-shadow .2s ease; }
-.dept-card:hover { box-shadow: var(--shadow-hover); }
-.dept-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 15px; }
-.dept-title { margin: 0; color: var(--ink); font-size: 15px; font-weight: 700; line-height: 1.4; }
-.dept-code { color: var(--muted); font-family: var(--mono); font-size: 10px; letter-spacing: .04em; }
-.dept-desc { min-height: 24px; margin: 0 0 15px; color: var(--muted); font-size: 13px; line-height: 1.7; }
-.dept-facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; margin-bottom: 16px; }
-.dept-fact + .dept-fact { padding-left: 16px; border-left: 1px solid var(--line); }
-.dept-fact small { display: block; color: var(--muted-2); font-size: 11.5px; }
-.dept-fact strong { display: block; margin-top: 2px; color: var(--ink-2); font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dept-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 13px; border-top: 1px dashed var(--line-strong); }
-.dept-members { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; }
-.dept-members .icon { width: 15px; height: 15px; }
-.dept-actions { display: flex; align-items: center; gap: 5px; }
 
 /* ---------- 审批流程 ---------- */
 .flow-grid { display: flex; flex-direction: column; gap: 12px; }
@@ -379,12 +356,7 @@
     .detail-hero-amount strong { font-size: 20px; }
     .detail-title-row h1 { font-size: 19px; }
     .notification-item { grid-template-areas: "title title" "message message" "meta action"; padding: 15px 16px 11px 30px; gap: 4px 8px; }
-    .notification-foot { gap: 2px 9px; }
-    .notification-action { padding: 4px 0; }
-    .unread-dot { left: -15px; }
-    .notification-head { padding: 14px 16px; }
     .form-side { display: flex; flex-direction: column; }
-    .dept-grid { grid-template-columns: 1fr; }
     .cache-stats { flex-wrap: wrap; }
     .metric-grid { gap: 0; }
     .metric-card { padding: 13px; }

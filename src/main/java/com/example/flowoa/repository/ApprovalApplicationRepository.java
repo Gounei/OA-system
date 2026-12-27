@@ -138,14 +138,6 @@ public interface ApprovalApplicationRepository
             ApplicationStatus status, Pageable pageable);
 
     @Query("""
-            select a from ApprovalApplication a where a.applicant.id = :owner
-            and a.status = com.example.flowoa.domain.ApplicationStatus.RETURNED
-            and not exists (select child.id from ApprovalApplication child where child.previousId = a.id)
-            order by a.completedAt desc
-            """)
-    List<ApprovalApplication> corrections(Long owner, Pageable pageable);
-
-    @Query("""
             select count(a) from ApprovalApplication a
             where a.applicant.id = :owner and a.startDate <= :last and a.endDate >= :first
               and a.status in (com.example.flowoa.domain.ApplicationStatus.PENDING,
