@@ -322,7 +322,15 @@ async function mail(browser) {
     checkBounds(await box.boundingBox(), layout, '刷新后重新打开写信窗口');
     await resize(mobile);
     await page.waitForSelector('#mailExpand', {state: 'hidden'});
+    const rootOverflow = () => page.evaluate(() => getComputedStyle(document.documentElement).overflowY);
+    assert.equal(await rootOverflow(), 'hidden', '写信时锁定背景，避免系统滚动条挤占窗口');
     checkBounds(await box.boundingBox(), {x: 0, y: 0, ...mobile}, '手机写信窗口');
+    await page.click('#mailMinimize');
+    await page.waitForSelector('#mailComposer.minimized');
+    assert.notEqual(await rootOverflow(), 'hidden', '最小化后允许浏览邮件');
+    await page.click('#mailRestore');
+    await page.waitForSelector('#mailComposer:not(.minimized) #mailBody');
+    checkBounds(await box.boundingBox(), {x: 0, y: 0, ...mobile}, '手机还原写信窗口');
     assert.ok(await box.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth));
     await resize(desktop);
     await page.waitForSelector('#mailExpand');
@@ -416,7 +424,8 @@ async function mail(browser) {
 }
 
 (async () => {
-    const browser = await chromium.launch({channel: 'chrome'});
+    const browser = await chromium.launch(process.env.CHROME_PATH
+        ? {executablePath: process.env.CHROME_PATH} : {channel: 'chrome'});
     try {
         await mail(browser);
         await chatWatermark(browser);

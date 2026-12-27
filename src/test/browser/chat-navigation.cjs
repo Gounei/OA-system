@@ -152,7 +152,8 @@ async function check(browser) {
     console.log('PASS 会话局部切换、草稿和重试隔离、延迟响应、历史、移动导航、离开后停止轮询');
 }
 (async () => {
-    const browser = await chromium.launch({channel: 'chrome'});
+    const browser = await chromium.launch(process.env.CHROME_PATH
+        ? {executablePath: process.env.CHROME_PATH} : {channel: 'chrome'});
     try { await check(browser); }
     finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

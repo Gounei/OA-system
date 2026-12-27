@@ -71,6 +71,7 @@ async function run(browser) {
 }
 
 (async () => {
-    const browser = await chromium.launch({channel: 'chrome'});
+    const browser = await chromium.launch(process.env.CHROME_PATH
+        ? {executablePath: process.env.CHROME_PATH} : {channel: 'chrome'});
     try { await run(browser); } finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

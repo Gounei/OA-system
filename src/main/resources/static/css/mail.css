@@ -204,6 +204,8 @@ a.mail-attachment:hover { color: var(--primary); background: var(--primary-soft)
     .mail-byline { gap: 9px; align-items: flex-start; }
     .mail-byline time { max-width: 94px; text-align: right; }
     #mailHeaders { margin-left: 47px; }
+    /* 全屏写信时不为背后的页面预留系统滚动条，最小化或关闭后恢复。 */
+    html:has(#mailComposer:not([hidden], .minimized)) { scrollbar-gutter: auto; overflow: hidden; }
     #mailComposer:not(.minimized) { inset: 0; width: 100%; height: 100dvh; border-radius: 0; border: 0; }
     #mailComposer.minimized { right: 2vw; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); }
     .mobile-dock ~ .main-area #mailComposer.minimized { bottom: calc(var(--dock-height, 0px) + 8px); }

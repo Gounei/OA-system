@@ -133,7 +133,8 @@ async function hierarchy(browser) {
 }
 
 (async () => {
-    const browser = await chromium.launch({channel: 'chrome'});
+    const browser = await chromium.launch(process.env.CHROME_PATH
+        ? {executablePath: process.env.CHROME_PATH} : {channel: 'chrome'});
     try {
         for (const role of [['zhangwei', '123456'], ['manager', 'manager123'], ['finance', 'finance123'],
             ['hr', 'hr123'], ['admin', 'admin123']]) await verify(browser, ...role);

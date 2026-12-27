@@ -127,7 +127,8 @@ async function replyForward(reader, sender, cc, target) {
 }
 
 (async () => {
-    const browser = await chromium.launch({channel: 'chrome'});
+    const browser = await chromium.launch(process.env.CHROME_PATH
+        ? {executablePath: process.env.CHROME_PATH} : {channel: 'chrome'});
     try {
         await Promise.all(roles.map(role => login(browser, role)));
         for (const [i, actor] of roles.entries()) {

@@ -9,7 +9,7 @@ TC01 至 TC40 均已关联主要判据的自动化断言。表中“自动”表
 ## 执行准备
 
 1. 记录提交号、数据库及浏览器版本、时区和环境标识。在独立验收库使用测试账号。除特别说明外，账号启用、负责人和代理为不同人员、五类申请按默认模板流转。每个用例使用独立数据。
-2. 按[开发与部署指南](DEVELOPMENT.md#测试与验证)准备依赖。在独立构建目录运行 `sh ./mvnw -Doa.browser.test=true -Doa.redis.test=true test`。逐项检查 `target/surefire-reports/`、`target/browser-*.log` 和 `target/role-routes.tsv`。筛选或跳过的测试应标为未执行。
+2. 在独立构建目录按[扩展回归](DEVELOPMENT.md#扩展回归)准备依赖并运行完整测试。临时安装 Playwright 时在同一终端保留 `deps`，命令为 `NODE_PATH="$deps/node_modules" sh ./mvnw -Doa.browser.test=true -Doa.redis.test=true test`。逐项检查 `target/surefire-reports/`、`target/browser-*.log` 和 `target/role-routes.tsv`。筛选或跳过的测试应标为未执行。
 3. 分开登录申请人、审批人和管理人员的浏览器会话，交叉核对列表、详情、通知和审计记录。记录业务单号时用同一脱敏代号关联各视角。截图不得含密码、令牌、真实联系方式或未脱敏附件。
 
 ## 01　申请受理与基础流转
@@ -20,7 +20,7 @@ TC01 至 TC40 均已关联主要判据的自动化断言。表中“自动”表
 | TC02 · F06.2 | 自动 | [边界] `tc02ManagerTripUsesOnlyTheDesignatedDelegate` | 经理本人出差仅派给指定代理。移除代理后明确提示缺少独立审批人，不增加申请和待办。 |
 | TC03 · F02.2 | 自动 | [交接] `tc03OriginalDepartmentHandsOffAfterApplicantTransfer`、`tc03PausedManagerStepNotifiesTheNewLeadOnlyAfterTheExtraVote`、`tc03ManagerSwapKeepsNamedSignersAndJointVotes` | 调岗后更换原部门负责人，分别验证原经理离任和改任代理。核对旧提醒关闭、新提醒唯一，以及前加签恢复、具名加签与已激活会签的指派。 |
 | TC04 · F03.4、F03.5 | 自动 | [边界] `tc04SubmittedPeriodsCountBothEndsAndInvalidDatesCreateNothing`、[集成] `inclusiveDayLimitsAcrossMonthsYearsAndLeapDay`、[申请页面] `invalidDateRangeKeepsTripPage` 与 `invalidFieldsUseChineseFeedbackAndOnlyNewUploadsNeedReselection` | 同日计 1 天，跨闰日按自然日累计。请假 365 天、出差 180 天允许，多一天拒绝。倒置日期或不存在的日期不建单。 |
-| TC05 · F03.6 | 自动 | [边界] `tc05And06OnlyExactAmountsAndIdenticalRetriesAreAccepted`、[金额] `invalidAmountIsNotSilentlyConverted` | 仅 0.01 和 9,999,999,999.99 元可提交。0、负数、0.001 和 10,000,000,000 元均拒绝，输入值不被改写。 |
+| TC05 · F03.6 | 自动 | [边界] `tc05And06OnlyExactAmountsAndIdenticalRetriesAreAccepted`、[金额] `invalidAmountIsNotSilentlyConverted` | 本组边界样本中，0.01 和 9,999,999,999.99 元可提交。0、负数、0.001 和 10,000,000,000 元均拒绝，输入值不被改写。 |
 | TC06 · F03.2、F03.3 | 自动 | [集成] `concurrentRetriesCreateOneWorkflowButFreshFormCanRepeatAmount`、[边界] `tc05And06OnlyExactAmountsAndIdenticalRetriesAreAccepted` | 同一请求并发重试返回同一单号，任务与通知不重复。原标识改金额被拒，新表单可提交相同金额。 |
 | TC07 · F03.1 | 自动 | [边界] `tc07And16PublicationCannotChangeInFlightProcurement`、[申请页面] `mismatchedTypeCannotSubmitThroughAnotherForm` | 从请假入口提交采购类型，以及采购表单打开后流程被停用，均不得生成申请或任务。 |
 | TC08 · F04.1 | 自动 | [交接] `tc08LeaveWithdrawalPreservesManagerOpinionAndAllowsASeparateRequest` | 另用请假单，在经理通过、人事复核前撤回。保留经理意见，取消人事任务，旧页不能办理，重新申请生成新编号。 |
