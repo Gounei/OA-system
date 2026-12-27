@@ -52,6 +52,7 @@ function createMailWindow($, onMinimize, signal) {
     }
 
     function layout() {
+        finish();
         const mini = box.classList.contains('minimized'), expanded = box.classList.contains('expanded');
         describe(smaller, mini ? '展开写信窗口' : '最小化', mini ? 'mail-max' : 'mail-minus');
         describe(larger, expanded ? '还原窗口' : '最大化', expanded ? 'mail-restore' : 'mail-max');
@@ -79,11 +80,11 @@ function createMailWindow($, onMinimize, signal) {
         layout();
     }
     function close() {
-        cancel();
+        finish();
         box.classList.remove('expanded', 'minimized');
     }
 
-    // 每次都以按下时的四条边为基准，越过最小尺寸时固定对边。
+    // 缩放只移动选中的边，保持对边固定。
     function adjust(start, edge, dx, dy, bounds) {
         const {right, bottom, minWidth, minHeight} = bounds;
         const {x, y, width, height} = start;
@@ -102,27 +103,42 @@ function createMailWindow($, onMinimize, signal) {
         event.preventDefault();
         const handle = event.currentTarget;
         gesture = {handle, id: event.pointerId, edge: handle.dataset.edge, x: event.clientX, y: event.clientY,
-            rect: box.getBoundingClientRect(), bounds: limits()};
+            rect: box.getBoundingClientRect(), bounds: limits(), frame: null};
         handle.setPointerCapture(event.pointerId);
         box.classList.add('arranging');
+    }
+    // 每帧只显示最新位置。移动时仅平移合成层，缩放时才重新排版正文。
+    function preview() {
+        const {rect, next, edge} = gesture;
+        gesture.frame = null;
+        if (edge) paint(next);
+        else box.style.transform = `translate3d(${next.x - rect.x}px, ${next.y - rect.y}px, 0)`;
     }
     function move(event) {
         if (event.pointerId !== gesture?.id) return;
         const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
+        if (!dx && !dy) return;
         if (!gesture.next && Math.max(Math.abs(dx), Math.abs(dy)) < 3) return;
-        gesture.next = adjust(gesture.rect, gesture.edge, dx, dy, gesture.bounds);
-        paint(gesture.next);
+        // 到达边界后丢弃越界距离，反向移动时立即跟手，不必先拖回边界。
+        gesture.next = adjust(gesture.next || gesture.rect, gesture.edge, dx, dy, gesture.bounds);
+        gesture.x = event.clientX;
+        gesture.y = event.clientY;
+        gesture.frame ??= requestAnimationFrame(preview);
     }
     function end(commit) {
         if (!gesture) return;
-        const {next, handle, id} = gesture;
+        const {rect, next, handle, id, frame} = gesture;
         gesture = null;
+        if (frame !== null) cancelAnimationFrame(frame);
         box.classList.remove('arranging');
+        box.style.removeProperty('transform');
         if (handle.hasPointerCapture(id)) handle.releasePointerCapture(id);
-        if (commit && next) remember(next);
-        else if (next) layout();
+        if (!next) return;
+        if (commit) remember(next);
+        else paint(rect);
     }
-    function cancel() { end(false); }
+    // 不依赖最后一帧是否已经绘制。只有 Esc 撤销，意外中断也保留最后一次移动。
+    function finish() { end(true); }
 
     for (const edge of ['n', 'e', 's', 'w', 'nw', 'ne', 'sw', 'se']) {
         const handle = document.createElement('span');
@@ -136,18 +152,18 @@ function createMailWindow($, onMinimize, signal) {
     box.addEventListener('pointerup', event => {
         if (event.pointerId !== gesture?.id) return;
         move(event);
-        end(true);
+        finish();
     });
     for (const name of ['pointercancel', 'lostpointercapture']) {
-        box.addEventListener(name, event => { if (event.pointerId === gesture?.id) cancel(); });
+        box.addEventListener(name, event => { if (event.pointerId === gesture?.id) finish(); });
     }
-    window.addEventListener('blur', cancel, {signal});
-    window.addEventListener('resize', () => { cancel(); layout(); }, {signal});
+    window.addEventListener('blur', finish, {signal});
+    window.addEventListener('resize', layout, {signal});
     document.addEventListener('keydown', event => {
         if (!gesture || event.key !== 'Escape') return;
         event.preventDefault();
         event.stopPropagation();
-        cancel();
+        end(false);
     }, {capture: true, signal});
 
     header.addEventListener('click', event => {

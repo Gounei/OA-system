@@ -180,11 +180,22 @@ function checkBounds(actual, expected, stage) {
     }
 }
 
+async function afterPaint(page) {
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
 async function arrangeComposer(page) {
     const box = page.locator('#mailComposer'), title = page.locator('#mailRestore');
-    const drag = async (x, y, dx, dy) => {
+    const checkPosition = async (expected, stage) => {
+        await afterPaint(page);
+        checkBounds(await box.boundingBox(), expected, stage);
+    };
+    const press = async (x, y) => {
         await page.mouse.move(x, y);
         await page.mouse.down();
+    };
+    const drag = async (x, y, dx, dy) => {
+        await press(x, y);
         await page.mouse.move(x + dx, y + dy, {steps: 4});
         await page.mouse.up();
     };
@@ -203,13 +214,60 @@ async function arrangeComposer(page) {
         checkBounds(await box.boundingBox(), {x: x + Math.max(0, dx), y: y + Math.max(0, dy),
             width: width - Math.abs(dx), height: height - Math.abs(dy)}, '调整写信窗口 ' + side);
     }
-    const resized = await box.boundingBox();
-    await page.mouse.move(resized.x + 70, resized.y + 24);
-    await page.mouse.down();
+    // 鼠标越过限制后，反向移动的第一帧就应更新窗口，不用退回越界的距离。
+    const rect = await box.boundingBox(), barY = rect.y + 24;
+    await press(rect.x + 70, barY);
+    await page.mouse.move(16, barY);
+    await checkPosition({...rect, x: 8}, '拖到视口左缘');
+    await page.mouse.move(28, barY);
+    await checkPosition({...rect, x: 20}, '碰到左缘后立即向右移动');
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.mouse.up();
+    await checkPosition({...rect, x: 20}, '窗口失焦后保留位置');
+
+    // 在同一次事件分发中中断，下一帧尚未绘制也不能丢掉最新坐标。
+    await press(20 + 70, barY);
+    await page.evaluate(() => document.addEventListener('pointermove', event => {
+        event.target.dispatchEvent(new PointerEvent('pointercancel', {pointerId: event.pointerId, bubbles: true}));
+    }, {once: true}));
+    await page.mouse.move(44 + 70, barY);
+    await page.mouse.up();
+    await checkPosition({...rect, x: 44}, '绘制前收到 pointercancel 仍保留位置');
+
+    // 拖回原处，在松手前主动释放浏览器的指针捕获。
+    await press(44 + 70, barY);
+    await page.evaluate(() => document.addEventListener('pointermove', event => {
+        event.target.releasePointerCapture(event.pointerId);
+    }, {once: true}));
+    await page.mouse.move(rect.x + 70, barY);
+    await afterPaint(page);
+    await page.mouse.up();
+    await checkPosition(rect, '提前失去指针捕获后保留位置');
+
+    await press(rect.x + rect.width - 3, rect.y + rect.height - 3);
+    await page.mouse.move(rect.x + 360, rect.y + 300);
+    await checkPosition({...rect, width: 440, height: 380}, '右下角缩到最小尺寸');
+    await page.mouse.move(rect.x + 372, rect.y + 312);
+    await checkPosition({...rect, width: 452, height: 392}, '达到最小尺寸后立即反向放大');
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await checkPosition(rect, '撤销本次缩放');
+
+    const desktop = page.viewportSize();
+    const resized = {...rect, width: rect.width + 24, height: rect.height + 16};
+    await press(rect.x + rect.width - 3, rect.y + rect.height - 3);
+    await page.mouse.move(resized.x + resized.width - 3, resized.y + resized.height - 3);
+    await page.setViewportSize({...desktop, height: desktop.height - 1});
+    await checkPosition(resized, '缩放中视口变化保留当前尺寸');
+    await page.mouse.up();
+    await page.setViewportSize(desktop);
+    await checkPosition(resized, '视口恢复后尺寸不回弹');
+
+    await press(resized.x + 70, resized.y + 24);
     await page.mouse.move(100, 90, {steps: 3});
     await page.keyboard.press('Escape');
     await page.mouse.up();
-    checkBounds(await box.boundingBox(), resized, '撤销本次拖动');
+    await checkPosition(resized, '撤销本次拖动');
 
     await title.dblclick();
     await page.waitForSelector('#mailComposer.expanded');
@@ -315,7 +373,7 @@ async function mail(browser) {
     const desktop = page.viewportSize();
     const resize = async size => {
         await page.setViewportSize(size);
-        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await afterPaint(page);
     };
     await page.click('#mailCompose');
     const box = page.locator('#mailComposer');
