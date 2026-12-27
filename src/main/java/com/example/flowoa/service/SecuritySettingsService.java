@@ -2,6 +2,7 @@ package com.example.flowoa.service;
 
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,8 +17,10 @@ public class SecuritySettingsService {
     private final SecuritySettingsRepository settings;
     private final EmployeeRepository employees;
     private final AuditService audit;
+    private final ApplicationEventPublisher events;
 
-    public SecuritySettingsService(SecuritySettingsRepository settings, EmployeeRepository employees, AuditService audit) {
+    public SecuritySettingsService(SecuritySettingsRepository settings, EmployeeRepository employees, AuditService audit, ApplicationEventPublisher events) {
+        this.events = events;
         this.settings = settings;
         this.employees = employees;
         this.audit = audit;
@@ -40,6 +43,7 @@ public class SecuritySettingsService {
 
         policy.setChatWatermarkEnabled(enabled);
         settings.save(policy);
+        events.publishEvent(ChatUpdates.Change.ALL);
         audit.record(actor, "聊天水印设置", "安全设置", null, enabled ? "开启全员聊天水印" : "关闭全员聊天水印");
     }
 }

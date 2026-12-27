@@ -191,6 +191,7 @@ class RoleRouteTests {
 
     private void messaging() throws Exception {
         getPage("/api/chat?peer=10");
+        assertThat(getPage("/api/chat/updates").getRequest().isAsyncStarted()).isTrue();
         for (String peer : List.of("10", "0")) {
             var path = "/api/chat/" + peer;
             String body = "测试消息" + actor.getId();

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.data.domain.PageRequest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,9 +33,11 @@ public class CompanyChatService {
     private final CompanyMessageRepository messages;
     private final CompanyReadCursorRepository cursors;
     private final EmployeeRepository employees;
+    private final ApplicationEventPublisher events;
 
     public CompanyChatService(CompanyMessageRepository messages, CompanyReadCursorRepository cursors,
-                              EmployeeRepository employees) {
+                              EmployeeRepository employees, ApplicationEventPublisher events) {
+        this.events = events;
         this.messages = messages;
         this.cursors = cursors;
         this.employees = employees;
@@ -111,7 +114,9 @@ public class CompanyChatService {
         }
         // 与两端数据库的微秒精度对齐。时钟回拨时沿用上一条的时间，同一微秒内由 ID 排序。
         messages.advanceClock(LocalDateTime.now().truncatedTo(ChronoUnit.MICROS));
-        return messages.save(new CompanyMessage(sender, clientId, value, messages.lastSentAt())).getId();
+        var id = messages.save(new CompanyMessage(sender, clientId, value, messages.lastSentAt())).getId();
+        events.publishEvent(ChatUpdates.Change.ALL);
+        return id;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -122,8 +127,12 @@ public class CompanyChatService {
         // 全员群以账号创建时间为入群边界。此前的记录可检索，但不产生未读或回执。
         if (target.isEmpty() || actor.equals(target.get().getSender().getId())
                 || target.get().getSentAt().isBefore(reader.getCreatedAt())) return;
-        var cursor = cursors.findById(actor).orElseGet(() -> new CompanyReadCursor(reader));
+        var existing = cursors.findById(actor);
+        long previous = existing.map(CompanyReadCursor::getMessageId).orElse(0L);
+        var cursor = existing.orElseGet(() -> new CompanyReadCursor(reader));
         cursor.advance(target.get(), LocalDateTime.now().truncatedTo(ChronoUnit.MICROS));
+        if (cursor.getMessageId() == previous) return;
         cursors.save(cursor);
+        events.publishEvent(new ChatUpdates.Change(actor, ChatService.COMPANY));
     }
 }

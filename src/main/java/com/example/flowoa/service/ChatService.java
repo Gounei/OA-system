@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.PageRequest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,8 +30,10 @@ public class ChatService {
     private final DirectMessageRepository messages;
     private final EmployeeRepository employees;
     private final CompanyChatService company;
+    private final ApplicationEventPublisher events;
 
-    public ChatService(DirectMessageRepository messages, EmployeeRepository employees, CompanyChatService company) {
+    public ChatService(DirectMessageRepository messages, EmployeeRepository employees, CompanyChatService company, ApplicationEventPublisher events) {
+        this.events = events;
         this.messages = messages;
         this.employees = employees;
         this.company = company;
@@ -205,7 +208,9 @@ public class ChatService {
         var latest = messages.findFirstBySenderIdAndRecipientIdOrderByIdDesc(actor, peer);
         message.setSentAt(latest.map(DirectMessage::getSentAt).filter(t -> t.isAfter(now)).orElse(now));
         message.setBody(value);
-        return messages.save(message).getId();
+        var id = messages.save(message).getId();
+        events.publishEvent(new ChatUpdates.Change(actor, peer));
+        return id;
     }
 
     private Employee available(long id) {
@@ -223,7 +228,9 @@ public class ChatService {
         messages.findByIdAndSenderIdAndRecipientId(through, peer, actor).ifPresent(anchor -> {
             var now = LocalDateTime.now();
             var sent = anchor.getSentAt();
-            messages.markRead(actor, peer, through, sent, now.isBefore(sent) ? sent : now);
+            if (messages.markRead(actor, peer, through, sent, now.isBefore(sent) ? sent : now) > 0) {
+                events.publishEvent(new ChatUpdates.Change(actor, peer));
+            }
         });
     }
 }

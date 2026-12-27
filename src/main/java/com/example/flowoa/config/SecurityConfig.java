@@ -2,6 +2,7 @@ package com.example.flowoa.config;
 
 import java.util.Optional;
 
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -11,6 +12,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.web.context.request.async.WebAsyncUtils;
 
 import com.example.flowoa.security.AccountStatusFilter;
 import com.example.flowoa.security.OaUserDetailsService;
@@ -34,6 +36,11 @@ public class SecurityConfig {
         http
                 .userDetailsService(userDetailsService)
                 .authorizeHttpRequests(auth -> auth
+                        // 注销后，MVC 会异步派发已建立的 SSE 收尾。首次订阅和所有数据请求仍需登录。
+                        .requestMatchers(r -> r.getDispatcherType() == DispatcherType.ASYNC
+                                && "GET".equals(r.getMethod())
+                                && r.getRequestURI().equals(r.getContextPath() + "/api/chat/updates")
+                                && WebAsyncUtils.getAsyncManager(r).hasConcurrentResult()).permitAll()
                         .requestMatchers("/css/**", "/js/**", "/img/**", "/icons.svg", "/favicon.svg").permitAll()
                         .requestMatchers("/login", "/login/sso-status", "/error", "/403").permitAll()
                         .requestMatchers("/payments/**").hasRole("FINANCE")

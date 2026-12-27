@@ -1,14 +1,19 @@
 package com.example.flowoa.web;
 
+import java.io.IOException;
 import java.util.Map;
 
+import jakarta.servlet.http.HttpSession;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.ChatService;
+import com.example.flowoa.service.ChatUpdates;
 import com.example.flowoa.service.SecuritySettingsService;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
@@ -16,11 +21,21 @@ import com.fasterxml.jackson.annotation.JsonUnwrapped;
 @RequestMapping("/api/chat")
 public class ChatApiController {
     private final ChatService chat;
+    private final ChatUpdates updates;
     private final SecuritySettingsService settings;
 
-    public ChatApiController(ChatService chat, SecuritySettingsService settings) {
+    public ChatApiController(ChatService chat, SecuritySettingsService settings, ChatUpdates updates) {
+        this.updates = updates;
         this.chat = chat;
         this.settings = settings;
+    }
+
+    @GetMapping(value = "/updates", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public ResponseEntity<SseEmitter> updates(@RequestAttribute("currentProfile") OaUserDetails viewer,
+                                               HttpSession session) throws IOException {
+        var stream = updates.subscribe(viewer.getId(), session.getId());
+        if (stream == null) return ResponseEntity.noContent().build();
+        return ResponseEntity.ok().header("X-Accel-Buffering", "no").body(stream);
     }
 
     // 随现有会话同步刷新查看人水印，不把身份标记写入消息或发给对方。

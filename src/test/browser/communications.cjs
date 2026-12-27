@@ -30,7 +30,16 @@ async function chatWatermark(browser) {
     await admin.goto('/admin/security');
     const toggle = admin.locator('.watermark-setting [role=switch]');
     assert.equal(await toggle.getAttribute('aria-checked'), 'true');
+    const stream = group.waitForResponse(r => r.url().endsWith('/api/chat/updates'));
+    const updates = [];
+    group.on('request', r => { if (new URL(r.url()).pathname === '/api/chat') updates.push(r.url()); });
     await group.goto('/chat/company');
+    assert.match((await stream).headers()['content-type'], /text\/event-stream/);
+    await group.waitForSelector('#recent .chat-person');
+    await group.waitForTimeout(600);
+    const initial = updates.length;
+    await group.waitForTimeout(2900);
+    assert.equal(updates.length, initial, '事件流连接后，空闲时不应反复同步');
     await peer.setViewportSize(mobile);
     await peer.goto('/chat/' + await group.getAttribute('#chat', 'data-actor'));
     await peer.fill('#chatBody', '保留这条未发送的消息');
@@ -50,6 +59,12 @@ async function chatWatermark(browser) {
         }
         assert.equal(await peer.inputValue('#chatBody'), '保留这条未发送的消息');
     }
+    // 模拟同一浏览器其他标签页退出，原消息页应关闭订阅并离开旧会话。
+    const logout = await peer.request.post('/logout', {
+        form: {_csrf: await peer.getAttribute('#chat', 'data-token')}
+    });
+    assert.ok(logout.ok());
+    await peer.waitForURL(url => url.pathname === '/login');
     await Promise.all([admin.close(), group.close(), peer.close()]);
     console.log('PASS 全员群和手机单聊默认显示查看人水印，开关同步不影响输入');
 }

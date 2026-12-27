@@ -18,7 +18,7 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
     const finder = $('chatFinder'), context = $('chatContext');
     let first = 0, last = null, incoming = 0, seenThrough = 0, readThrough = 0;
     let lastTime, chats = [], busy = false, queued = false, reading = false, catchingUp = false;
-    let timer, readTimer, readers = [], failures = 0;
+    let timer, readTimer, stream, readers = [], failures = 0;
     let navigation = null, windowVersion = 0, skippedUnread = false;
     const outbox = new Map();
     const mobile = window.matchMedia('(max-width: 800px)');
@@ -54,7 +54,11 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
         lifetime.addEventListener('abort', abort, {once: true});
         try {
             const result = await fetch(path, {...options, signal: controller.signal});
+            lifetime.throwIfAborted();
             if (result.redirected || result.status === 401 || result.status === 403) {
+                // 登录已失效或其他标签页切换了账号。停止旧会话订阅并重新走页面鉴权。
+                disconnect();
+                window.location.replace('/chat');
                 throw new Error('登录状态已变化，请刷新页面');
             }
             if (result.status === 204) return;
@@ -62,6 +66,7 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
             lifetime.throwIfAborted();
             if (!result.ok) throw new Error(data.error || '请求未完成，请重试');
             if (data.actor != null && String(data.actor) !== root.dataset.actor) {
+                disconnect();
                 window.location.replace('/chat');
                 throw new Error('登录账号已切换');
             }
@@ -295,6 +300,33 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
         status.append(retry);
     }
 
+    // 每个前台消息页只维持一个事件流，切换会话无需重连。所有数据仍由原接口按游标补拉。
+    function disconnect() {
+        clearTimeout(timer);
+        stream?.close();
+        stream = null;
+    }
+
+    function connect() {
+        if (document.hidden || signal.aborted) return disconnect();
+        if (stream?.readyState === 2) disconnect();
+        if (stream || !window.EventSource) return sync();
+        const source = stream = new EventSource('/api/chat/updates');
+        // 先订阅后读取，重连也补拉。代理若阻塞事件流握手，仍尽快展示消息。
+        timer = setTimeout(sync, 350);
+        source.onopen = () => { if (source === stream) sync(); };
+        source.onmessage = event => {
+            if (source !== stream) return;
+            if (event.data === 'receipt' && (!company || !inRoom() || !root.querySelector('[data-sent]'))) return;
+            sync();
+        };
+        source.onerror = () => {
+            if (source !== stream || failures || busy) return;
+            clearTimeout(timer);
+            timer = setTimeout(sync, 200);
+        };
+    }
+
     async function sync() {
         clearTimeout(timer);
         const session = room.signal;
@@ -352,7 +384,9 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
             if (target) $('jump').disabled = $('newer').disabled = false;
             scheduleRead();
             busy = false;
-            const wait = failures ? Math.min(30000, 1000 * 2 ** Math.min(5, failures - 1)) : 2500;
+            // 低频校对弥补实例切换、代理丢包与人员信息更新，断流或旧浏览器恢复短轮询。
+            const wait = failures ? Math.min(30000, 1000 * 2 ** Math.min(5, failures - 1))
+                : stream?.readyState === 1 ? 15000 : 2500;
             timer = setTimeout(sync, queued ? 0 : wait);
             queued = false;
         }
@@ -702,9 +736,11 @@ FlowPage.register('chat', ({signal, cleanup, onPop, push, replace}) => {
     }, {signal});
     onPop(address => route(address, true));
     cleanup(stopRoom);
-    document.addEventListener('visibilitychange', sync, {signal});
-    window.addEventListener('online', sync, {signal});
+    cleanup(disconnect);
+    document.addEventListener('visibilitychange', connect, {signal});
+    window.addEventListener('pagehide', disconnect, {signal});
+    window.addEventListener('online', connect, {signal});
     window.addEventListener('focus', sync, {signal});
-    window.addEventListener('pageshow', event => { if (event.persisted) sync(); }, {signal});
-    sync();
+    window.addEventListener('pageshow', event => { if (event.persisted) connect(); }, {signal});
+    connect();
 });

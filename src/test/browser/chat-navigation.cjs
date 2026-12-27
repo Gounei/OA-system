@@ -28,6 +28,8 @@ async function check(browser) {
     await page.route(/\/api\/chat(?:[/?]|$)/, async route => {
         const request = route.request();
         const url = new URL(request.url());
+        // 模拟不支持事件流的代理，继续验证轮询模式和离开时清理。
+        if (url.pathname.endsWith('/updates')) return route.fulfill({status: 204});
         if (url.pathname.endsWith('/read')) {
             reads.push(url.pathname);
             return route.fulfill({status: 204});
@@ -114,6 +116,9 @@ async function check(browser) {
     assert.equal(sends[0].data.get('clientId'), sends[1].data.get('clientId'));
     assert.equal(sends[1].data.get('body'), '群聊草稿');
 
+    const fallback = syncs.length;
+    await page.waitForTimeout(2900);
+    assert.ok(syncs.length > fallback, '事件流不可用时仍应补拉');
     await page.click('#sidebar a[href="/dashboard"]');
     await page.waitForSelector('.welcome');
     const count = syncs.length;
