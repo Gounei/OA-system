@@ -3,7 +3,9 @@ package com.example.flowoa.config;
 import java.util.Optional;
 
 import jakarta.servlet.DispatcherType;
+import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpMethod;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -32,7 +34,8 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    OaUserDetailsService userDetailsService,
                                                    AccountStatusFilter accountStatusFilter,
-                                                   Optional<SsoLogin> sso) throws Exception {
+                                                   Optional<SsoLogin> sso,
+                                                   MetricsAccess metrics) throws Exception {
         http
                 .userDetailsService(userDetailsService)
                 .authorizeHttpRequests(auth -> auth
@@ -41,6 +44,9 @@ public class SecurityConfig {
                                 && "GET".equals(r.getMethod())
                                 && r.getRequestURI().equals(r.getContextPath() + "/api/chat/updates")
                                 && WebAsyncUtils.getAsyncManager(r).hasConcurrentResult()).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/healthz").permitAll()
+                        .requestMatchers(EndpointRequest.to("prometheus")).access(metrics)
+                        .requestMatchers(EndpointRequest.toAnyEndpoint()).denyAll()
                         .requestMatchers("/css/**", "/js/**", "/img/**", "/icons.svg", "/favicon.svg").permitAll()
                         .requestMatchers("/login", "/login/sso-status", "/error", "/403").permitAll()
                         .requestMatchers("/payments/**").hasRole("FINANCE")

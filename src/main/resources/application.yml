@@ -70,8 +70,41 @@ logging:
     org.springframework.cache: WARN
 
 oa:
+  metrics-token: ${OA_METRICS_TOKEN:}
   mail:
     enabled: ${OA_MAIL_ENABLED:false}
     auto-start: ${OA_MAIL_AUTO_START:false}
     endpoint: ${OA_MAIL_ENDPOINT:}
     domain: ${OA_MAIL_DOMAIN:}
+
+# 只公开最小健康状态。Redis 可降级，不参与就绪判断，单独由缓存指标报告。
+management:
+  endpoints:
+    enabled-by-default: false
+    web:
+      base-path: /
+      discovery:
+        enabled: false
+      exposure:
+        include: health,prometheus
+      path-mapping:
+        health: healthz
+        prometheus: internal/metrics
+  endpoint:
+    health:
+      enabled: true
+      show-details: never
+      show-components: never
+    prometheus:
+      enabled: ${OA_METRICS_ENABLED:false}
+  health:
+    redis:
+      enabled: false
+  prometheus:
+    metrics:
+      export:
+        enabled: ${OA_METRICS_ENABLED:false}
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: ${OA_METRICS_ENABLED:false}

@@ -1,0 +1,21 @@
+groups:
+  - name: flowoa
+    rules:
+      - alert: FlowOAScrapeFailed
+        expr: up{job="flowoa"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "无法采集 FlowOA 指标，请检查服务、网络和采集凭据"
+      - alert: FlowOAHttpErrors
+        expr: sum(increase(http_server_requests_seconds_count{job="flowoa",status=~"5.."}[5m])) >= 5
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "最近五分钟内服务器错误达到 5 次，请检查业务日志"
+      - alert: FlowOACacheFallback
+        expr: flowoa_cache_recovering{job="flowoa"} == 1
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "缓存持续回退至数据库，请核查 Redis 和连接池"

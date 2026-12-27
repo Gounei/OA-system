@@ -1,0 +1,67 @@
+services:
+  app:
+    environment:
+      OA_METRICS_ENABLED: "true"
+      OA_METRICS_TOKEN: ${FLOWOA_METRICS_TOKEN:?Run bash ops/stack.sh init-monitor}
+    networks: [observe]
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/flowoa.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=512MB
+    networks: [observe]
+    volumes:
+      - ./ops/monitoring/prometheus.yml:/etc/prometheus/flowoa.yml:ro
+      - ./ops/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - metrics:/prometheus
+    secrets: [metrics_token]
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD-SHELL, "wget -qO- http://127.0.0.1:9090/-/ready >/dev/null"]
+      interval: 10s
+      timeout: 4s
+      retries: 9
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+  grafana:
+    image: grafana/grafana:12.2.1
+    restart: unless-stopped
+    ports: ["127.0.0.1:${FLOWOA_GRAFANA_PORT:-13001}:3000"]
+    networks: [default, observe]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${FLOWOA_GRAFANA_PASSWORD:?Run bash ops/stack.sh init-monitor}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./ops/monitoring/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/monitoring/flowoa.json:/var/lib/flowoa/flowoa.json:ro
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD-SHELL, "wget -qO- http://127.0.0.1:3000/api/health >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 9
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
+networks:
+  observe:
+    internal: true
+volumes:
+  metrics:
+  grafana:
+secrets:
+  metrics_token:
+    environment: FLOWOA_METRICS_TOKEN

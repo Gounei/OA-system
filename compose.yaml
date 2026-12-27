@@ -1,0 +1,104 @@
+name: flowoa-core
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_HOST: localhost
+      MYSQL_ROOT_PASSWORD: ${FLOWOA_MYSQL_ROOT_PASSWORD:?Run bash ops/stack.sh init}
+      MYSQL_DATABASE: flowoa
+      MYSQL_USER: flowoa_app
+      MYSQL_PASSWORD: ${FLOWOA_MYSQL_PASSWORD:?Run bash ops/stack.sh init}
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --require-secure-transport=ON
+    volumes:
+      - db:/var/lib/mysql
+      - ./docs/schema-mysql.sql:/docker-entrypoint-initdb.d/10-schema.sql:ro
+      - ./ops/mysql-grants.sql:/docker-entrypoint-initdb.d/20-grants.sql:ro
+    networks: [backend]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h127.0.0.1 --ssl-mode=REQUIRED
+          -u"$$MYSQL_USER" flowoa -e 'SELECT id FROM security_settings LIMIT 1' >/dev/null
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 30s
+    logging: *logging
+
+  redis:
+    image: redis:7.4-alpine
+    user: redis
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${FLOWOA_REDIS_PASSWORD:?Run bash ops/stack.sh init}
+    # 缓存可重建。避免恢复旧快照后读到过期权限或计数。
+    command:
+      - sh
+      - -ec
+      - |
+        umask 077
+        case "$$REDISCLI_AUTH" in *[!0-9a-fA-F]*) exit 2;; esac
+        printf 'requirepass %s\n' "$$REDISCLI_AUTH" >/tmp/redis.conf
+        exec redis-server /tmp/redis.conf --save '' --appendonly no
+    tmpfs: [/tmp, /data]
+    networks: [backend]
+    healthcheck:
+      test: [CMD-SHELL, "redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    logging: *logging
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports: ["127.0.0.1:${FLOWOA_PORT:-18099}:8090"]
+    networks: [default, backend]
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: mysql
+      MYSQL_HOST: mysql
+      MYSQL_USER: flowoa_app
+      MYSQL_PASSWORD: ${FLOWOA_MYSQL_PASSWORD:?Run bash ops/stack.sh init}
+      MYSQL_SSL_MODE: REQUIRED
+      MYSQL_DDL_AUTO: validate
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${FLOWOA_REDIS_PASSWORD:?Run bash ops/stack.sh init}
+      OA_BOOTSTRAP_PASSWORD: ${FLOWOA_BOOTSTRAP_PASSWORD:-}
+      OA_SEAL_CUSTODIAN: ${OA_SEAL_CUSTODIAN:-}
+      OA_MAIL_ENABLED: "false"
+      OA_MAIL_AUTO_START: "false"
+      OA_SSO_ENABLED: "false"
+    healthcheck:
+      test: [CMD-SHELL, "wget -qO- -T 4 http://127.0.0.1:8090/healthz | grep -q 'UP'"]
+      interval: 10s
+      timeout: 6s
+      retries: 12
+      start_period: 40s
+    stop_grace_period: 45s
+    logging: *logging
+
+networks:
+  backend:
+    internal: true
+
+volumes:
+  db:
