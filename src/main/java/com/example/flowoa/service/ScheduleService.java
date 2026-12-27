@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -89,9 +90,18 @@ public class ScheduleService {
                 entries.add(new Entry(w.getTitle(), "/tasks/" + w.getId(), "task", "任务", w.getStatusLabel(),
                         null, w.getDueAt(), w.getDueAt().plusNanos(1), false)));
         entries.sort(Comparator.comparing(Entry::start));
+        // 按开始时间分配到实际覆盖的日期。结束时刻为开区间，午夜结束的日程不占下一天。
+        var byDate = new HashMap<LocalDate, List<Entry>>();
+        for (Entry entry : entries) {
+            var start = entry.start().toLocalDate();
+            var day = start.isBefore(first) ? first : start;
+            while (day.isBefore(until) && day.atStartOfDay().isBefore(entry.end())) {
+                byDate.computeIfAbsent(day, ignored -> new ArrayList<>()).add(entry);
+                day = day.plusDays(1);
+            }
+        }
         return first.datesUntil(until).map(day -> new Day(day, ChineseCalendar.of(day),
-                entries.stream().filter(e -> e.start().isBefore(day.plusDays(1).atStartOfDay())
-                        && e.end().isAfter(day.atStartOfDay())).toList())).toList();
+                List.copyOf(byDate.getOrDefault(day, List.of())))).toList();
     }
 
     public long pendingInvites(Long actor) {

@@ -57,7 +57,7 @@ public class TodoService {
     public record Inbox(Summary summary, List<Filter> filters, Filter selected, Page<Item> items,
                         Map<String, Quick> actions) {}
 
-    private record Snapshot(LocalDateTime now, Summary summary, List<Long> openIds) {}
+    private record Snapshot(LocalDateTime now, Summary summary, boolean custodian) {}
 
     public Summary summary(OaUserDetails user) {
         return snapshot(user).summary();
@@ -112,7 +112,7 @@ public class TodoService {
         if (criteria.narrowed() && state.summary().total() > 0) {
             var counts = new HashMap<String, Long>();
             long total = 0;
-            for (var result : queue.matching(user, state.now(), state.openIds(), criteria)) {
+            for (var result : queue.matching(user, state.now(), state.custodian(), criteria)) {
                 counts.put(result.kind(), result.amount());
                 total += result.amount();
             }
@@ -152,23 +152,18 @@ public class TodoService {
     private Snapshot snapshot(OaUserDetails user) {
         if (!user.isEnabled()) throw new AccessDeniedException("账号不可用");
         LocalDateTime now = LocalDateTime.now();
-        var counts = queue.counts(user, now);
-        var openIds = new ArrayList<Long>();
-        long receipt = 0, seal = 0;
-        for (var row : queue.openExecutions(user.getId(), execution.isCustodian(user.getUsername()))) {
-            openIds.add(row.id());
-            if (row.type() == ApplicationType.SEAL) seal++;
-            else receipt++;
-        }
-        long total = counts.approval() + counts.correction() + counts.payment() + receipt + seal + counts.invitation()
+        boolean custodian = execution.isCustodian(user.getUsername());
+        var counts = queue.counts(user, now, custodian);
+        long total = counts.approval() + counts.correction() + counts.payment() + counts.receipt() + counts.seal()
+                + counts.invitation()
                 + counts.task() + counts.bulletin();
         var summary = new Summary(total, counts.approval(), counts.correction(), counts.payment(),
-                receipt, seal, counts.invitation(), counts.task(), counts.bulletin());
-        return new Snapshot(now, summary, openIds);
+                counts.receipt(), counts.seal(), counts.invitation(), counts.task(), counts.bulletin());
+        return new Snapshot(now, summary, custodian);
     }
 
     private List<Item> items(OaUserDetails user, Snapshot state, Criteria criteria, String kind, int offset, int limit) {
-        return queue.rows(user, state.now(), state.openIds(), criteria, kind, offset, limit).stream()
+        return queue.rows(user, state.now(), state.custodian(), criteria, kind, offset, limit).stream()
                 .map(this::item).toList();
     }
 

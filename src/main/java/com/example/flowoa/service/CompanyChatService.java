@@ -1,5 +1,8 @@
 package com.example.flowoa.service;
 
+import static com.example.flowoa.service.ChatService.line;
+import static com.example.flowoa.service.ChatService.slice;
+
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -20,7 +23,6 @@ import com.example.flowoa.repository.EmployeeRepository;
 import com.example.flowoa.service.ChatService.Batch;
 import com.example.flowoa.service.ChatService.Context;
 import com.example.flowoa.service.ChatService.Conversation;
-import com.example.flowoa.service.ChatService.Line;
 import com.example.flowoa.service.ChatService.Peer;
 import com.example.flowoa.service.ChatService.Readers;
 
@@ -44,14 +46,13 @@ public class CompanyChatService {
 
     public Conversation recent(Long actor) {
         var group = room();
-        var last = messages.findFirstByOrderByIdDesc();
+        var last = messages.latest();
         if (last.isEmpty()) return new Conversation(group, "", null, 0, null);
         var message = last.get();
-        var sender = message.getSender();
-        String name = actor.equals(sender.getId()) ? "我" : sender.getFullName();
+        String name = actor.equals(message.senderId()) ? "我" : message.senderName();
         var unread = pending(actor);
-        return new Conversation(group, name + "：" + ChatService.preview(message.getBody()),
-                message.getSentAt(), unread.getTotal(), unread.getFirstId());
+        return new Conversation(group, name + "：" + ChatService.preview(message.body()),
+                message.sentAt(), unread.getTotal(), unread.getFirstId());
     }
 
     private CompanyMessageRepository.Unread pending(Long actor) {
@@ -86,7 +87,7 @@ public class CompanyChatService {
     }
 
     public Context context(Long actor, long id) {
-        var target = messages.findById(id).orElseThrow(() -> new BusinessException("当前会话中找不到这条消息"));
+        var target = messages.line(id).orElseThrow(() -> new BusinessException("当前会话中找不到这条消息"));
         int size = 12;
         var limit = PageRequest.of(0, size + 1);
         var older = slice(actor, messages.history(id, limit), true, size);
@@ -95,19 +96,6 @@ public class CompanyChatService {
         lines.add(line(actor, target));
         lines.addAll(newer.lines());
         return new Context(actor, lines, older.more(), newer.more());
-    }
-
-    private Batch slice(Long actor, List<CompanyMessage> records, boolean reverse, int size) {
-        var part = records.subList(0, Math.min(records.size(), size));
-        return new Batch(actor, (reverse ? part.reversed() : part).stream()
-                .map(m -> line(actor, m)).toList(), records.size() > size);
-    }
-
-    private Line line(Long actor, CompanyMessage message) {
-        var sender = message.getSender();
-        boolean mine = actor.equals(sender.getId());
-        return new Line(message.getId(), mine, message.getBody(), message.getSentAt(),
-                mine ? message.getClientId() : null, sender.getId(), sender.getFullName());
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

@@ -6,6 +6,7 @@ import java.util.Optional;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -16,6 +17,14 @@ import com.example.flowoa.domain.Employee;
 import com.example.flowoa.domain.Role;
 
 public interface EmployeeRepository extends JpaRepository<Employee, Long>, JpaSpecificationExecutor<Employee> {
+
+    // 会话检查和人员列表只需要部门名称，避免递归加载负责人、代理及其所在部门。
+    @EntityGraph(attributePaths = "department.name")
+    Optional<Employee> findSessionById(Long id);
+
+    @Override
+    @EntityGraph(attributePaths = "department.name")
+    Page<Employee> findAll(Specification<Employee> specification, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from Employee e where e.id = :id")

@@ -44,6 +44,31 @@ class DirectMessageTests {
     }
 
     @Test
+    void summariesAndLinesDoNotHydrateEmployeesOrDepartments(@Autowired EntityManager em) {
+        var actor = user("hr");
+        var peer = user("manager");
+        for (var account : List.of("admin", "manager", "finance", "lina")) {
+            var sender = user(account);
+            chat.send(sender, actor, "来自" + account, "direct-" + account);
+            chat.send(sender, ChatService.COMPANY, "群聊" + account, "public-" + account);
+        }
+        chat.send(actor, peer, "回复", "response");
+        em.flush();
+        em.clear();
+
+        var group = chat.sync(actor, ChatService.COMPANY, 0);
+        assertThat(group.batch().lines()).hasSize(4);
+        assertThat(group.chats()).hasSize(5);
+        var reply = group.chats().get(1);
+        assertThat(reply.peer().id()).isEqualTo(peer);
+        assertThat(reply.peer().department()).isNotBlank();
+        assertThat(reply.preview()).isEqualTo("我：回复");
+        assertThat(reply.unread()).isOne();
+        assertThat(chat.sync(actor, peer, 0).batch().lines()).hasSize(2);
+        assertThat(em.unwrap(org.hibernate.Session.class).getStatistics().getEntityCount()).isZero();
+    }
+
+    @Test
     void equalTimestampsDoNotAcknowledgeLaterDirectMessages(@Autowired EntityManager em) {
         var a = user("zhangwei");
         var b = user("manager");

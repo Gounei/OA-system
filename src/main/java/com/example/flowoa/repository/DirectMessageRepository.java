@@ -18,32 +18,47 @@ public interface DirectMessageRepository extends JpaRepository<DirectMessage, Lo
     Optional<DirectMessage> findBySenderIdAndClientId(Long sender, String clientId);
     long countByRecipientIdAndReadAtIsNull(Long recipient);
 
-    @Query("select m from DirectMessage m where " + PAIR + " and m.id < :before order by m.id desc")
-    List<DirectMessage> history(Long actor, Long peer, long before, Pageable limit);
+    @Query(ChatLine.SELECT + "DirectMessage m where " + PAIR + " and m.id < :before order by m.id desc")
+    List<ChatLine> history(Long actor, Long peer, long before, Pageable limit);
 
-    @Query("select m from DirectMessage m where " + PAIR + " and m.id > :after order by m.id")
-    List<DirectMessage> newer(Long actor, Long peer, long after, Pageable limit);
+    @Query(ChatLine.SELECT + "DirectMessage m where " + PAIR + " and m.id > :after order by m.id")
+    List<ChatLine> newer(Long actor, Long peer, long after, Pageable limit);
 
-    @Query("select m from DirectMessage m where " + PAIR + " and m.id = :id")
-    Optional<DirectMessage> inConversation(Long actor, Long peer, long id);
+    @Query(ChatLine.SELECT + "DirectMessage m where " + PAIR + " and m.id = :id")
+    Optional<ChatLine> inConversation(Long actor, Long peer, long id);
 
-    @Query("select m from DirectMessage m where " + PAIR
+    @Query(ChatLine.SELECT + "DirectMessage m where " + PAIR
             + " and m.id < :before and lower(m.body) like :term escape '!' order by m.id desc")
-    List<DirectMessage> search(Long actor, Long peer, String term, long before, Pageable limit);
+    List<ChatLine> search(Long actor, Long peer, String term, long before, Pageable limit);
 
     Optional<DirectMessage> findByIdAndSenderIdAndRecipientId(Long id, Long sender, Long recipient);
 
     Optional<DirectMessage> findFirstBySenderIdAndRecipientIdOrderByIdDesc(Long sender, Long recipient);
 
+    interface Latest {
+        Long getPeer();
+        String getName();
+        String getDepartment();
+        String getPosition();
+        boolean getEnabled();
+        Long getAuthor();
+        String getBody();
+        LocalDateTime getSent();
+    }
+
     // 每个方向最多一行，再按时间倒序合并同一会话。
     @Query("""
-            select m from DirectMessage m join fetch m.sender join fetch m.recipient
+            select p.id as peer, p.fullName as name, p.department.name as department,
+                   p.position as position, p.enabled as enabled, m.sender.id as author,
+                   m.body as body, m.sentAt as sent
+            from DirectMessage m join Employee p on p.id =
+                case when m.sender.id = :actor then m.recipient.id else m.sender.id end
             where m.id in (select max(t.id) from DirectMessage t
                 where t.sender.id = :actor or t.recipient.id = :actor
                 group by t.sender.id, t.recipient.id)
             order by m.id desc
             """)
-    List<DirectMessage> latest(Long actor);
+    List<Latest> latest(Long actor);
 
     interface Unread {
         Long getPeer();
@@ -57,11 +72,17 @@ public interface DirectMessageRepository extends JpaRepository<DirectMessage, Lo
             """)
     List<Unread> unread(Long actor);
 
+    interface Progress {
+        long getReadThrough();
+        long getSeenThrough();
+    }
+
     @Query("""
-            select coalesce(max(m.id), 0) from DirectMessage m
-            where m.sender.id = :actor and m.recipient.id = :peer and m.readAt is not null
-            """)
-    long readThrough(Long actor, Long peer);
+            select coalesce(max(case when m.sender.id = :actor then m.id end), 0) as readThrough,
+                   coalesce(max(case when m.sender.id = :peer then m.id end), 0) as seenThrough
+            from DirectMessage m where m.readAt is not null and
+            """ + PAIR)
+    Progress progress(Long actor, Long peer);
 
     @Modifying
     @Query("""

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.time.LocalDateTime;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -32,6 +33,7 @@ public interface CalendarEventRepository extends JpaRepository<CalendarEvent, Lo
             """)
     List<CalendarEvent> lockForHandover(Long person, LocalDateTime now);
 
+    @EntityGraph(attributePaths = "room")
     @Query("""
             select e from CalendarEvent e where e.cancelled = false
             and e.startsAt < :until and e.endsAt > :since

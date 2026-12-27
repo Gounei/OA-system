@@ -57,6 +57,23 @@ class PlannerTests {
     }
 
     @Test
+    void calendarClipsSpanningEventsAndExcludesMidnightEnd() {
+        Long owner = user("zhangwei");
+        var overnight = form(false);
+        overnight.setTitle("跨日值班");
+        overnight.setStartDate(day.minusDays(1));
+        overnight.setEndDate(day.plusDays(1));
+        overnight.setEndTime("00:00");
+        events.save(owner, null, overnight);
+        events.save(owner, null, form(false));
+
+        var days = schedule.days(owner, day, 2);
+        assertThat(days.getFirst().events()).extracting(ScheduleService.Entry::title)
+                .containsExactly("跨日值班", "整理合同");
+        assertThat(days.getLast().events()).isEmpty();
+    }
+
+    @Test
     void roomCapacityProtectsExistingBookingsAndVersion() {
         var id = room(6);
         var f = form(true);

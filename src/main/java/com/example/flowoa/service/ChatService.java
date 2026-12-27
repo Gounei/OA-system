@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.example.flowoa.domain.DirectMessage;
 import com.example.flowoa.domain.Employee;
 import com.example.flowoa.exception.BusinessException;
+import com.example.flowoa.repository.ChatLine;
 import com.example.flowoa.repository.DirectMessageRepository;
 import com.example.flowoa.repository.EmployeeRepository;
 
@@ -80,12 +81,12 @@ public class ChatService {
         var result = new LinkedHashMap<Long, Conversation>();
         result.put(COMPANY, company.recent(actor));
         for (var m : messages.latest(actor)) {
-            boolean mine = actor.equals(m.getSender().getId());
-            var peer = mine ? m.getRecipient() : m.getSender();
-            if (result.containsKey(peer.getId())) continue;
-            var unread = counts.get(peer.getId());
-            result.put(peer.getId(), new Conversation(Peer.of(peer), (mine ? "我：" : "") + preview(m.getBody()),
-                    m.getSentAt(), unread == null ? 0 : unread.getTotal(), unread == null ? null : unread.getFirstId()));
+            if (result.containsKey(m.getPeer())) continue;
+            var peer = new Peer(m.getPeer(), m.getName(), m.getDepartment(), m.getPosition(), m.getEnabled(), null);
+            var unread = counts.get(peer.id());
+            String prefix = actor.equals(m.getAuthor()) ? "我：" : "";
+            result.put(peer.id(), new Conversation(peer, prefix + preview(m.getBody()),
+                    m.getSent(), unread == null ? 0 : unread.getTotal(), unread == null ? null : unread.getFirstId()));
         }
         return List.copyOf(result.values());
     }
@@ -119,8 +120,8 @@ public class ChatService {
         if (peer == COMPANY) {
             return new Sync(actor, chats, batch, 0, company.seenThrough(actor), moreNew, company.readers(actor));
         }
-        return new Sync(actor, chats, batch, messages.readThrough(actor, peer),
-                messages.readThrough(peer, actor), moreNew, List.of());
+        var progress = messages.progress(actor, peer);
+        return new Sync(actor, chats, batch, progress.getReadThrough(), progress.getSeenThrough(), moreNew, List.of());
     }
 
     public Batch history(Long actor, Long peer, long before) {
@@ -158,16 +159,16 @@ public class ChatService {
         return new Context(actor, lines, older.more(), newer.more());
     }
 
-    private Batch slice(Long actor, List<DirectMessage> records, boolean reverse, int size) {
+    static Batch slice(Long actor, List<ChatLine> records, boolean reverse, int size) {
         var part = records.subList(0, Math.min(records.size(), size));
         return new Batch(actor, (reverse ? part.reversed() : part).stream()
                 .map(m -> line(actor, m)).toList(), records.size() > size);
     }
 
-    private Line line(Long actor, DirectMessage message) {
-        boolean mine = actor.equals(message.getSender().getId());
-        return new Line(message.getId(), mine, message.getBody(), message.getSentAt(),
-                mine ? message.getClientId() : null, message.getSender().getId(), message.getSender().getFullName());
+    static Line line(Long actor, ChatLine message) {
+        boolean mine = actor.equals(message.senderId());
+        return new Line(message.id(), mine, message.body(), message.sentAt(),
+                mine ? message.clientId() : null, message.senderId(), message.senderName());
     }
 
     static String validateMessage(String text, String clientId) {

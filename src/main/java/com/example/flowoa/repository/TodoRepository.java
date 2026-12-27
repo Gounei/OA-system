@@ -9,7 +9,6 @@ import jakarta.persistence.TypedQuery;
 
 import org.springframework.stereotype.Repository;
 
-import com.example.flowoa.domain.ApplicationType;
 import com.example.flowoa.domain.CalendarEvent;
 import com.example.flowoa.domain.Role;
 import com.example.flowoa.domain.TaskStatus;
@@ -40,36 +39,38 @@ public class TodoRepository {
               and i.event.cancelled = false and i.event.endsAt > :now
             """;
 
-    private <T> TypedQuery<T> bind(TypedQuery<T> query, OaUserDetails user, LocalDateTime now) {
+    private static final String OPEN = """
+            from ApprovalApplication a where a.executionOpen = true
+              and a.status = com.example.flowoa.domain.ApplicationStatus.APPROVED
+            """;
+    private static final String RECEIPT = """
+            (a.type = com.example.flowoa.domain.ApplicationType.PROCUREMENT and a.applicant.id = :employeeId)
+            """;
+    private static final String SEAL = """
+            (a.type = com.example.flowoa.domain.ApplicationType.SEAL and :custodian = true
+                and a.applicant.id <> :employeeId)
+            """;
+
+    private <T> TypedQuery<T> bind(TypedQuery<T> query, OaUserDetails user, LocalDateTime now, boolean custodian) {
         return query.setParameter("employeeId", user.getId())
                 .setParameter("role", user.getRole())
                 .setParameter("status", TaskStatus.PENDING)
+                .setParameter("custodian", custodian)
                 .setParameter("finance", user.getRole() == Role.FINANCE)
                 .setParameter("now", now);
     }
 
-    public record Counts(Long approval, Long correction, Long payment, Long invitation, Long task, Long bulletin) {}
+    public record Counts(Long approval, Long correction, Long payment, Long invitation, Long task, Long bulletin,
+                         Long receipt, Long seal) {}
 
-    public Counts counts(OaUserDetails user, LocalDateTime now) {
+    public Counts counts(OaUserDetails user, LocalDateTime now, boolean custodian) {
         String hql = "select (select count(t) " + ApprovalTaskRepository.ELIGIBLE
                 + "), (select count(a) " + CORRECTION + "), (select count(a) " + PAYMENT
                 + "), (select count(i) " + INVITATION + "), (select count(w) " + WorkTaskRepository.PENDING
-                + "), (select count(r) " + BulletinRepository.PENDING + ")";
-        return bind(em.createQuery(hql, Counts.class), user, now).getSingleResult();
-    }
-
-    public record OpenExecution(Long id, ApplicationType type) {}
-
-    public List<OpenExecution> openExecutions(Long employeeId, boolean custodian) {
-        return em.createQuery("""
-                select a.id, a.type from ApprovalApplication a
-                where a.executionOpen = true and a.status = com.example.flowoa.domain.ApplicationStatus.APPROVED
-                  and ((a.type = com.example.flowoa.domain.ApplicationType.PROCUREMENT and a.applicant.id = :employeeId)
-                    or (a.type = com.example.flowoa.domain.ApplicationType.SEAL and :custodian = true
-                        and a.applicant.id <> :employeeId))
-                """, OpenExecution.class)
-                .setParameter("employeeId", employeeId)
-                .setParameter("custodian", custodian).getResultList();
+                + "), (select count(r) " + BulletinRepository.PENDING
+                + "), (select count(a) " + OPEN + " and " + RECEIPT
+                + "), (select count(a) " + OPEN + " and " + SEAL + ")";
+        return bind(em.createQuery(hql, Counts.class), user, now, custodian).getSingleResult();
     }
 
     public record Entry(String kind, Long id, String title, String person, String details,
@@ -99,7 +100,7 @@ public class TodoRepository {
                        a.id, a.title, a.applicantName, a.applicationNo,
                        coalesce(a.completedAt, a.createdAt),
                        case when a.priority = 'URGENT' then 1 else 0 end, a.id, a.applicationNo
-                from ApprovalApplication a where a.id in :openIds
+            """ + OPEN + " and (" + RECEIPT + " or " + SEAL + ") " + """
                 union all
                 select 'invitation', i.event.id, i.event.title, i.event.organizer.fullName,
                        case when i.event.meeting = true then '会议' else '日程' end, i.event.startsAt, 0, i.id, null
@@ -152,8 +153,8 @@ public class TodoRepository {
     }
 
     private <T> TypedQuery<T> filtered(String hql, Class<T> type, OaUserDetails user,
-                                       LocalDateTime now, List<Long> openIds, Criteria criteria) {
-        var query = bind(em.createQuery(hql, type), user, now).setParameter("openIds", openIds);
+                                       LocalDateTime now, boolean custodian, Criteria criteria) {
+        var query = bind(em.createQuery(hql, type), user, now, custodian);
         if (criteria.focus().equals("today")) {
             query.setParameter("first", now.toLocalDate().atStartOfDay())
                     .setParameter("tomorrow", now.toLocalDate().plusDays(1).atStartOfDay());
@@ -165,16 +166,16 @@ public class TodoRepository {
         return query;
     }
 
-    public List<Total> matching(OaUserDetails user, LocalDateTime now, List<Long> openIds, Criteria criteria) {
+    public List<Total> matching(OaUserDetails user, LocalDateTime now, boolean custodian, Criteria criteria) {
         String hql = "select q.source, count(q.ref) " + SOURCES + criteria.where() + " group by q.source";
-        return filtered(hql, Total.class, user, now, openIds, criteria).getResultList();
+        return filtered(hql, Total.class, user, now, custodian, criteria).getResultList();
     }
 
-    public List<Entry> rows(OaUserDetails user, LocalDateTime now, List<Long> openIds, Criteria criteria,
+    public List<Entry> rows(OaUserDetails user, LocalDateTime now, boolean custodian, Criteria criteria,
                             String kind, int offset, int limit) {
         String hql = "select q.source, q.ref, q.title, q.person, q.details, q.since, q.urgency "
                 + SOURCES + criteria.where() + " and (:kind = 'all' or q.source = :kind)" + criteria.order();
-        return filtered(hql, Entry.class, user, now, openIds, criteria)
+        return filtered(hql, Entry.class, user, now, custodian, criteria)
                 .setParameter("kind", kind)
                 .setFirstResult(offset)
                 .setMaxResults(limit)

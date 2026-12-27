@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -26,20 +25,22 @@ public interface CompanyMessageRepository extends JpaRepository<CompanyMessage, 
 
     Optional<CompanyMessage> findBySenderIdAndClientId(Long sender, String clientId);
 
-    @EntityGraph(attributePaths = "sender")
-    Optional<CompanyMessage> findFirstByOrderByIdDesc();
+    @Query(ChatLine.SELECT + "CompanyMessage m order by m.id desc limit 1")
+    Optional<ChatLine> latest();
 
-    @Query("select m from CompanyMessage m join fetch m.sender where m.id < :before order by m.id desc")
-    List<CompanyMessage> history(long before, Pageable limit);
+    @Query(ChatLine.SELECT + "CompanyMessage m where m.id = :id")
+    Optional<ChatLine> line(long id);
 
-    @Query("select m from CompanyMessage m join fetch m.sender where m.id > :after order by m.id")
-    List<CompanyMessage> newer(long after, Pageable limit);
+    @Query(ChatLine.SELECT + "CompanyMessage m where m.id < :before order by m.id desc")
+    List<ChatLine> history(long before, Pageable limit);
 
-    @Query("""
-            select m from CompanyMessage m join fetch m.sender
-            where m.id < :before and lower(m.body) like :term escape '!' order by m.id desc
+    @Query(ChatLine.SELECT + "CompanyMessage m where m.id > :after order by m.id")
+    List<ChatLine> newer(long after, Pageable limit);
+
+    @Query(ChatLine.SELECT + """
+            CompanyMessage m where m.id < :before and lower(m.body) like :term escape '!' order by m.id desc
             """)
-    List<CompanyMessage> search(String term, long before, Pageable limit);
+    List<ChatLine> search(String term, long before, Pageable limit);
 
     interface Unread {
         long getTotal();

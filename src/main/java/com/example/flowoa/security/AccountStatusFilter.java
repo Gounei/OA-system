@@ -34,7 +34,7 @@ public class AccountStatusFilter extends OncePerRequestFilter {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.isAuthenticated()
                 && authentication.getPrincipal() instanceof OaUserDetails principal) {
-            Employee current = employeeRepository.findById(principal.getId()).orElse(null);
+            Employee current = employeeRepository.findSessionById(principal.getId()).orElse(null);
             if (current == null || !principal.matchesSession(current)) {
                 SecurityContextHolder.clearContext();
                 HttpSession session = request.getSession(false);
