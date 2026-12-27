@@ -108,7 +108,8 @@ class RoleRouteTests {
                 boolean write = !method.equals(HttpMethod.GET);
                 boolean publicPage = Set.of("/login", "/403", "/login/sso-status").contains(example);
                 var guest = mvc.perform(request(method, example).with(csrf())).andReturn().getResponse();
-                assertThat(guest.getStatus()).as("guest " + route.key()).isEqualTo(publicPage ? 200 : 302);
+                int expected = example.equals("/403") ? 403 : publicPage ? 200 : 302;
+                assertThat(guest.getStatus()).as("guest " + route.key()).isEqualTo(expected);
                 if (!publicPage) assertThat(guest.getRedirectedUrl()).endsWith("/login");
                 report.add("GUEST\t" + route.key() + "\t" + guest.getStatus() + "\t" + (publicPage ? "PUBLIC" : "LOGIN"));
                 if (write) {
@@ -183,7 +184,10 @@ class RoleRouteTests {
                 "/applications/ledger?seal=true", "/applications/new", "/applications/drafts", "/approvals",
                 "/approvals/history", "/copies", "/chat", "/chat/company", "/chat/10", "/notifications",
                 "/notifications?scope=received&state=unread", "/api/notifications/unread-count?dashboard=true",
-                "/login/sso-status", "/403", "/mail")) getPage(path);
+                "/login/sso-status", "/mail")) getPage(path);
+        denied(get("/403"));
+        denied(post("/403"));
+        denied(delete("/403"));
         expect(get("/api/people?page=-1"), 400, "VALIDATION");
         save(post("/apps/favorites").param("path", "/calendar").param("pinned", "true"));
         save(post("/apps/favorites").param("path", "/calendar").param("pinned", "false"));

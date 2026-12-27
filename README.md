@@ -141,4 +141,4 @@ FlowOA 是一套企业协同办公系统，把审批、日历、任务、消息�
 
 FlowOA 使用 Spring Boot、Spring MVC 和 Thymeleaf 渲染页面，通过 Spring Security 管理访问权限。业务数据由 Spring Data JPA 持久化到 H2 或 MySQL，Redis 缓存常用查询，统一身份认证使用 OpenID Connect。
 
-[系统设计](docs/DESIGN.md) · [技术架构](docs/DEVELOPMENT.md#技术架构) · [MySQL 建库与升级](docs/DEVELOPMENT.md#切换到-mysql) · [Redis 缓存](docs/DEVELOPMENT.md#redis-缓存设计) · [性能复测](docs/PERFORMANCE.md) · [运行测试](docs/DEVELOPMENT.md#测试与验证) · [验收清单与功能边界](docs/ACCEPTANCE.md)
+[部署、监控与恢复](docs/OPERATIONS.md) · [用户验收清单](docs/UAT.md) · [系统设计](docs/DESIGN.md) · [技术架构](docs/DEVELOPMENT.md#技术架构) · [MySQL 建库与升级](docs/DEVELOPMENT.md#切换到-mysql) · [Redis 缓存](docs/DEVELOPMENT.md#redis-缓存设计) · [性能复测](docs/PERFORMANCE.md) · [运行测试](docs/DEVELOPMENT.md#测试与验证) · [验收清单与功能边界](docs/ACCEPTANCE.md)

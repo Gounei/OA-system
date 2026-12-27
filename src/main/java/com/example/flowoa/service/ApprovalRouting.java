@@ -93,11 +93,13 @@ public class ApprovalRouting {
         return new BusinessException("节点「" + step + "」暂无可用的独立审批人，请联系管理员" + action + "后重试");
     }
 
+    private enum Assignment { KEEP_ELIGIBLE, LEAD_CHANGE }
+
     public List<Employee> assign(ApprovalTask task) {
-        return assign(task, LocalDateTime.now());
+        return assign(task, LocalDateTime.now(), Assignment.KEEP_ELIGIBLE);
     }
 
-    private List<Employee> assign(ApprovalTask task, LocalDateTime now) {
+    private List<Employee> assign(ApprovalTask task, LocalDateTime now, Assignment mode) {
         var app = task.getApplication();
         var excluded = new HashSet<>(tasks.previousApprovers(app.getId()));
         excluded.add(app.getApplicant().getId());
@@ -115,7 +117,8 @@ public class ApprovalRouting {
         if (role == Role.MANAGER) {
             // 催办、前加签后恢复节点等路径都会再次调用 assign，不能因代理起止而换掉已指派人员。
             var assigned = task.getApprover();
-            if (assigned != null && candidates.stream().anyMatch(e -> e.getId().equals(assigned.getId()))) {
+            if (mode == Assignment.KEEP_ELIGIBLE && assigned != null
+                    && candidates.stream().anyMatch(e -> e.getId().equals(assigned.getId()))) {
                 return List.of(assigned);
             }
             task.setApprover(candidates.get(0));
@@ -177,16 +180,21 @@ public class ApprovalRouting {
 
     public void onDepartmentChange(Long departmentId) {
         delegations.departmentChanged(departmentId, false);
+        // 负责人和代理互换时，原负责人仍是候选人，但普通节点应按新顺序交接。
+        // 具名加签与已激活的会签仍走 assign 的原名单校验。
+        var now = LocalDateTime.now();
         for (ApprovalTask waiting : tasks.findByStatusAndApproverRoleOrderById(TaskStatus.WAITING, Role.MANAGER)) {
             if (!departmentId.equals(waiting.getApplication().getApplicantDepartmentId())) continue;
-            if (waiting.isNamed()) assign(waiting);
-            else if (waiting.isJoint()) checkWaitingJoint(waiting);
+            if (waiting.isNamed() || waiting.getApprover() != null) {
+                // 前加签会暂停原节点，已指派的普通经理任务也要交接，恢复节点时再发通知。
+                assign(waiting, now, Assignment.LEAD_CHANGE);
+            } else if (waiting.isJoint()) checkWaitingJoint(waiting);
         }
         for (ApprovalTask task : tasks.findByStatusAndApproverRoleOrderById(TaskStatus.PENDING, Role.MANAGER)) {
             var app = task.getApplication();
             if (!departmentId.equals(app.getApplicantDepartmentId())) continue;
             Long oldId = task.getApprover() == null ? null : task.getApprover().getId();
-            var recipients = assign(task);
+            var recipients = assign(task, now, Assignment.LEAD_CHANGE);
             if (!task.getApprover().getId().equals(oldId)) {
                 notifications.closeTodos(app, task.getId(), null, "已转交");
                 notifyTransfer(task, recipients);
@@ -205,7 +213,7 @@ public class ApprovalRouting {
         var recipients = new ArrayList<Employee>();
         for (var task : stage) {
             if (task.getStatus() != TaskStatus.WAITING) continue;
-            var candidates = assign(task, now);
+            var candidates = assign(task, now, Assignment.KEEP_ELIGIBLE);
             if (task.isJoint() && task.getApprover() == null) {
                 task.setApprover(candidates.getFirst());
                 for (Employee signer : candidates.subList(1, candidates.size())) {

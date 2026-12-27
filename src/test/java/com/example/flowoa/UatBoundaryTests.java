@@ -49,6 +49,7 @@ import com.example.flowoa.service.DashboardService;
 import com.example.flowoa.service.EmployeeService;
 import com.example.flowoa.service.NotificationService;
 import com.example.flowoa.service.WorkflowService;
+import com.example.flowoa.web.TemplateFormat;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -89,6 +90,40 @@ class UatBoundaryTests {
 
     private void approve(Long id, String actor) {
         approvals.decide(pending(id).getId(), user(actor).getId(), "approve", "");
+    }
+
+    @Test
+    @WithUserDetails("zhangwei")
+    void tc04SubmittedPeriodsCountBothEndsAndInvalidDatesCreateNothing(
+            @Autowired WebApplicationContext context, @Autowired TemplateFormat fmt) throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        for (var type : List.of(ApplicationType.LEAVE, ApplicationType.TRIP)) {
+            var start = LocalDate.of(2028, 2, 28);
+            int limit = type == ApplicationType.LEAVE ? 365 : 180;
+            for (int days : new int[]{1, 3, limit}) {
+                var form = request(type);
+                form.setStartDate(start);
+                form.setEndDate(start.plusDays(days - 1L));
+                var record = records.findById(submit(form)).orElseThrow();
+                assertThat(fmt.days(record.getStartDate(), record.getEndDate())).isEqualTo(days);
+                if (days == 3) assertThat(record.getEndDate()).isEqualTo(LocalDate.of(2028, 3, 1));
+            }
+            long accepted = records.count();
+            var invalid = request(type);
+            invalid.setStartDate(start);
+            invalid.setEndDate(start.plusDays(limit));
+            assertThatThrownBy(() -> submit(invalid)).isInstanceOf(BusinessException.class)
+                    .hasMessageContaining(limit + " 天");
+            invalid.setEndDate(start.minusDays(1));
+            assertThatThrownBy(() -> submit(invalid)).hasMessageContaining("不能早于开始日期");
+            String path = type == ApplicationType.LEAVE ? "leave" : "trip";
+            mvc.perform(post("/applications/new/" + path).with(csrf()).param("type", type.name())
+                            .param("submissionId", UUID.randomUUID().toString())
+                            .param("title", "日期校验").param("reason", "日期边界验证")
+                            .param("startDate", "2027-02-29").param("endDate", "2027-03-01"))
+                    .andExpect(model().attributeHasFieldErrors("form", "startDate"));
+            assertThat(records.count()).isEqualTo(accepted);
+        }
     }
 
     @Test

@@ -24,7 +24,7 @@ class BrowserTests {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"approval", "approval-navigation", "personnel", "communications",
             "workspace-regression", "navigation", "chat-navigation", "form-controls", "application-validation",
-            "organization-chart", "task-flow"})
+            "organization-chart", "task-flow", "acceptance"})
     @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
     void browserWorkflow(String script, @LocalServerPort int port) throws Exception {
         var output = Path.of("target", "browser-" + script + ".log");

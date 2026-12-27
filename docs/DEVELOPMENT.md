@@ -248,6 +248,11 @@ docker run -d --name flowoa-redis -p 127.0.0.1:6379:6379 redis:7-alpine
 
 ## 测试与验证
 
+- [需求验收清单](UAT.md)按 TC01–TC40 列出断言和现场复核步骤。[多角色读写回归](../src/test/load/README.md)使用一次性内存数据库，支持短测和长时间运行。
+- [核心服务部署与恢复](OPERATIONS.md)包含 Compose 配置、数据库恢复演练、健康检查、可选监控与告警规则。
+- 已在本机准备 Keycloak 发行包时，用下方浏览器依赖设置好 `NODE_PATH`，运行 `bash ops/verify-sso.sh target/flowoa-1.0.0.jar`，在单独端口、独立用户目录和内存数据库中验证身份联动，结束后自动回收。
+
+
 默认测试使用独立的内存 H2，覆盖五类表单、日期和金额校验、并发提交与审批、角色权限、代理经理、调岗快照、撤回通知和账号会话。Windows PowerShell 使用 `.\mvnw.cmd test`。
 
 ```bash
@@ -261,7 +266,7 @@ sh ./mvnw test
 | 测试 | 依赖与触发方式 | 重点检查 |
 | --- | --- | --- |
 | [Redis 恢复](../src/test/java/com/example/flowoa/RedisRecoveryTests.java) | `-Doa.redis.test=true`，PATH 中需有 `redis-server` | 启动临时实例，检查缓存隔离、断线降级与恢复 |
-| [浏览器业务回归](../src/test/browser/approval.cjs) | `-Doa.browser.test=true`，需 Node.js、Chrome 和 `playwright-core` | 多角色审批、工作台、移动端、通讯录、日程、任务及公告。另覆盖审批导航、员工生命周期、消息与邮箱交互、跨页面回归、五角色导航、会话切换、表单控件、申请校验、组织架构和任务流转。共 11 个脚本，每个脚本重建内存库 |
+| [浏览器业务回归](../src/test/browser/approval.cjs) | `-Doa.browser.test=true`，需 Node.js、Chrome 和 `playwright-core` | 多角色审批、工作台、移动端、通讯录、日程、任务及公告。另覆盖审批导航、员工生命周期、消息与邮箱交互、跨页面回归、五角色导航、会话切换、表单控件、申请校验、组织架构、任务流转、双视口日期提交与计数故障恢复。共 12 个脚本，每个脚本重建内存库 |
 | [单点登录浏览器验证](../src/test/browser/sso.cjs) | 另行启动 OA 并执行脚本，见 [SSO 验证步骤](SSO.md#自动化验证) | 五个角色密码登录、三个预置身份跨应用免登、双向退出、门户令牌校验、未绑定账号与停用拦截 |
 | [邮箱网页验收](../src/test/browser/mail.cjs) | OA 和本地邮件服务就绪，使用浏览器回归依赖 | 选人、自动存稿、跨账号收发、手机回复和附件校验 |
 | [五角色邮箱回归](../src/test/browser/mail-roles.cjs) | 仅在单独的本机测试环境运行，临时邮箱需与日常环境隔离。设好上述浏览器依赖后执行 `OA_E2E_URL=http://127.0.0.1:18971 node src/test/browser/mail-roles.cjs`，按实际端口调整 | 五个角色之间真实投递，核对抄送、附件、草稿、转发与阅读状态 |
