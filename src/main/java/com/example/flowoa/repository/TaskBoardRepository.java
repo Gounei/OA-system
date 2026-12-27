@@ -14,11 +14,11 @@ import com.example.flowoa.domain.WorkTask;
 
 /** 列表和看板使用同一套可见范围，分页前在数据库判断成员身份。 */
 public interface TaskBoardRepository extends Repository<WorkTask, Long> {
-    @EntityGraph(attributePaths = {"creator", "assignee"})
+    @EntityGraph(attributePaths = {"creator", "supervisor", "assignee"})
     @Query("""
         select w from WorkTask w
         where ((:scope = 'mine' and w.assignee.id = :employeeId)
-            or (:scope = 'created' and w.creator.id = :employeeId)
+            or (:scope = 'created' and coalesce(w.supervisor.id, w.creator.id) = :employeeId)
             or (:scope = 'collaborating' and exists
                 (select c.id from WorkTask linked join linked.collaborators c
                  where linked.id = w.id and c.id = :employeeId)))

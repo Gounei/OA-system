@@ -242,20 +242,58 @@ class WorkTaskCollaborationTests {
 
     @Test
     @Transactional
-    void disableReviewerReleasesAcceptanceAndReassignsTheirOpenSubtasks() {
+    void disableReviewerPreservesReviewAndReassignsTheirOpenSubtasks() {
+        var before = people.handoverPreview(creator, admin).reviews();
         var first = tasks.create(creator, plan());
         var second = tasks.create(creator, plan());
         subtask(second, creator);
         act(owner, first, "complete", "", null);
-        people.toggleEnabled(creator, admin);
-        assertThat(current(first).getStatus()).isEqualTo("DOING");
-        assertThat(current(first).isReviewRequired()).isFalse();
+        assertThat(people.handoverPreview(creator, admin).reviews()).isEqualTo(before + 2);
+        assertThatThrownBy(() -> people.toggleEnabled(creator, admin)).hasMessageContaining("接手任务");
+        assertThatThrownBy(() -> people.toggleEnabled(creator, admin, true, null, owner))
+                .hasMessageContaining("负责人和验收人不能相同");
+        assertThat(current(first).getSupervisor().getId()).isEqualTo(creator);
+        assertThat(current(first).getStatus()).isEqualTo("REVIEW");
+        people.toggleEnabled(creator, admin, true, null, helper);
+        assertThat(current(first).getStatus()).isEqualTo("REVIEW");
+        assertThat(current(first).isReviewRequired()).isTrue();
+        assertThat(current(first).getCreator().getId()).isEqualTo(creator);
+        assertThat(current(first).getSupervisor().getId()).isEqualTo(helper);
+        assertThat(tasks.detail(helper, first, 0).supervisor()).isTrue();
+        assertThat(tasks.detail(helper, first, 0).collaborators())
+                .extracting(WorkTaskService.Member::id).doesNotContain(helper);
+        assertThat(tasks.list(helper, false, "review", "", 0)).extracting(WorkTask::getId).contains(first);
+        assertThat(records.deadlines(helper, LocalDate.now().atStartOfDay(), LocalDate.now().plusDays(10).atStartOfDay()))
+                .extracting(WorkTask::getId).contains(first);
+        assertThat(records.deadlines(creator, LocalDate.now().atStartOfDay(), LocalDate.now().plusDays(10).atStartOfDay()))
+                .extracting(WorkTask::getId).doesNotContain(first);
         assertThat(notifications.findByLinkAndType("/tasks/" + first, NotificationType.SYSTEM))
-                .noneMatch(n -> n.getRecipient().getId().equals(creator));
+                .noneMatch(n -> n.getRecipient().getId().equals(creator))
+                .anyMatch(n -> n.getRecipient().getId().equals(helper) && n.getTitle().startsWith("转交验收"));
         assertThat(tasks.detail(owner, second, 0).subtasks()).singleElement()
                 .satisfies(item -> assertThat(item.assigneeId()).isEqualTo(owner));
+        assertThatThrownBy(() -> act(owner, first, "accept", "", null)).isInstanceOf(BusinessException.class);
+        act(helper, first, "return", "复核", null);
         act(owner, first, "complete", "", null);
+        assertThat(current(first).getStatus()).isEqualTo("REVIEW");
+        people.toggleEnabled(creator, admin);
+        assertThatThrownBy(() -> tasks.detail(creator, first, 0)).isInstanceOf(BusinessException.class);
+        act(helper, first, "accept", "", null);
         assertThat(current(first).getStatus()).isEqualTo("DONE");
+    }
+
+    @Test
+    @Transactional
+    void privateTaskReviewCannotBeDelegatedOutsideConversation() {
+        var form = plan();
+        form.setMessageId(messages.send(creator, owner, "核对合同", UUID.randomUUID().toString()));
+        form.setCollaboratorIds(List.of());
+        var id = tasks.create(creator, form);
+        assertThat(people.handoverPreview(creator, admin).privateTasks()).isEqualTo(1);
+        assertThatThrownBy(() -> people.toggleEnabled(creator, admin, true, null, helper))
+                .hasMessageContaining("私人来源");
+        assertThatThrownBy(() -> tasks.detail(helper, id, 0)).isInstanceOf(BusinessException.class);
+        assertThat(current(id).isReviewRequired()).isTrue();
     }
 
     @Test
@@ -276,16 +314,19 @@ class WorkTaskCollaborationTests {
         act(owner, id, "toggleSubtask", "", finished);
         assertThat(tasks.detail(owner, id, 0).subtasks()).allMatch(item -> !item.done() && owner.equals(item.assigneeId()));
 
-        people.toggleEnabled(owner, admin);
-        var recalled = tasks.detail(creator, id, 0);
-        assertThat(recalled.task().isReviewRequired()).isFalse();
-        assertThat(recalled.mine()).isTrue();
-        assertThat(recalled.subtasks()).allMatch(item -> creator.equals(item.assigneeId()));
+        assertThat(people.handoverPreview(owner, admin).shared()).isPositive();
+        assertThatThrownBy(() -> people.toggleEnabled(owner, admin, true, null, creator))
+                .hasMessageContaining("负责人和验收人不能相同");
+        people.toggleEnabled(owner, admin, true, null, helper);
+        var transferred = tasks.detail(helper, id, 0);
+        assertThat(transferred.task().isReviewRequired()).isTrue();
+        assertThat(transferred.mine()).isTrue();
+        assertThat(transferred.subtasks()).allMatch(item -> helper.equals(item.assigneeId()));
     }
 
     @Test
     @Transactional
-    void sharedWorkClosesWhenBothManagersAreDisabledAndPersonalRemindersRemainIntact() {
+    void sharedWorkTransfersInsteadOfClosingAndPersonalRemindersRemainIntact() {
         var assigned = tasks.create(creator, plan());
         var shared = plan();
         shared.setAssigneeId(creator);
@@ -294,23 +335,26 @@ class WorkTaskCollaborationTests {
         personal.setAssigneeId(creator);
         personal.setCollaboratorIds(List.of());
         var reminder = tasks.create(creator, personal);
-        assertThat(current(own).isReviewRequired()).isFalse();
-
-        people.toggleEnabled(creator, admin);
-        assertThat(current(assigned).isEditable()).isTrue();
-        assertThat(current(own).getStatus()).isEqualTo("CANCELLED");
+        var preview = people.handoverPreview(creator, admin);
+        assertThat(preview.shared()).isEqualTo(1);
+        assertThat(preview.reviews()).isPositive();
+        assertThat(preview.candidates()).extracting(e -> e.getId()).contains(helper);
+        people.toggleEnabled(creator, admin, true, null, helper);
+        assertThat(current(own).getStatus()).isEqualTo("OPEN");
+        assertThat(current(own).getCreator().getId()).isEqualTo(creator);
+        assertThat(current(own).getSupervisor().getId()).isEqualTo(helper);
+        assertThat(current(own).getAssignee().getId()).isEqualTo(helper);
+        assertThat(tasks.detail(helper, own, 0).flow().getLast().kind()).isEqualTo("transfer");
         assertThat(current(reminder).getStatus()).isEqualTo("OPEN");
-        people.toggleEnabled(owner, admin);
-        var closed = tasks.detail(helper, assigned, 0);
-        assertThat(closed.task().getStatus()).isEqualTo("CANCELLED");
-        assertThat(closed.history().getContent().getFirst().getNote()).contains("自动取消");
-        assertThat(closed.flow().getLast().kind()).isEqualTo("cancel");
-        assertThat(notifications.findByLinkAndType("/tasks/" + assigned, NotificationType.SYSTEM))
-                .anyMatch(n -> n.getRecipient().getId().equals(helper) && n.getTitle().startsWith("取消任务"));
+        assertThat(current(reminder).getAssignee().getId()).isEqualTo(creator);
+        assertThatThrownBy(() -> tasks.detail(helper, reminder, 0)).isInstanceOf(BusinessException.class);
+        people.toggleEnabled(owner, admin, true, null, person("lina"));
+        assertThat(current(assigned).isReviewRequired()).isTrue();
+        act(person("lina"), assigned, "complete", "", null);
+        act(helper, assigned, "accept", "", null);
+        assertThat(current(assigned).getStatus()).isEqualTo("DONE");
         people.toggleEnabled(creator, admin);
-        act(creator, assigned, "reopen", "", null);
-        assertThat(current(assigned).getAssignee().getId()).isEqualTo(creator);
-        assertThat(current(assigned).isReviewRequired()).isFalse();
+        assertThatThrownBy(() -> act(creator, assigned, "reopen", "", null)).isInstanceOf(BusinessException.class);
     }
 
     @Test

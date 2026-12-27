@@ -11,7 +11,7 @@
             <div class="page-head">
                 <div>
                     <h1 class="page-title">办理台账</h1>
-                    <p class="page-subtitle" th:text="${seal and custodian ? '保管人视图 · 已批准的用印单' : '我发起的已通过申请'}"></p>
+                    <p class="page-subtitle">我发起或负责办理的已通过申请</p>
                 </div>
                 <div class="segmented">
                     <a th:href="@{/applications/ledger}" th:classappend="${!seal} ? 'active'">采购收货</a>

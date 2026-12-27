@@ -6,6 +6,7 @@ import static com.example.flowoa.service.WorkTaskEditor.text;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,7 +69,7 @@ public class WorkTaskService {
         }
     }
     public record Subtask(Long id, String title, Long assigneeId, String assigneeName, boolean done, boolean canToggle) {}
-    public record Detail(WorkTask task, boolean creator, boolean mine, WorkTaskSources.Origin origin,
+    public record Detail(WorkTask task, boolean supervisor, boolean mine, WorkTaskSources.Origin origin,
                          Slice<EmployeeChoice> people, Page<WorkTaskLog> history, List<FlowStep> flow,
                          boolean collaborator, List<Member> collaborators, List<Member> members, List<Subtask> subtasks,
                          int completedCount) {}
@@ -116,7 +117,7 @@ public class WorkTaskService {
 
     public Detail detail(Long actor, Long id, int page) {
         var task = tasks.findById(id).orElseThrow(this::denied);
-        var creator = actor.equals(task.getCreator().getId());
+        var supervisor = actor.equals(task.getSupervisor().getId());
         var mine = actor.equals(task.getAssignee().getId());
         var team = members(task);
         if (!team.containsKey(actor) || !team.get(actor).isEnabled()) throw denied();
@@ -124,12 +125,12 @@ public class WorkTaskService {
         var history = logs.findByTaskIdOrderByIdDesc(id, PageRequest.of(Math.clamp(page, 0, 1000000), 20));
         var collaborators = task.getCollaborators().stream().map(Member::of).sorted(Comparator.comparing(Member::id)).toList();
         var members = team.values().stream().filter(Employee::isEnabled).map(Member::of).toList();
-        var items = checklist.list(task, actor, creator || mine);
-        var choices = creator && task.isEditable()
+        var items = checklist.list(task, actor, supervisor || mine);
+        var choices = supervisor && task.isEditable()
                 ? sources.existingChoices(origin, task)
                 : new SliceImpl<EmployeeChoice>(List.of());
-        return new Detail(task, creator, mine, origin, choices, history, flow(id, history),
-                !creator && !mine, collaborators, members, items, (int) items.stream().filter(Subtask::done).count());
+        return new Detail(task, supervisor, mine, origin, choices, history, flow(id, history),
+                !supervisor && !mine, collaborators, members, items, (int) items.stream().filter(Subtask::done).count());
     }
 
     private List<FlowStep> flow(Long taskId, Page<WorkTaskLog> history) {
@@ -163,10 +164,10 @@ public class WorkTaskService {
         boolean assigning = "assign".equals(operation) || "update".equals(operation);
         // 先按员工 ID 锁定新旧成员，再锁任务，最后重查身份和版本。避免并发转交时沿用旧名单。
         var parties = tasks.participants(id, actorId).orElseThrow(this::denied);
-        if (assigning && (form == null || !actorId.equals(parties.getCreator()))) throw denied();
+        if (assigning && (form == null || !actorId.equals(parties.getSupervisor()))) throw denied();
         var selected = "update".equals(operation) ? WorkTaskEditor.selected(form, actorId) : Set.<Long>of();
         var ids = new ArrayList<>(tasks.collaboratorIds(id));
-        ids.add(parties.getCreator());
+        ids.add(parties.getSupervisor());
         ids.add(parties.getAssignee());
         ids.addAll(selected);
         var people = lockPeople(actorId, assigning ? form.getAssigneeId() : actorId, ids);
@@ -175,10 +176,11 @@ public class WorkTaskService {
         var before = members(task);
         var originalTitle = task.getTitle();
         if (!before.containsKey(actorId)) throw denied();
-        if (task.getRevision() != revision || !parties.getAssignee().equals(task.getAssignee().getId())) {
+        if (task.getRevision() != revision || !parties.getAssignee().equals(task.getAssignee().getId())
+                || !parties.getSupervisor().equals(task.getSupervisor().getId())) {
             throw new BusinessException("任务已更新，请刷新后重试");
         }
-        boolean creator = actorId.equals(task.getCreator().getId());
+        boolean supervisor = actorId.equals(task.getSupervisor().getId());
         boolean mine = actorId.equals(task.getAssignee().getId());
         String details = text(note, 1000);
         String action;
@@ -191,7 +193,10 @@ public class WorkTaskService {
             case "complete" -> {
                 if (!mine || !task.isEditable()) throw denied();
                 checklist.requireFinished(id);
-                if (task.isReviewRequired() && !creator && task.getCreator().isEnabled()) {
+                if (task.isReviewRequired()) {
+                    if (supervisor || !task.getSupervisor().isEnabled()) {
+                        throw new BusinessException("请先安排在职同事验收任务");
+                    }
                     task.setStatus("REVIEW");
                     action = "提交验收";
                 } else {
@@ -200,14 +205,14 @@ public class WorkTaskService {
                 }
             }
             case "accept", "return" -> {
-                if (!creator || !task.isReview()) throw denied();
+                if (!supervisor || mine || !task.isReview()) throw denied();
                 boolean accept = "accept".equals(operation);
                 if (!accept && details.isEmpty()) throw new BusinessException("请填写退回原因");
                 task.setStatus(accept ? "DONE" : "DOING");
                 action = accept ? "验收通过" : "验收退回";
             }
             case "reopen" -> {
-                if (!creator || task.isActive()) throw denied();
+                if (!supervisor || task.isActive()) throw denied();
                 if (!task.getAssignee().isEnabled()) task.setAssignee(actor);
                 if (actorId.equals(task.getAssignee().getId())) task.setReviewRequired(false);
                 task.getCollaborators().removeIf(e -> !e.isEnabled());
@@ -216,7 +221,7 @@ public class WorkTaskService {
                 details = task.getAssignee().getFullName() + " 负责";
             }
             case "cancel" -> {
-                if (!creator || !task.isActive()) throw denied();
+                if (!supervisor || !task.isActive()) throw denied();
                 task.setStatus("CANCELLED");
                 action = "取消任务";
             }
@@ -226,14 +231,14 @@ public class WorkTaskService {
                 action = "更新进展";
             }
             case "edit", "assign", "update" -> {
-                if (!creator || !task.isEditable() || form == null) throw denied();
+                if (!supervisor || !task.isEditable() || form == null) throw denied();
                 Change change = editor.edit(task, operation, form, people, selected);
                 action = change.action();
                 details = change.details();
             }
             case "addSubtask", "updateSubtask", "toggleSubtask", "deleteSubtask" -> {
                 if (!task.isEditable() || form == null) throw denied();
-                Change change = checklist.change(task, actorId, creator || mine, operation, form, before);
+                Change change = checklist.change(task, actorId, supervisor || mine, operation, form, before);
                 action = change.action();
                 details = change.details();
             }
@@ -257,48 +262,85 @@ public class WorkTaskService {
         log(task, actor, action, details);
     }
 
-    public long pendingReturns(Long person) {
-        return tasks.countReturning(person);
+    record Handover(long returning, long reviews, long shared, long privateTasks, Set<Long> conflicts) {}
+
+    private enum Transfer { RECALL, REVIEWER, OWNER, MEMBER }
+
+    // 只让无验收要求的任务退回在职管理人。个人备忘不进入交接范围。
+    private Transfer transfer(Long leaving, Long supervisor, Long assignee, boolean review, boolean available) {
+        if (leaving.equals(assignee)) {
+            return !review && available && !leaving.equals(supervisor) ? Transfer.RECALL : Transfer.OWNER;
+        }
+        if (review && leaving.equals(supervisor)) return Transfer.REVIEWER;
+        return Transfer.MEMBER;
     }
 
-    // 停用沿用账号管理事务。仅退回给原创建人，不向日程接手人披露任务。
+    Handover preview(Long person) {
+        long returning = 0, reviews = 0, shared = 0, restricted = 0;
+        var conflicts = new HashSet<Long>();
+        for (var row : tasks.impact(person)) {
+            switch (transfer(person, row.getSupervisor(), row.getAssignee(), row.getReview(), row.getAvailable())) {
+                case RECALL -> returning++;
+                case REVIEWER -> {
+                    if (row.getRestricted()) { restricted++; continue; }
+                    reviews++;
+                    conflicts.add(row.getAssignee());
+                }
+                case OWNER -> {
+                    if (row.getRestricted()) { restricted++; continue; }
+                    shared++;
+                    if (row.getReview()) conflicts.add(row.getSupervisor());
+                }
+                case MEMBER -> { }
+            }
+        }
+        return new Handover(returning, reviews, shared, restricted, Set.copyOf(conflicts));
+    }
+
     @Transactional
-    public void returnAssignments(Employee person, Employee operator) {
+    void handoverAssignments(Employee person, Employee operator, Employee successor) {
         var id = person.getId();
         for (var task : tasks.lockAffected(id)) {
+            var supervisor = task.getSupervisor();
+            var owner = task.getAssignee().getId();
+            var transfer = transfer(id, supervisor.getId(), owner, task.isReviewRequired(), supervisor.isEnabled());
             String action;
             String details;
-            // 共享任务失去最后一位可管理者时收起待办，保留记录供重新启用后重开。个人备忘不在此范围。
-            if ((id.equals(task.getCreator().getId()) || !task.getCreator().isEnabled())
-                    && (id.equals(task.getAssignee().getId()) || !task.getAssignee().isEnabled())
-                    && !task.getCollaborators().isEmpty()) {
-                task.setStatus("CANCELLED");
-                action = "取消任务";
-                details = "创建人和负责人均已停用，系统自动取消共享任务";
-            } else if (id.equals(task.getAssignee().getId())) {
-                task.setAssignee(task.getCreator());
-                task.setReviewRequired(false);
+            if (transfer == Transfer.REVIEWER || transfer == Transfer.OWNER) {
+                if (successor == null || !successor.isEnabled() || id.equals(successor.getId())
+                        || operator.getId().equals(successor.getId())) {
+                    throw new BusinessException("请指定其他在职同事接手任务");
+                }
+                if (task.isReviewRequired() && (owner.equals(successor.getId())
+                        || supervisor.getId().equals(successor.getId()))) {
+                    throw new BusinessException("任务负责人和验收人不能相同，请更换接手人");
+                }
+                sources.requireHandover(task, successor.getId());
+                task.getCollaborators().removeIf(e -> successor.getId().equals(e.getId()));
+                details = person.getFullName() + " → " + successor.getFullName();
+                if (transfer == Transfer.REVIEWER) {
+                    task.setSupervisor(successor);
+                    action = "转交验收";
+                } else {
+                    if (id.equals(supervisor.getId()) || !supervisor.isEnabled()) task.setSupervisor(successor);
+                    task.setAssignee(successor);
+                    task.setStatus("OPEN");
+                    action = "转交任务";
+                }
+            } else if (transfer == Transfer.RECALL) {
+                task.setAssignee(supervisor);
                 task.setStatus("OPEN");
                 action = "收回任务";
-                details = "原负责人已停用，退回创建人";
-            } else if (id.equals(task.getCreator().getId())) {
-                int moved = checklist.handover(task, members(task), id);
-                if (!task.isReviewRequired() && moved == 0) continue;
-                details = "创建人已停用" + (task.isReviewRequired() ? "，由负责人直接完成" : "");
-                task.setReviewRequired(false);
-                action = task.isReview() ? "验收退回" : "修改任务";
-                if (task.isReview()) task.setStatus("DOING");
-                details += handoverNote(moved);
+                details = "原负责人已停用，退回" + supervisor.getFullName();
             } else {
-                task.getCollaborators().removeIf(e -> id.equals(e.getId()));
-                action = "调整协作人";
-                details = "协作人" + person.getFullName() + "已停用";
+                boolean removed = task.getCollaborators().removeIf(e -> id.equals(e.getId()));
+                action = removed ? "调整协作人" : "修改任务";
+                details = person.getFullName() + "已停用";
             }
-            if (task.isActive() && !id.equals(task.getCreator().getId())) {
-                details += handover(task, members(task), id);
-            }
+            int moved = checklist.handover(task, members(task), id);
+            if (transfer == Transfer.MEMBER && id.equals(supervisor.getId()) && moved == 0) continue;
             notifications.workUpdate(person, task.getId(), null, null, true);
-            log(task, operator, action, details, id);
+            log(task, operator, action, details + handoverNote(moved), id);
         }
     }
 
@@ -312,7 +354,7 @@ public class WorkTaskService {
 
     private Map<Long, Employee> members(WorkTask task) {
         var result = new LinkedHashMap<Long, Employee>();
-        result.put(task.getCreator().getId(), task.getCreator());
+        result.put(task.getSupervisor().getId(), task.getSupervisor());
         result.put(task.getAssignee().getId(), task.getAssignee());
         task.getCollaborators().stream().sorted(Comparator.comparing(Employee::getId)).forEach(e -> result.put(e.getId(), e));
         return result;
@@ -332,7 +374,8 @@ public class WorkTaskService {
         item.setNote(note);
         item.setCreatedAt(now);
         logs.save(item);
-        audit.record(actor, action, "任务", task.getId(), "负责人编号 " + task.getAssignee().getEmployeeNo());
+        audit.record(actor, action, "任务", task.getId(), "负责人编号 " + task.getAssignee().getEmployeeNo()
+                + (task.isReviewRequired() ? "，验收人编号 " + task.getSupervisor().getEmployeeNo() : ""));
         for (var target : members(task).values()) {
             if (!target.isEnabled() || actor.getId().equals(target.getId()) || target.getId().equals(leaving)) continue;
             notifications.workUpdate(target, task.getId(), action + "：" + task.getTitle(),

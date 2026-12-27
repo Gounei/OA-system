@@ -238,7 +238,7 @@ public class EventService {
         var people = new ArrayList<>(ids);
         people.add(actor);
         // 必须先锁员工、再锁日程。停用若先提交，这里将读取到停用后的状态。
-        var locked = employees.lockParticipants(people).stream()
+        var locked = employees.readCalendarParticipants(people).stream()
                 .collect(Collectors.toMap(Employee::getId, person -> person));
         var user = locked.get(actor);
         if (user == null || !user.isEnabled()) throw new BusinessException("账号不可用");

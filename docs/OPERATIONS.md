@@ -17,7 +17,7 @@ curl --fail --show-error http://127.0.0.1:18099/healthz
 
 1. `init` 将四个独立随机值写入 Git 忽略的 `.tools/compose.env`，权限为 `0600`，遇到已有文件会停止。用本机受信任的编辑器读取 `FLOWOA_BOOTSTRAP_PASSWORD`，使用 `admin` 首次登录并按提示修改密码。不要把环境文件、未脱敏的 Compose 配置或备份提交到仓库。
 2. 在首次改密后从环境文件移除 `FLOWOA_BOOTSTRAP_PASSWORD` 一行，执行 `bash ops/stack.sh up -d --wait app`。已有管理员不会被重置。删除环境文件或重新生成密码无法修改已初始化的 MySQL 账号。请将凭据单独保管。
-3. 空库仅初始化管理员、总经办和流程模板。配置部门、审批人和相应角色后再发起申请。用印办理需在环境文件设置 `OA_SEAL_CUSTODIAN` 为获授权的在职员工登录名，并重新创建应用容器。
+3. 空库仅初始化管理员、总经办和流程模板。配置部门、审批人和相应角色后再发起申请。用印办理需在环境文件设置 `OA_SEAL_CUSTODIAN`。按主备顺序填写获授权的在职员工登录名，以英文逗号分隔。详见[交接与印章授权](DEVELOPMENT.md#交接与印章授权)。调整配置后重新创建应用容器，核对在办用印单。
 4. 并行运行多个实例时，在每个终端先设置独立的 `COMPOSE_PROJECT_NAME`、`FLOWOA_PORT` 和 `FLOWOA_ENV_FILE`，此后备份、升级和停机也沿用相同变量。默认项目名为 `flowoa-core`。切换项目名会生成新的卷，请先确认目标再操作。
 
 ## 运行检查与停机

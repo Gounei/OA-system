@@ -106,9 +106,9 @@ public class EmployeeService {
 
     private record Accounts(Employee actor, Employee target, Employee successor) {}
 
-    private Accounts lockAccounts(Long id, Long actorId, String action, Long successorId) {
+    private Accounts lockAccounts(Long id, Long actorId, Long successorId) {
         var ids = new ArrayList<>(List.of(id, actorId));
-        if ("transfer".equals(action) && successorId != null) ids.add(successorId);
+        if (successorId != null) ids.add(successorId);
         var locked = employeeRepository.lockParticipants(ids).stream()
                 .collect(java.util.stream.Collectors.toMap(Employee::getId, e -> e));
         var actor = locked.get(actorId);
@@ -175,7 +175,7 @@ public class EmployeeService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @CacheEvict(cacheNames = {CacheNames.DASHBOARD, CacheNames.DEPARTMENTS}, allEntries = true)
     public void updateProfile(Long id, EmployeeEdit.Profile form, Long actorId) {
-        var accounts = lockAccounts(id, actorId, null, null);
+        var accounts = lockAccounts(id, actorId, null);
         var target = accounts.target();
         ensureCanManage(accounts.actor(), target, target.getRole());
         checkRevision(target, form.revision());
@@ -196,7 +196,7 @@ public class EmployeeService {
     public void updateAssignment(Long id, EmployeeEdit.Assignment form, Long actorId) {
         // 与负责人调整、停用使用相同的锁顺序，避免两次并发调岗分别看到另一人仍可审批。
         departmentRepository.lockHierarchy();
-        var accounts = lockAccounts(id, actorId, null, null);
+        var accounts = lockAccounts(id, actorId, null);
         var target = accounts.target();
         ensureCanManage(accounts.actor(), target, form.role());
         checkRevision(target, form.revision());
@@ -250,7 +250,7 @@ public class EmployeeService {
     public boolean toggleEnabled(Long id, Long actorId, Boolean expectedEnabled, String calendarAction,
                                  Long successorId, Long revision) {
         departmentRepository.lockHierarchy();
-        var accounts = lockAccounts(id, actorId, calendarAction, successorId);
+        var accounts = lockAccounts(id, actorId, successorId);
         Employee actor = accounts.actor();
         Employee target = accounts.target();
         ensureCanManage(actor, target, target.getRole());
@@ -287,7 +287,7 @@ public class EmployeeService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public String resetPassword(Long id, Long actorId, Long revision) {
-        var accounts = lockAccounts(id, actorId, null, null);
+        var accounts = lockAccounts(id, actorId, null);
         Employee actor = accounts.actor();
         Employee target = accounts.target();
         ensureCanManage(actor, target, target.getRole());

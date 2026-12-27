@@ -132,9 +132,10 @@ public interface ApprovalApplicationRepository
 
     @Query("""
             select a from ApprovalApplication a where a.status = :status and a.type = :type
-            and (:owner is null or a.applicant.id = :owner)
+            and (a.applicant.id = :owner or a.executionOwnerId = :owner
+                or (:legacyCustodian = true and a.executionOwnerId is null))
             """)
-    Page<ApprovalApplication> ledger(Long owner, ApplicationType type,
+    Page<ApprovalApplication> ledger(Long owner, boolean legacyCustodian, ApplicationType type,
             ApplicationStatus status, Pageable pageable);
 
     @Query("""
@@ -144,6 +145,32 @@ public interface ApprovalApplicationRepository
                                com.example.flowoa.domain.ApplicationStatus.APPROVED)
             """)
     long conflicts(Long owner, java.time.LocalDate first, java.time.LocalDate last);
+
+    String UNFINISHED = """
+            from ApprovalApplication a
+            where (a.status = com.example.flowoa.domain.ApplicationStatus.PENDING or
+                   (a.status = com.example.flowoa.domain.ApplicationStatus.APPROVED and a.executionOpen = true))
+            """;
+    String TO_HAND_OVER = UNFINISHED + """
+            and a.type in (com.example.flowoa.domain.ApplicationType.PROCUREMENT, com.example.flowoa.domain.ApplicationType.SEAL)
+            and (a.executionOwnerId = :person or (a.executionOwnerId is null and
+                (a.type = com.example.flowoa.domain.ApplicationType.PROCUREMENT and a.applicant.id = :person
+                 or a.type = com.example.flowoa.domain.ApplicationType.SEAL and :legacyCustodian = true)))
+            order by a.id
+            """;
+
+    @Query("select a " + TO_HAND_OVER)
+    List<ApprovalApplication> handoverPreview(Long person, boolean legacyCustodian);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a " + TO_HAND_OVER)
+    List<ApprovalApplication> lockForHandover(Long person, boolean legacyCustodian);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a " + UNFINISHED + """
+            and a.type = com.example.flowoa.domain.ApplicationType.SEAL and a.id > :after order by a.id
+            """)
+    List<ApprovalApplication> activeSeals(long after, Pageable page);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("""

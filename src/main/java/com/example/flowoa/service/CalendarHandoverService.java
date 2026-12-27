@@ -26,10 +26,12 @@ public class CalendarHandoverService {
     private final WorkTaskService tasks;
     private final RoomBookingRepository bookings;
     private final ApplicationService applications;
+    private final ExecutionHandoverService execution;
 
     public CalendarHandoverService(EmployeeRepository employees, CalendarEventRepository events,
             MeetingInviteRepository invites, EventService calendar, AuditService audit, WorkTaskService tasks,
-            RoomBookingRepository bookings, ApplicationService applications) {
+            RoomBookingRepository bookings, ApplicationService applications, ExecutionHandoverService execution) {
+        this.execution = execution;
         this.applications = applications;
         this.bookings = bookings;
         this.tasks = tasks;
@@ -40,15 +42,21 @@ public class CalendarHandoverService {
         this.audit = audit;
     }
 
-    public record Preview(long hosted, long invited, long returning, long inReview, List<Employee> candidates) {}
+    public record Preview(long hosted, long invited, long returning, long inReview, long reviews, long shared,
+                          long guestReviews, long privateTasks, List<Employee> candidates, ExecutionHandoverService.Preview execution) {}
 
     Preview preview(Long person, Long actor) {
         var now = LocalDateTime.now();
         long hosted = events.countHosted(person, now);
         long invited = invites.countByEmployeeIdAndEventCancelledFalseAndEventEndsAtAfter(person, now);
-        List<Employee> candidates = hosted == 0 ? List.of() : employees.directory().stream()
-                .filter(e -> !e.getId().equals(person) && !e.getId().equals(actor)).toList();
-        return new Preview(hosted, invited, tasks.pendingReturns(person), bookings.countInReview(person), candidates);
+        var work = tasks.preview(person);
+        var pending = execution.preview(person);
+        boolean needsHandover = hosted + work.reviews() + work.shared() + pending.receipts() > 0;
+        List<Employee> candidates = !needsHandover ? List.of() : employees.directory().stream()
+                .filter(e -> !e.getId().equals(person) && !e.getId().equals(actor))
+                .filter(e -> !work.conflicts().contains(e.getId())).toList();
+        return new Preview(hosted, invited, work.returning(), bookings.countInReview(person), work.reviews(), work.shared(),
+                bookings.inReviewByGuest(person.toString()).size(), work.privateTasks(), candidates, pending);
     }
 
     // 同时处理旧版本停用后遗留的申请，防止重新启用时恢复已经释放的占用。
@@ -84,7 +92,9 @@ public class CalendarHandoverService {
             // 参与人变更也更新日程版本，旧编辑页无法重新加回已停用人员。
             event.setUpdatedAt(now);
         }
-        tasks.returnAssignments(person, actor);
+        applications.returnGuestBookings(bookings.inReviewByGuest(person.getId().toString()), actor);
+        tasks.handoverAssignments(person, actor, successor);
+        execution.onDisable(person, actor, successor);
     }
 
     private void changeHost(CalendarEvent event, Employee actor, Employee person, Employee successor) {

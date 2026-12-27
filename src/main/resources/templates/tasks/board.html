@@ -16,7 +16,7 @@
                    th:text="${due == 'late' and lane.state == 'DONE' ? '已完成任务不计逾期' : '暂无任务'}"></p>
                 <article class="task-card" th:each="w : ${page}" th:id="|task-card-${w.id}|"
                          th:with="path=${selection.detailPath(w.id)},progress=${board.progress[w.id]},
-                                  mine=${w.assignee.id == loginUser.id},created=${w.creator.id == loginUser.id},
+                                  mine=${w.assignee.id == loginUser.id},created=${w.supervisor.id == loginUser.id},
                                   ready=${progress == null or progress.completed == progress.total}">
                     <a class="task-card-link" th:href="@{${path}}" draggable="false">
                         <h3 th:text="${w.title}"></h3>

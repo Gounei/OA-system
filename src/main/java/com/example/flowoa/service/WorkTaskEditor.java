@@ -31,10 +31,10 @@ class WorkTaskEditor {
 
     record Change(String action, String details) {}
 
-    static Set<Long> selected(WorkTaskForm form, Long creator) {
+    static Set<Long> selected(WorkTaskForm form, Long supervisor) {
         var ids = new LinkedHashSet<>(form.getCollaboratorIds());
         ids.remove(null);
-        ids.remove(creator);
+        ids.remove(supervisor);
         ids.remove(form.getAssigneeId());
         if (ids.size() > WorkTaskForm.MAX_COLLABORATORS) {
             throw new BusinessException("协作人不能超过 " + WorkTaskForm.MAX_COLLABORATORS + " 人");
@@ -75,9 +75,9 @@ class WorkTaskEditor {
         boolean reschedule = assignment && (!due.toLocalDate().toString().equals(form.getDueDate())
                 || !due.toLocalTime().toString().equals(form.getDueTime()));
         var nextDue = reschedule ? deadline(form) : due;
-        var creator = task.getCreator().getId();
+        var supervisor = task.getSupervisor().getId();
         boolean review = ("update".equals(operation) ? form.isReviewRequired() : task.isReviewRequired())
-                && !creator.equals(next.getId());
+                && !supervisor.equals(next.getId());
 
         var currentIds = task.getCollaborators().stream().map(Employee::getId).collect(Collectors.toSet());
         var ids = "update".equals(operation) ? selected : new LinkedHashSet<>(currentIds);
@@ -86,7 +86,7 @@ class WorkTaskEditor {
         // 来源始终取原记录。已离会的人不能被重新添加，单独修改标题或截止时间不要求重新指派。
         List<Employee> members = List.of();
         if (transfer || team) {
-            var origin = sources.existing(task, creator, true);
+            var origin = sources.existing(task, supervisor, true);
             if (transfer && !origin.permits(next.getId())) throw new BusinessException("请选择来源范围内的负责人");
             if (team) members = confirmed(ids, people, origin, currentIds);
         }
@@ -99,7 +99,7 @@ class WorkTaskEditor {
         if (team) {
             changes.add(members.isEmpty() ? "已移除全部协作人" : "协作人调整为" + names(members));
         }
-        if (review != task.isReviewRequired()) changes.add(review ? "开启创建人验收" : "关闭创建人验收");
+        if (review != task.isReviewRequired()) changes.add(review ? "开启任务验收" : "关闭任务验收");
         if (changes.isEmpty()) throw new BusinessException("任务内容没有变化");
 
         task.setTitle(title);

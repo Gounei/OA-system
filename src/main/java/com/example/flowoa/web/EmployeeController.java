@@ -219,7 +219,7 @@ public class EmployeeController {
             model.addAttribute("formError", exception.getMessage());
             return disableForm(id, user, model);
         }
-        redirectAttributes.addFlashAttribute("success", enabled ? "账号已启用" : "账号已停用，待办和日程已处理");
+        redirectAttributes.addFlashAttribute("success", enabled ? "账号已启用" : "账号已停用，交接已完成");
         return "redirect:" + origin.listUrl(page);
     }
 

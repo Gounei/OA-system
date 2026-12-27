@@ -27,6 +27,9 @@ public interface RoomBookingRepository extends JpaRepository<RoomBooking, Long> 
     @EntityGraph(attributePaths = {"application", "application.applicant", "originalEvent"})
     Optional<RoomBooking> findByApplicationId(Long applicationId);
 
+    @EntityGraph(attributePaths = {"application.applicant", "originalEvent.organizer"})
+    List<RoomBooking> findByApplicationIdIn(List<Long> applicationIds);
+
     // 清理流程不能使用忙闲查询：已停用账号、过期或失效的改签仍可能有待审节点。
     String IN_REVIEW = """
              from RoomBooking b where b.application.status = com.example.flowoa.domain.ApplicationStatus.PENDING
@@ -37,6 +40,11 @@ public interface RoomBookingRepository extends JpaRepository<RoomBooking, Long> 
 
     @Query("select b.applicationId" + IN_REVIEW + " and b.application.applicant.id = :actor order by b.applicationId")
     List<Long> inReviewByApplicant(Long actor);
+
+    // 预约快照的编号用逗号分隔，按完整编号匹配，防止员工 2 命中 12、20。
+    @Query("select b.applicationId" + IN_REVIEW
+            + " and locate(concat(',', :guest, ','), concat(',', b.guestIds, ',')) > 0 order by b.applicationId")
+    List<Long> inReviewByGuest(String guest);
 
     @Query("select b.applicationId" + IN_REVIEW + " and b.originalEvent.id = :event order by b.applicationId")
     List<Long> inReviewByOriginal(Long event);

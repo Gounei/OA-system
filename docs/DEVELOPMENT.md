@@ -141,7 +141,7 @@ mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
 
 **先停止应用并备份数据库。** MySQL 的 DDL 会自动提交。若之前通过 Hibernate 改动了结构，或曾中断迁移，先对照表结构核实已执行的部分。每份增量脚本只执行一次。
 
-找到当前库对应的起始版本，从该行开始依次执行到末尾。使用 `9680743` 全员群版本时从员工档案脚本开始。已执行 `upgrade-36c1cfe-mysql.sql` 的库从通知时间索引开始。已升级通知时间索引的库从任务协作脚本开始。已启用任务协作的库只需执行会议室预约脚本。原有单聊消息和回执会保留。
+找到当前库对应的起始版本，从该行开始依次执行到末尾。使用 `9680743` 全员群版本时从员工档案脚本开始。已执行 `upgrade-36c1cfe-mysql.sql` 的库从通知时间索引开始。已升级通知时间索引的库从任务协作脚本开始。已启用任务协作的库从会议室预约脚本开始。已有会议室预约表且尚无交接字段的库从 76e8d75 脚本开始。原有单聊消息和回执会保留。
 
 | 起始版本与脚本 | 主要变更 |
 | --- | --- |
@@ -160,6 +160,7 @@ mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
 | [11ed0fa 通知时间索引](upgrade-notification-timeline-mysql.sql) | 按接收人、创建时间、主键查询全部通知，保留原有的已读筛选索引 |
 | [8c75814 任务协作](upgrade-8c75814-mysql.sql) | 支持待验收状态，添加验收选项、协作人及子任务表，既有任务保持原状态 |
 | [6c735cf 会议室预约](upgrade-6c735cf-mysql.sql) | 保存申请快照和生效日程关联，保留既有会议及邀请 |
+| [76e8d75 人员交接](upgrade-76e8d75-mysql.sql) | 区分申请人和办理人、任务创建人和管理人，新增两列和对应索引、外键 |
 
 ```bash
 # 仅从 53c837f 升级时需要执行首行，其他版本从对应文件名所在行开始
@@ -178,6 +179,7 @@ mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-36c1cfe-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-notification-timeline-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-8c75814-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-6c735cf-mysql.sql
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-76e8d75-mysql.sql
 ```
 
 首次启动时，系统仅在缺少会议室预约流程时创建一个「人事行政复核」节点。启用预约前，管理员应确认有可审批的在职人事人员，或在流程管理中调整审批角色。条件审批按包含组织者在内的参会人数计算。已有会议无需补录，已停用或修改的预约流程不会被覆盖。
@@ -188,7 +190,23 @@ mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-6c735cf-mysql.sql
 
 任务协作脚本适用于带有 `ck_work_state` 检查约束的原始 MySQL 任务表。若约束名不同，请先查阅 `SHOW CREATE TABLE work_tasks` 并核对后再执行。旧任务的 `review_required` 留空，仍按直接完成处理。版本回退时请恢复升级前快照，旧应用无法处理待验收中的任务。
 
-H2 演示库首次升级前请备份 `data` 目录。默认 `ddl-auto=update` 下，应用会自动扩展审批状态及申请类型枚举，补充验收字段、协作人、子任务和会议室预约表，无需执行 MySQL 脚本。
+H2 演示库首次升级前请备份 `data` 目录。默认 `ddl-auto=update` 下，应用会自动扩展审批状态及申请类型枚举，补充验收与交接字段、协作人、子任务和会议室预约表，无需执行 MySQL 脚本。
+
+### 交接与印章授权
+
+采购单初始由申请人负责收货。停用时，在审且有可办理明细的单据和未收齐的采购单一起转交。接手人可在审批通过后从待办、办理台账或搜索进入，原申请人和每次登记记录保留。升级前已经停用且有遗留采购的账号应由管理员核实，安排交接后再恢复使用。
+
+用印按印章类型选择在职保管人。用印申请人不能登记自己的单据。演示环境默认按 `admin,admin2` 的顺序选择。正式环境需明确指定授权名单，备用人员只接收分派给自己的事项。按章配置时，键须与表单的印章类型一致，使用 YAML 方括号保留中文键名。下列配置放在部署环境的 Spring 配置中，登录名按实际情况替换。
+
+```yaml
+oa:
+  seal-custodian: office01,office02
+  seal-custodians:
+    "[合同专用章]": contracts01,contracts02
+    "[财务专用章]": cashier01,cashier02
+```
+
+已单独配置的印章只从该印章的名单选择。提交、终审和人员停用都会核对资格。备用人员接手后，原保管人重新启用不会自动收回单据。实例启动时按批次复核未完成的用印单，变更配置前应确保保留可办理人员并同步更新所有实例。上线前检查日志中是否有未匹配保管人的存量单据。
 
 ### 连接与初始化
 
@@ -201,7 +219,7 @@ H2 演示库首次升级前请备份 `data` 目录。默认 `ddl-auto=update` �
 | `MYSQL_SSL_MODE` | 默认 `VERIFY_IDENTITY`，需要受信任的服务器证书和匹配的主机名 |
 | `MYSQL_DDL_AUTO` | 默认 `validate`，启动时校验现有结构 |
 | `OA_BOOTSTRAP_PASSWORD` | 员工表为空时用于创建首个管理员，设置 12 至 64 位随机密码 |
-| `OA_SEAL_CUSTODIAN` | 用印保管人的登录名。MySQL 环境未配置时不开放用印登记 |
+| `OA_SEAL_CUSTODIAN` | 默认保管人登录名，多个账号按主备次序用英文逗号分隔。未匹配到合格保管人时禁止提交用印申请 |
 | `REDIS_DATABASE`、`REDIS_PASSWORD` | MySQL 环境使用的 Redis 库编号和密码。为不同部署分配独立 Redis 实例或库 |
 
 ```bash

@@ -13,6 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.example.flowoa.domain.ApprovalTask;
+import com.example.flowoa.domain.ApplicationType;
 import com.example.flowoa.domain.Role;
 import com.example.flowoa.domain.TaskStatus;
 
@@ -28,11 +29,12 @@ public interface ApprovalTaskRepository extends JpaRepository<ApprovalTask, Long
         Long getApplicationId();
         Long getApplicantId();
         String getBookingGuests();
+        ApplicationType getCategory();
     }
 
     @Query("""
             select t.application.id as applicationId, t.application.applicant.id as applicantId,
-                   b.guestIds as bookingGuests
+                   b.guestIds as bookingGuests, t.application.type as category
             from ApprovalTask t left join RoomBooking b on b.applicationId = t.application.id
             where t.id = :taskId
             """)

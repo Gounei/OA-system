@@ -9,8 +9,8 @@
         <main class="page-content">
             <th:block th:replace="~{fragments/layout :: flash}"></th:block>
             <div class="work-sheet task-record" th:with="path=@{${selection.detailPath(task.id)}},
-                 scope=${detail.mine ? 'mine' : (detail.creator ? 'created' : 'collaborating')},
-                 mayPlan=${task.editable and (detail.creator or detail.mine)},
+                 scope=${detail.mine ? 'mine' : (detail.supervisor ? 'created' : 'collaborating')},
+                 mayPlan=${task.editable and (detail.supervisor or detail.mine)},
                  remaining=${detail.subtasks.size() - detail.completedCount}"
                  th:attr="data-dialog=${openDialog}">
                 <a class="back-link" th:href="${selection.listPage != null or selection.board()} ? @{${selection.listPath()}} :
@@ -22,7 +22,7 @@
                         <div class="work-from">
                             <span class="work-state" th:attr="data-state=${task.status}" th:text="${task.statusLabel}"></span>
                             <a class="panel-link" th:if="${origin.url != null}" th:href="${origin.url}" th:text="${origin.label}"></a>
-                            <button th:if="${detail.creator and task.editable}" type="button" class="btn btn-ghost btn-sm"
+                            <button th:if="${detail.supervisor and task.editable}" type="button" class="btn btn-ghost btn-sm"
                                     data-task-dialog="taskEditor" aria-haspopup="dialog">
                                 <svg class="icon-sm"><use href="/icons.svg#edit"></use></svg>编辑任务
                             </button>
@@ -33,13 +33,13 @@
                             <div><dt>截止时间</dt><dd><time th:classappend="${task.overdue} ? 'late'"
                                   th:datetime="${task.dueAt}" th:text="|${#temporals.format(task.dueAt,'yyyy-MM-dd HH:mm')}${task.overdue ? ' · 已逾期' : ''}|"></time></dd></div>
                             <div><dt>创建人</dt><dd th:text="${task.creator.fullName}"></dd></div>
-                            <div th:if="${task.reviewRequired}"><dt>验收人</dt><dd th:text="${task.creator.fullName}"></dd></div>
+                            <div th:if="${task.reviewRequired}"><dt>验收人</dt><dd th:text="${task.supervisor.fullName}"></dd></div>
                             <div class="work-people" th:unless="${detail.collaborators.empty}"><dt>协作人</dt><dd>
                                 <th:block th:each="p,it : ${detail.collaborators}"><span th:text="${p.name}" th:title="${p.employeeNo}"></span><th:block th:unless="${it.last}">、</th:block></th:block>
                             </dd></div>
                         </dl>
                         <p class="work-text" th:unless="${#strings.isEmpty(task.details)}" th:text="${task.details}"></p>
-                        <div class="work-actions" th:if="${detail.creator or (detail.mine and task.editable)}">
+                        <div class="work-actions" th:if="${detail.supervisor or (detail.mine and task.editable)}">
                             <form th:action="${path}" method="post" th:if="${detail.mine and task.editable}">
                                 <input type="hidden" name="revision" th:value="${task.revision}">
                                 <button class="btn btn-primary" type="submit" name="operation" value="start" th:if="${task.status == 'OPEN'}">开始任务</button>
@@ -50,16 +50,16 @@
                                         th:disabled="${remaining > 0}" th:attr="aria-describedby=${remaining > 0 ? 'workRemaining' : null}"
                                         type="button" th:if="${task.reviewRequired}" data-task-dialog="submitReview" aria-haspopup="dialog">提交验收</button>
                             </form>
-                            <form th:action="${path}" method="post" th:if="${detail.creator and task.review}">
+                            <form th:action="${path}" method="post" th:if="${detail.supervisor and task.review}">
                                 <input type="hidden" name="revision" th:value="${task.revision}">
                                 <button class="btn btn-primary" type="submit" name="operation" value="accept">验收通过</button>
                                 <button class="btn btn-secondary" type="button" data-task-dialog="returnTask" aria-haspopup="dialog">退回修改</button>
                             </form>
-                            <form th:action="${path}" method="post" th:if="${detail.creator and task.active}" data-action="取消任务" data-confirm="取消后，任务将从待办和日历中移除。">
+                            <form th:action="${path}" method="post" th:if="${detail.supervisor and task.active}" data-action="取消任务" data-confirm="取消后，任务将从待办和日历中移除。">
                                 <input type="hidden" name="revision" th:value="${task.revision}">
                                 <button class="btn btn-ghost" type="submit" name="operation" value="cancel">取消任务</button>
                             </form>
-                            <form th:action="${path}" method="post" th:if="${detail.creator and !task.active}">
+                            <form th:action="${path}" method="post" th:if="${detail.supervisor and !task.active}">
                                 <input type="hidden" name="revision" th:value="${task.revision}">
                                 <button class="btn btn-secondary" type="submit" name="operation" value="reopen">重新打开</button>
                             </form>

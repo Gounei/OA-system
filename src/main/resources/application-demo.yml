@@ -3,7 +3,7 @@ server:
   address: ${SERVER_ADDRESS:127.0.0.1}
 
 oa:
-  seal-custodian: admin
+  seal-custodian: admin,admin2
   mail:
     enabled: ${OA_MAIL_ENABLED:true}
     auto-start: ${OA_MAIL_AUTO_START:true}

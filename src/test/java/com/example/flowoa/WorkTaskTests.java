@@ -170,7 +170,7 @@ class WorkTaskTests {
         assertThat(notifications.findByLinkAndType("/tasks/" + id, NotificationType.SYSTEM)).singleElement()
                 .satisfies(n -> assertThat(n.getRecipient().getId()).isEqualTo(assignee));
         var created = tasks.detail(creator, id, 0);
-        assertThat(created.creator()).isTrue();
+        assertThat(created.supervisor()).isTrue();
         assertThat(created.mine()).isFalse();
         assertThat(created.task().getTitle()).isEqualTo("制定交付计划");
         assertThat(created.task().getDetails()).isEqualTo(form.getDetails());
@@ -473,6 +473,55 @@ class WorkTaskTests {
         assertThatThrownBy(() -> tasks.detail(assignee, id, 0)).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> tasks.change(creator, id, current(id).getRevision(), "assign", "", form("转交", assignee)))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @Transactional
+    @WithUserDetails("admin")
+    void disablePagePreviewsTransfersWithoutOfferingSelfReviewOrRevealingDetails(
+            @Autowired WebApplicationContext context) throws Exception {
+        var reviewer = user("lina").getId();
+        var form = form("内部项目交付复核", assignee);
+        form.setReviewRequired(true);
+        tasks.create(reviewer, form);
+        var shared = form("内部项目协同事项", reviewer);
+        shared.setCollaboratorIds(List.of(assignee));
+        tasks.create(reviewer, shared);
+        assertThat(people.handoverPreview(reviewer, admin).candidates()).extracting(Employee::getId)
+                .contains(other).doesNotContain(assignee, reviewer, admin);
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        var html = mvc.perform(get("/employees/" + reviewer + "/toggle")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(html).contains("1 项任务的验收职责", "1 项协作任务", "name=\"successorId\"")
+                .doesNotContain(form.getTitle(), shared.getTitle(), form.getDetails());
+    }
+
+    @Test
+    @Transactional
+    @WithUserDetails("finance")
+    void successorCanSeeReviewInInboxAndBoardWhileOriginalCreatorRemainsOnRecord(
+            @Autowired WebApplicationContext context) throws Exception {
+        var reviewer = user("lina");
+        var form = form("复核季度发票归档", assignee);
+        form.setReviewRequired(true);
+        var id = tasks.create(reviewer.getId(), form);
+        tasks.change(assignee, id, current(id).getRevision(), "complete", "", null);
+        var next = user("finance");
+        long before = todos.summary(next).task();
+        people.toggleEnabled(reviewer.getId(), admin, true, null, next.getId());
+        assertThat(todos.summary(next).task()).isEqualTo(before + 1);
+        assertThat(todos.inbox(next, "task", 0).items()).anyMatch(row -> id.equals(row.id()));
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        var board = mvc.perform(get("/tasks").param("view", "board").param("scope", "created")
+                        .param("keyword", form.getTitle())).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(board).contains(form.getTitle(), "验收通过");
+        var page = mvc.perform(get("/tasks/" + id)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(page).contains("创建人</dt><dd>" + reviewer.getFullName(),
+                "验收人</dt><dd>" + next.getFullName(), "验收通过");
+        tasks.change(next.getId(), id, current(id).getRevision(), "accept", "", null);
+        assertThat(todos.summary(next).task()).isEqualTo(before);
     }
 
     @Test

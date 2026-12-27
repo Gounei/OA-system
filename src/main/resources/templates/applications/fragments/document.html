@@ -135,7 +135,7 @@
                             <div class="timeline-waiting" th:if="${task.status.name() == 'WAITING' and task.activatedAt != null}">前加签中，当前审批暂停</div>
                             <div class="timeline-comment" th:if="${task.extra}" th:text="|${task.requestedBy} 发起${task.addPosition == 'BEFORE' ? '前加签' : '后加签'} · ${task.addReason}|"></div>
                             <div class="timeline-comment" th:if="${task.comment != null and task.comment != ''}">
-                                <strong th:text="${task.status.name() == 'REJECTED' ? '驳回意见：' : '审批意见：'}">审批意见：</strong>
+                                <strong th:text="${task.status.name() == 'CANCELLED' ? '系统说明：' : (task.status.name() == 'REJECTED' ? '驳回意见：' : '审批意见：')}">审批意见：</strong>
                                 <span th:text="${task.comment}">同意。</span>
                             </div>
                         </th:block>

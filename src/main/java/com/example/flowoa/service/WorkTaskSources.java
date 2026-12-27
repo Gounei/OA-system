@@ -116,6 +116,19 @@ public class WorkTaskSources {
                 abbreviate(message.getBody()), Set.of(actor, peer.getId()));
     }
 
+    // 管理员指派接手人也必须遵守任务原有的成员范围。私聊双方以外的人员不能接手。
+    void requireHandover(WorkTask task, Long successor) {
+        if (task.getMessageId() != null || task.getApplicationId() != null) {
+            throw new BusinessException("有私人来源的任务待交接，请先由原成员完成或调整任务");
+        }
+        if (task.getMeetingId() != null && task.getCollaborators().stream().noneMatch(p -> successor.equals(p.getId()))) {
+            var event = meetings.findById(task.getMeetingId()).orElseThrow(this::unavailable);
+            if (event.isCancelled() || !meeting(event).permits(successor)) {
+                throw new BusinessException("会议任务请指定该会议的成员接手，或先由原成员处理");
+            }
+        }
+    }
+
     // 任务可以独立保留。组织者或参会人发生变化后，不再向离会人员返回会议内容。
     Origin existing(WorkTask task, Long actor, boolean lock) {
         var id = task.getMeetingId();

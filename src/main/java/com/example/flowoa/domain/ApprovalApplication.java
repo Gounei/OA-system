@@ -20,8 +20,10 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 @Entity
-@Table(name = "applications", indexes = @jakarta.persistence.Index(name = "idx_execution_open",
-        columnList = "execution_open,type,applicant_id"), uniqueConstraints = {
+@Table(name = "applications", indexes = {
+        @jakarta.persistence.Index(name = "idx_execution_open", columnList = "execution_open,type,applicant_id"),
+        @jakarta.persistence.Index(name = "idx_execution_owner", columnList = "execution_owner_id,status,type")
+}, uniqueConstraints = {
         @UniqueConstraint(name = "uk_application_no", columnNames = "application_no"),
         @UniqueConstraint(name = "uk_application_submission", columnNames = { "applicant_id", "submission_id" })
 })
@@ -277,6 +279,13 @@ public class ApprovalApplication {
     // null 表示旧单据尚未补录，其他申请类型不参与办理队列。
     @Column(name = "execution_open")
     private Boolean executionOpen;
+
+    // 经办人与申请人分开保存。空值兼容历史采购单，交接不能改写申请人快照。
+    @Column(name = "execution_owner_id")
+    private Long executionOwnerId;
+
+    public Long getExecutionOwnerId() { return executionOwnerId; }
+    public void setExecutionOwnerId(Long id) { executionOwnerId = id; }
 
     public void setExecutionOpen(boolean open) { executionOpen = open; }
 

@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -29,18 +28,18 @@ public class ExecutionService {
     private final ExecutionEntryRepository entries;
     private final AuditService audit;
     private final NotificationService notifications;
-    private final String custodian;
+    private final SealCustody seals;
 
     public ExecutionService(ApprovalApplicationRepository applications, RequestDocuments documents,
             EmployeeRepository employees, ExecutionEntryRepository entries, AuditService audit,
-            NotificationService notifications, @Value("${oa.seal-custodian:}") String custodian) {
+            NotificationService notifications, SealCustody seals) {
         this.applications = applications;
         this.documents = documents;
         this.employees = employees;
         this.entries = entries;
         this.audit = audit;
         this.notifications = notifications;
-        this.custodian = custodian;
+        this.seals = seals;
     }
 
     public record TripSummary(BigDecimal pending, BigDecimal approved, BigDecimal paid, BigDecimal over) {}
@@ -66,13 +65,18 @@ public class ExecutionService {
     }
 
     public boolean isCustodian(String username) {
-        return !custodian.isBlank() && custodian.equals(username);
+        return seals.primary(username);
     }
 
     boolean canStamp(ApprovalApplication app, Employee actor) {
         return app.getType() == ApplicationType.SEAL && app.getStatus() == ApplicationStatus.APPROVED
-                && actor.isEnabled() && isCustodian(actor.getUsername())
-                && !app.getApplicant().getId().equals(actor.getId());
+                && seals.assigned(app, actor);
+    }
+
+    boolean canReceive(ApprovalApplication app, Employee actor) {
+        Long owner = app.getExecutionOwnerId() != null ? app.getExecutionOwnerId() : app.getApplicant().getId();
+        return app.getType() == ApplicationType.PROCUREMENT && app.getStatus() == ApplicationStatus.APPROVED
+                && actor.isEnabled() && actor.getId().equals(owner);
     }
 
     public record Progress(boolean seal, boolean authorized, String version, String state, List<ExecutionPlan.Item> items,
@@ -88,22 +92,24 @@ public class ExecutionService {
         var plan = ExecutionPlan.read(app, documents, totals).orElse(null);
         if (plan == null) return null;
         boolean authorized = seal ? canStamp(app, actor)
-                : actor.isEnabled() && actor.getId().equals(app.getApplicant().getId());
+                : canReceive(app, actor);
         return new Progress(seal, authorized, plan.version(), plan.state(), plan.items(), history);
     }
 
     @Transactional(readOnly = true)
     public Page<ApprovalApplication> ledger(Long actorId, boolean seal, int page) {
-        var actor = employees.findById(actorId).filter(Employee::isEnabled).orElseThrow();
-        Long owner = seal && isCustodian(actor.getUsername()) ? null : actorId;
-        return applications.ledger(owner, seal ? ApplicationType.SEAL : ApplicationType.PROCUREMENT,
+        var actor = employees.findById(actorId).filter(Employee::isEnabled)
+                .orElseThrow(() -> new BusinessException("当前账号已停用"));
+        return applications.ledger(actorId, seal && isCustodian(actor.getUsername()),
+                seal ? ApplicationType.SEAL : ApplicationType.PROCUREMENT,
                 ApplicationStatus.APPROVED, PageRequest.of(Math.max(0, page), 10, Sort.by("completedAt").descending()));
     }
 
     @Transactional
     public void register(Long actorId, Long id, int index, int quantity, String reference, String version) {
+        var actor = employees.findByIdForUpdate(actorId).filter(Employee::isEnabled)
+                .orElseThrow(() -> new BusinessException("当前账号已停用"));
         var app = applications.findByIdForUpdate(id).orElseThrow(() -> new BusinessException("单据不存在"));
-        var actor = employees.findById(actorId).filter(Employee::isEnabled).orElseThrow();
         var progress = progress(app, actor);
         if (progress == null || !progress.authorized()) throw new BusinessException("无权登记这份单据");
         if (progress.seal() && !Objects.equals(progress.version(), version)) {

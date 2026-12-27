@@ -28,6 +28,7 @@ import com.example.flowoa.domain.ApprovalApplication;
 import com.example.flowoa.domain.ApprovalFlowStep;
 import com.example.flowoa.domain.ApprovalTask;
 import com.example.flowoa.domain.Employee;
+import com.example.flowoa.domain.NotificationType;
 import com.example.flowoa.domain.Priority;
 import com.example.flowoa.domain.Role;
 import com.example.flowoa.domain.RoomBooking;
@@ -48,6 +49,7 @@ public class ApplicationService {
 
     private static final DateTimeFormatter NUMBER_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
 
+    private final SealCustody seals;
     private final CounterEvictions counters;
     private final ApprovalApplicationRepository applicationRepository;
     private final ApprovalTaskRepository taskRepository;
@@ -69,7 +71,8 @@ public class ApplicationService {
                               NotificationService notificationService,
                               AuditService auditService, ApprovalRouting routing,
                               RequestDocuments documents, RequestRules rules, ExecutionService execution, CopyService copies,
-                              CounterEvictions counters, RoomBookingRepository bookings) {
+                              CounterEvictions counters, RoomBookingRepository bookings, SealCustody seals) {
+        this.seals = seals;
         this.bookings = bookings;
         this.counters = counters;
         this.copies = copies;
@@ -110,7 +113,8 @@ public class ApplicationService {
 
     private Long submitRequest(Long applicantId, ApplicationForm form) {
         // 同一申请人的请求串行检查提交标识，避免并发重试重复生成任务和通知。
-        Employee applicant = employeeRepository.findByIdForUpdate(applicantId)
+        Employee applicant = form.getType() == ApplicationType.SEAL ? seals.lockParticipants(applicantId)
+                : employeeRepository.findByIdForUpdate(applicantId)
                 .orElseThrow(() -> new BusinessException("申请人账号不存在"));
         if (!applicant.isEnabled()) {
             throw new BusinessException("当前账号已停用，不能提交申请");
@@ -166,6 +170,8 @@ public class ApplicationService {
         application.setCurrentStep(1);
         application.setTotalSteps(steps.size());
         application.setApplicant(applicant);
+        if (form.getType() == ApplicationType.SEAL) seals.assign(application);
+        if (form.getType() == ApplicationType.PROCUREMENT) application.setExecutionOwnerId(applicantId);
         LocalDateTime now = LocalDateTime.now();
         application.setSubmittedAt(now);
         applicationRepository.saveAndFlush(application);
@@ -273,7 +279,7 @@ public class ApplicationService {
                 .filter(task -> task.getStatus() != TaskStatus.WAITING && task.getStatus() != TaskStatus.CANCELLED)
                 .anyMatch(task -> isCandidate(task, actor, false));
         boolean custodian = execution.canStamp(application, actor);
-        if (!applicant && !privileged && !involved && !custodian) {
+        if (!applicant && !privileged && !involved && !custodian && !execution.canReceive(application, actor)) {
             throw new BusinessException("您没有查看该申请的权限");
         }
 
@@ -291,7 +297,9 @@ public class ApplicationService {
         view.setCanReadFiles(applicant || custodian || (actionable != null && permitted));
         view.setCanWithdraw(applicant && application.getStatus() == ApplicationStatus.PENDING);
         view.setRejectedTask(tasks.stream()
-                .filter(task -> task.getStatus() == TaskStatus.REJECTED || task.getStatus() == TaskStatus.RETURNED)
+                .filter(task -> task.getStatus() == TaskStatus.REJECTED || task.getStatus() == TaskStatus.RETURNED
+                        || (application.getStatus() == ApplicationStatus.RETURNED
+                            && task.getStatus() == TaskStatus.CANCELLED && task.getComment() != null))
                 .findFirst().orElse(null));
 
         if (application.getStatus() == ApplicationStatus.PENDING) {
@@ -326,22 +334,44 @@ public class ApplicationService {
         }
     }
 
+    /** 参会人停用时在同一事务退回预约。保留原名单供追溯，不代替审批人表决。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void returnGuestBookings(List<Long> ids, Employee actor) {
+        String reason = "有参会人已停用，本次预留已释放。请核对参会名单后重新提交。";
+        for (var id : ids) {
+            var app = applicationRepository.findByIdForUpdate(id).orElseThrow();
+            if (app.getType() != ApplicationType.ROOM || app.getStatus() != ApplicationStatus.PENDING) continue;
+            closeRequest(app, ApplicationStatus.RETURNED, reason);
+            notificationService.notifyEmployee(app.getApplicant(), "预约待补正：" + app.getTitle(), reason,
+                    NotificationType.APPROVAL, "/applications/" + id);
+            auditService.record(actor, "退回补正", "申请", id, "参会人停用，系统自动退回预约");
+        }
+    }
+
     private void withdraw(ApprovalApplication application, Employee actor, String reason) {
-        Long applicationId = application.getId();
-        for (ApprovalTask task : taskRepository.findByApplicationIdOrderByStepOrderAsc(applicationId)) {
+        closeRequest(application, ApplicationStatus.WITHDRAWN, null);
+        auditService.record(actor, "撤回申请", "申请", application.getId(), reason);
+    }
+
+    private void closeRequest(ApprovalApplication application, ApplicationStatus status, String feedback) {
+        var now = LocalDateTime.now();
+        for (var task : taskRepository.findByApplicationIdOrderByStepOrderAsc(application.getId())) {
             if (task.getStatus() == TaskStatus.PENDING || task.getStatus() == TaskStatus.WAITING) {
                 routing.pendingRemoved(task);
+                if (task.getStatus() == TaskStatus.PENDING && feedback != null) {
+                    task.setComment(feedback);
+                    feedback = null;
+                }
                 task.setStatus(TaskStatus.CANCELLED);
-                task.setHandledAt(LocalDateTime.now());
+                task.setHandledAt(now);
             }
         }
-        notificationService.closeTodos(application, null, null, "已撤回");
-        rules.releaseInvoices(applicationId);
-        application.setStatus(ApplicationStatus.WITHDRAWN);
-        application.setCompletedAt(LocalDateTime.now());
-        counters.dashboard(application.getApplicant().getId(), application.getCompletedAt());
+        notificationService.closeTodos(application, null, null, status == ApplicationStatus.RETURNED ? "退回补正" : "已撤回");
+        rules.releaseInvoices(application.getId());
+        application.setStatus(status);
+        application.setCompletedAt(now);
+        counters.dashboard(application.getApplicant().getId(), now);
         applicationRepository.save(application);
-        auditService.record(actor, "撤回申请", "申请", applicationId, reason);
     }
 
     private boolean sameRequest(ApprovalApplication app, ApplicationForm form, String data, String fingerprint) {

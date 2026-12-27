@@ -11,6 +11,7 @@ import jakarta.persistence.*;
         @UniqueConstraint(name = "uk_work_request", columnNames = {"creator_id", "client_id"}), indexes = {
         @Index(columnList = "assignee_id,status,due_at"),
         @Index(columnList = "creator_id,status,due_at"),
+        @Index(columnList = "supervisor_id,status,due_at"),
         @Index(columnList = "meeting_id") })
 public class WorkTask {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -20,6 +21,10 @@ public class WorkTask {
     private long revision;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     private Employee creator;
+    // 创建人为历史事实，也是幂等键的一部分。交接仅改变当前的管理、验收职责。
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "supervisor_id")
+    private Employee supervisor;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     private Employee assignee;
     @Column(length = 36, nullable = false, updatable = false)
@@ -55,6 +60,9 @@ public class WorkTask {
 
     public Employee getCreator() { return creator; }
     public void setCreator(Employee creator) { this.creator = creator; }
+
+    public Employee getSupervisor() { return supervisor == null ? creator : supervisor; }
+    public void setSupervisor(Employee supervisor) { this.supervisor = supervisor; }
 
     public Employee getAssignee() { return assignee; }
     public void setAssignee(Employee assignee) { this.assignee = assignee; }

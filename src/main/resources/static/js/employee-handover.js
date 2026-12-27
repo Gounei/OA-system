@@ -35,14 +35,18 @@ FlowPage.register('employee-handover', () => {
     const successor = section.querySelector('#successorId');
     function syncHandover() {
         if (successor) {
-            const transfer = action.value === 'transfer';
+            const transfer = section.dataset.assigned === 'true' || action?.value === 'transfer';
             successor.required = transfer;
             successor.disabled = !transfer;
             successor.closest('[data-successor]').hidden = !transfer;
             successor.tomselect?.[transfer ? 'enable' : 'disable']();
         }
         form.dataset.action = '停用账号';
-        if (action?.value === 'cancel') {
+        if (section.dataset.assigned === 'true') {
+            form.dataset.confirm = action?.value === 'cancel'
+                ? '停用账号并转交工作？该员工组织的未结束会议和共享日程将取消，预订的会议室将释放。'
+                : '停用账号并按上述安排转交工作？该员工将无法登录。';
+        } else if (action?.value === 'cancel') {
             form.dataset.confirm = '停用账号并取消该员工组织的所有未结束会议和共享日程？参与人会收到通知，预订的会议室将释放。';
         } else {
             form.dataset.confirm = action?.value === 'transfer'

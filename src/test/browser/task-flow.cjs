@@ -111,7 +111,7 @@ async function collaboration(browser) {
     await owner.click('.page-head a[href^="/tasks/new"]');
     await owner.click('.work-editor .work-buttons a');
     await owner.locator('.work-tabs').waitFor();
-    assert.equal(await owner.innerText('.work-tabs [aria-current]'), '我创建的');
+    assert.equal(await owner.innerText('.work-tabs [aria-current]'), '我管理的');
     assert.equal(await owner.innerText('.work-tools [aria-current]'), '待开始');
     assert.equal(await owner.inputValue('#due'), 'week');
     assert.equal(await owner.inputValue('[name=keyword]'), title);

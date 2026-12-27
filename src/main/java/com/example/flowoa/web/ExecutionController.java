@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import com.example.flowoa.repository.EmployeeRepository;
 import com.example.flowoa.security.OaUserDetails;
 import com.example.flowoa.service.ExecutionService;
 import com.example.flowoa.service.FulfillmentService;
@@ -21,25 +20,20 @@ import com.example.flowoa.service.FulfillmentService;
 @RequestMapping("/applications")
 public class ExecutionController {
     private final ExecutionService execution;
-    private final EmployeeRepository employees;
     private final FulfillmentService fulfillment;
 
-    public ExecutionController(ExecutionService execution, EmployeeRepository employees,
-            FulfillmentService fulfillment) {
+    public ExecutionController(ExecutionService execution, FulfillmentService fulfillment) {
         this.execution = execution;
-        this.employees = employees;
         this.fulfillment = fulfillment;
     }
 
     @GetMapping("/ledger")
     public String ledger(@AuthenticationPrincipal OaUserDetails user, @RequestParam(defaultValue = "false") boolean seal,
                          @RequestParam(defaultValue = "0") int page, Model model) {
-        var actor = employees.findById(user.getId()).orElseThrow();
         var items = execution.ledger(user.getId(), seal, page);
         model.addAttribute("items", items);
         model.addAttribute("fulfillment", fulfillment.summarize(items.getContent()));
         model.addAttribute("seal", seal);
-        model.addAttribute("custodian", execution.isCustodian(actor.getUsername()));
         return "applications/ledger";
     }
 

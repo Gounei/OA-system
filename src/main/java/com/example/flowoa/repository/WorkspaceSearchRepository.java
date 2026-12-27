@@ -31,8 +31,9 @@ public interface WorkspaceSearchRepository extends Repository<ApprovalApplicatio
             where (lower(a.title) like :term escape '!' or lower(a.applicationNo) like :term escape '!'
                 or lower(a.applicantName) like :term escape '!')
             and (:privileged = true or a.applicant.id = :employeeId
-                or (:custodian = true and a.type = com.example.flowoa.domain.ApplicationType.SEAL
-                    and a.status = com.example.flowoa.domain.ApplicationStatus.APPROVED)
+                or (a.status = com.example.flowoa.domain.ApplicationStatus.APPROVED
+                    and (a.executionOwnerId = :employeeId or (a.executionOwnerId is null and :custodian = true
+                         and a.type = com.example.flowoa.domain.ApplicationType.SEAL)))
                 or exists (select h.id from ApprovalTask h where h.application = a
                     and h.approver.id = :employeeId and h.status in (
                         com.example.flowoa.domain.TaskStatus.APPROVED,

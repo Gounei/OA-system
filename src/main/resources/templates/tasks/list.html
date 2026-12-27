@@ -20,7 +20,7 @@
                         <a th:href="@{/tasks(scope='mine',state=${state},due=${due},keyword=${keyword},view=${mode})}"
                            th:attr="aria-current=${scope == 'mine' ? 'page' : null}">我负责的</a>
                         <a th:href="@{/tasks(scope='created',state=${state},due=${due},keyword=${keyword},view=${mode})}"
-                           th:attr="aria-current=${scope == 'created' ? 'page' : null}">我创建的</a>
+                           th:attr="aria-current=${scope == 'created' ? 'page' : null}">我管理的</a>
                         <a th:href="@{/tasks(scope='collaborating',state=${state},due=${due},keyword=${keyword},view=${mode})}"
                            th:attr="aria-current=${scope == 'collaborating' ? 'page' : null}">我协作的</a>
                     </nav>

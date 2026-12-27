@@ -39,6 +39,17 @@ public interface EmployeeRepository extends JpaRepository<Employee, Long>, JpaSp
     @Query("select e from Employee e where e.id in :ids order by e.id")
     List<Employee> lockParticipants(List<Long> ids);
 
+    // 日程保存和终审只读取在职状态。共享锁仍阻止并发停用，且与通知外键的共享锁兼容。
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select e from Employee e where e.id in :ids order by e.id")
+    List<Employee> readCalendarParticipants(List<Long> ids);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Employee e where e.id = :applicant or e.username in :names order by e.id")
+    List<Employee> lockSealParticipants(Long applicant, Collection<String> names);
+
+    List<Employee> findByUsernameInAndEnabledTrue(Collection<String> names);
+
     Optional<Employee> findByUsername(String username);
 
     boolean existsByUsername(String username);

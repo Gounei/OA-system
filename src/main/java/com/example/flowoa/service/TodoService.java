@@ -58,7 +58,7 @@ public class TodoService {
     public record Inbox(Summary summary, List<Filter> filters, Filter selected, Page<Item> items,
                         Map<String, Quick> actions) {}
 
-    private record Snapshot(LocalDateTime now, Summary summary, boolean custodian) {}
+    private record Snapshot(LocalDateTime now, Summary summary) {}
 
     public Summary summary(OaUserDetails user) {
         return snapshot(user).summary();
@@ -95,7 +95,7 @@ public class TodoService {
         if (user.getRole() == Role.FINANCE)
             filters.add(new Filter("payment", "待登记付款", summary.payment()));
         filters.add(new Filter("receipt", "待收货", summary.receipt()));
-        if (execution.isCustodian(user.getUsername()))
+        if (summary.seal() > 0 || execution.isCustodian(user.getUsername()))
             filters.add(new Filter("seal", "待用印", summary.seal()));
         filters.add(new Filter("invitation", "待回复日程", summary.invitation()));
         filters.add(new Filter("task", "我的任务", summary.task()));
@@ -113,7 +113,7 @@ public class TodoService {
         if (criteria.narrowed() && state.summary().total() > 0) {
             var counts = new HashMap<String, Long>();
             long total = 0;
-            for (var result : queue.matching(user, state.now(), state.custodian(), criteria)) {
+            for (var result : queue.matching(user, state.now(), criteria)) {
                 counts.put(result.kind(), result.amount());
                 total += result.amount();
             }
@@ -153,14 +153,13 @@ public class TodoService {
     private Snapshot snapshot(OaUserDetails user) {
         if (!user.isEnabled()) throw new AccessDeniedException("账号不可用");
         LocalDateTime now = LocalDateTime.now();
-        boolean custodian = execution.isCustodian(user.getUsername());
-        var counts = queue.counts(user, now, custodian);
+        var counts = queue.counts(user, now);
         long total = counts.approval() + counts.correction() + counts.payment() + counts.receipt() + counts.seal()
                 + counts.invitation()
                 + counts.task() + counts.bulletin();
         var summary = new Summary(total, counts.approval(), counts.correction(), counts.payment(),
                 counts.receipt(), counts.seal(), counts.invitation(), counts.task(), counts.bulletin());
-        return new Snapshot(now, summary, custodian);
+        return new Snapshot(now, summary);
     }
 
     public boolean canCompleteDirectly(Long actor, Long taskId) {
@@ -168,7 +167,7 @@ public class TodoService {
     }
 
     private List<Item> items(OaUserDetails user, Snapshot state, Criteria criteria, String kind, int offset, int limit) {
-        return queue.rows(user, state.now(), state.custodian(), criteria, kind, offset, limit).stream()
+        return queue.rows(user, state.now(), criteria, kind, offset, limit).stream()
                 .map(this::item).toList();
     }
 

@@ -47,18 +47,19 @@ public class TodoRepository {
               and a.status = com.example.flowoa.domain.ApplicationStatus.APPROVED
             """;
     private static final String RECEIPT = """
-            (a.type = com.example.flowoa.domain.ApplicationType.PROCUREMENT and a.applicant.id = :employeeId)
+            (a.type = com.example.flowoa.domain.ApplicationType.PROCUREMENT
+                and coalesce(a.executionOwnerId, a.applicant.id) = :employeeId)
             """;
     private static final String SEAL = """
-            (a.type = com.example.flowoa.domain.ApplicationType.SEAL and :custodian = true
+            (a.type = com.example.flowoa.domain.ApplicationType.SEAL
+                and a.executionOwnerId = :employeeId
                 and a.applicant.id <> :employeeId)
             """;
 
-    private <T> TypedQuery<T> bind(TypedQuery<T> query, OaUserDetails user, LocalDateTime now, boolean custodian) {
+    private <T> TypedQuery<T> bind(TypedQuery<T> query, OaUserDetails user, LocalDateTime now) {
         return query.setParameter("employeeId", user.getId())
                 .setParameter("role", user.getRole())
                 .setParameter("status", TaskStatus.PENDING)
-                .setParameter("custodian", custodian)
                 .setParameter("finance", user.getRole() == Role.FINANCE)
                 .setParameter("now", now);
     }
@@ -66,14 +67,14 @@ public class TodoRepository {
     public record Counts(Long approval, Long correction, Long payment, Long invitation, Long task, Long bulletin,
                          Long receipt, Long seal) {}
 
-    public Counts counts(OaUserDetails user, LocalDateTime now, boolean custodian) {
+    public Counts counts(OaUserDetails user, LocalDateTime now) {
         String hql = "select (select count(t) " + ApprovalTaskRepository.ELIGIBLE
                 + "), (select count(a) " + CORRECTION + "), (select count(a) " + PAYMENT
                 + "), (select count(i) " + INVITATION + "), (select count(w) " + WorkTaskRepository.PENDING
                 + "), (select count(r) " + BulletinRepository.PENDING
                 + "), (select count(a) " + OPEN + " and " + RECEIPT
                 + "), (select count(a) " + OPEN + " and " + SEAL + ")";
-        return bind(em.createQuery(hql, Counts.class), user, now, custodian).getSingleResult();
+        return bind(em.createQuery(hql, Counts.class), user, now).getSingleResult();
     }
 
     public record Entry(String kind, Long id, String title, String person, String details,
@@ -160,8 +161,8 @@ public class TodoRepository {
     }
 
     private <T> TypedQuery<T> filtered(String hql, Class<T> type, OaUserDetails user,
-                                       LocalDateTime now, boolean custodian, Criteria criteria) {
-        var query = bind(em.createQuery(hql, type), user, now, custodian);
+                                       LocalDateTime now, Criteria criteria) {
+        var query = bind(em.createQuery(hql, type), user, now);
         if (criteria.focus().equals("today")) {
             query.setParameter("first", now.toLocalDate().atStartOfDay())
                     .setParameter("tomorrow", now.toLocalDate().plusDays(1).atStartOfDay());
@@ -173,16 +174,16 @@ public class TodoRepository {
         return query;
     }
 
-    public List<Total> matching(OaUserDetails user, LocalDateTime now, boolean custodian, Criteria criteria) {
+    public List<Total> matching(OaUserDetails user, LocalDateTime now, Criteria criteria) {
         String hql = "select q.source, count(q.ref) " + SOURCES + criteria.where() + " group by q.source";
-        return filtered(hql, Total.class, user, now, custodian, criteria).getResultList();
+        return filtered(hql, Total.class, user, now, criteria).getResultList();
     }
 
-    public List<Entry> rows(OaUserDetails user, LocalDateTime now, boolean custodian, Criteria criteria,
+    public List<Entry> rows(OaUserDetails user, LocalDateTime now, Criteria criteria,
                             String kind, int offset, int limit) {
         String hql = "select q.source, q.ref, q.title, q.person, q.details, q.since, q.urgency "
                 + SOURCES + criteria.where() + " and (:kind = 'all' or q.source = :kind)" + criteria.order();
-        return filtered(hql, Entry.class, user, now, custodian, criteria)
+        return filtered(hql, Entry.class, user, now, criteria)
                 .setParameter("kind", kind)
                 .setFirstResult(offset)
                 .setMaxResults(limit)

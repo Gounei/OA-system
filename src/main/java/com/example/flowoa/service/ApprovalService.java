@@ -36,6 +36,8 @@ public class ApprovalService {
     private final EmployeeRepository employeeRepository;
     private final NotificationService notificationService;
     private final RoomBookingService bookings;
+    private final SealCustody seals;
+    private final ExecutionHandoverService handover;
     private final RequestRules rules;
     private final ApprovalRouting routing;
     private final AuditService auditService;
@@ -45,7 +47,10 @@ public class ApprovalService {
                            EmployeeRepository employeeRepository,
                            NotificationService notificationService,
                            AuditService auditService, ApprovalRouting routing, RequestRules rules,
-                           CounterEvictions counters, RoomBookingService bookings) {
+                           CounterEvictions counters, RoomBookingService bookings, SealCustody seals,
+                           ExecutionHandoverService handover) {
+        this.seals = seals;
+        this.handover = handover;
         this.bookings = bookings;
         this.counters = counters;
         this.rules = rules;
@@ -88,10 +93,11 @@ public class ApprovalService {
         var ref = taskRepository.requestForTask(taskId)
                 .orElseThrow(() -> new BusinessException("审批任务不存在或已被删除"));
         // 会议终审也会锁定参与人。与停用、取消会议统一为先锁员工，再锁申请和任务。
+        if (ref.getCategory() == ApplicationType.SEAL) seals.lockParticipants(ref.getApplicantId());
         if (ref.getBookingGuests() != null) {
             var people = new ArrayList<>(RoomBooking.parseGuestIds(ref.getBookingGuests()));
             people.add(ref.getApplicantId());
-            employeeRepository.lockParticipants(people);
+            employeeRepository.readCalendarParticipants(people);
         }
         return ref.getApplicationId();
     }
@@ -158,6 +164,17 @@ public class ApprovalService {
         throw new BusinessException("不支持的审批操作");
     }
 
+    private void openExecution(ApprovalApplication app) {
+        boolean open = rules.needsExecution(app);
+        app.setExecutionOpen(open);
+        if (!open) return;
+        if (app.getType() == ApplicationType.SEAL) seals.assign(app);
+        Long owner = app.getExecutionOwnerId() != null ? app.getExecutionOwnerId() : app.getApplicant().getId();
+        var handler = employeeRepository.findById(owner).filter(Employee::isEnabled)
+                .orElseThrow(() -> new BusinessException("当前收货人已停用，请先完成交接"));
+        if (!owner.equals(app.getApplicant().getId())) handover.notifyHandler(app, handler);
+    }
+
     private boolean approve(ApprovalApplication application, ApprovalTask task, Employee actor, String comment) {
         LocalDateTime now = LocalDateTime.now();
         routing.pendingRemoved(task);
@@ -203,7 +220,7 @@ public class ApprovalService {
             application.setStatus(ApplicationStatus.APPROVED);
             counters.dashboard(application.getApplicant().getId(), now);
             switch (application.getType()) {
-                case PROCUREMENT, SEAL -> application.setExecutionOpen(rules.needsExecution(application));
+                case PROCUREMENT, SEAL -> openExecution(application);
                 default -> { }
             }
             application.setCurrentStep(application.getTotalSteps());

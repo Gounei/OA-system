@@ -39,6 +39,7 @@ import com.example.flowoa.dto.EventForm;
 import com.example.flowoa.exception.BusinessException;
 import com.example.flowoa.repository.*;
 import com.example.flowoa.service.ApprovalService;
+import com.example.flowoa.service.ApplicationService;
 import com.example.flowoa.service.EmployeeService;
 import com.example.flowoa.service.EventService;
 import com.example.flowoa.service.MeetingSubmissionService;
@@ -59,6 +60,7 @@ class CalendarHandoverTests {
     @Autowired private EmployeeService people;
     @Autowired private MeetingSubmissionService submissions;
     @Autowired private ApprovalService approvals;
+    @Autowired private ApplicationService documents;
     @Autowired private RoomBookingRepository bookings;
 
     private MockMvc mvc;
@@ -143,6 +145,69 @@ class CalendarHandoverTests {
         assertThat(event(meeting).getOrganizer().getId()).isEqualTo(other);
         assertThat(event(meeting).getRoom().getId()).isEqualTo(request.getRoomId());
         assertThat(bookings.hasHold(request.getRoomId(), LocalDateTime.now())).isFalse();
+    }
+
+    @Test
+    @Transactional
+    @WithUserDetails("zhangwei")
+    void disablingGuestReturnsRequestClosesTasksAndAllowsCorrectedSubmission() throws Exception {
+        var guest = employee("lina").getId();
+        var draft = form(true, other, guest, successor);
+        var id = submissions.save(host, null, draft).applicationId();
+        var pending = tasks.findByApplicationIdOrderByStepOrderAsc(id).getFirst();
+        assertThat(people.handoverPreview(guest, admin).guestReviews()).isEqualTo(1);
+        assertThat(calendar.availability(other, null, form(true)).occupied()).contains(draft.getRoomId());
+        people.toggleEnabled(guest, admin);
+        var previous = documents.detail(id, host);
+        assertThat(previous.getApplication().getStatus()).isEqualTo(ApplicationStatus.RETURNED);
+        assertThat(previous.getRejectedTask().getComment()).contains("参会人已停用");
+        assertThat(previous.getTasks()).allSatisfy(t -> {
+            assertThat(t.getStatus()).isEqualTo(TaskStatus.CANCELLED);
+            assertThat(t.getHandledAt()).isNotNull();
+        });
+        assertThat(notifications.approvalReminders(id, null)).isEmpty();
+        assertThat(notifications.findByLinkAndType("/applications/" + id, NotificationType.APPROVAL))
+                .anyMatch(n -> host.equals(n.getRecipient().getId()) && n.getContent().contains("核对参会名单"));
+        assertThat(bookings.findById(id).orElseThrow().getGuestIds()).contains(guest);
+        assertThat(bookings.findById(id).orElseThrow().getEventId()).isNull();
+        assertThat(calendar.availability(other, null, form(true)).occupied()).doesNotContain(draft.getRoomId());
+        assertThatThrownBy(() -> approvals.decide(pending.getId(), employee("hr").getId(), "approve", "通过"))
+                .hasMessageContaining("已处理");
+        var correction = mvc.perform(get("/applications/" + id + "/revise")).andExpect(status().isOk()).andReturn();
+        assertThat(correction.getResponse().getContentAsString()).contains("请核对参会名单");
+        var revised = (EventForm) correction.getModelAndView().getModel().get("form");
+        assertThat(revised.getGuestIds()).containsExactly(other, successor);
+        assertThat(revised.getPreviousId()).isEqualTo(id);
+        var corrected = submissions.save(host, null, revised).applicationId();
+        var task = tasks.findByApplicationIdOrderByStepOrderAsc(corrected).getFirst();
+        approvals.decide(task.getId(), employee("hr").getId(), "approve", "同意");
+        var meeting = bookings.findById(corrected).orElseThrow().getEventId();
+        assertThat(meeting).isNotNull();
+        assertThat(invites.findByEventIdAndEmployeeId(meeting, guest)).isEmpty();
+        assertThat(invites.findByEventIdAndEmployeeId(meeting, other)).isPresent();
+    }
+
+    @Test
+    @Transactional
+    void guestLeavingDuringRescheduleOnlyReleasesProposedSlot() {
+        var guest = employee("lina").getId();
+        var meeting = bookRoom(other, guest);
+        var change = calendar.edit(meeting, host);
+        change.setStartTime("11:00");
+        change.setEndTime("12:00");
+        var id = submissions.save(host, meeting, change).applicationId();
+        people.toggleEnabled(guest, admin);
+        assertThat(applications.findById(id).orElseThrow().getStatus()).isEqualTo(ApplicationStatus.RETURNED);
+        assertThat(event(meeting).isCancelled()).isFalse();
+        assertThat(event(meeting).getStartsAt()).isEqualTo(change.getStartDate().atTime(9, 0));
+        assertThat(invites.findByEventIdAndEmployeeId(meeting, guest)).isEmpty();
+        assertThat(invites.findByEventIdAndEmployeeId(meeting, other)).isPresent();
+        var replacement = form(true);
+        replacement.setStartTime("11:00");
+        replacement.setEndTime("12:00");
+        assertThat(calendar.availability(other, null, replacement).occupied()).doesNotContain(change.getRoomId());
+        assertThat(calendar.availability(other, null, form(true)).occupied()).contains(change.getRoomId());
+        assertThat(submissions.save(other, null, replacement).applicationId()).isNotNull();
     }
 
     @Test
@@ -311,6 +376,52 @@ class CalendarHandoverTests {
             assertThat(calendar.availability(admin, null, request).occupied()).doesNotContain(request.getRoomId());
         } finally {
             if (!employee("zhangwei").isEnabled()) people.toggleEnabled(host, admin);
+        }
+    }
+
+    @Test
+    void disablingGuestDuringFinalReviewOnlyAllowsReturnOrAnUpdatedMeeting() throws Exception {
+        var guest = employee("lina").getId();
+        var request = form(true, guest, other);
+        request.setStartDate(request.getStartDate().plusDays(6));
+        request.setEndDate(request.getStartDate());
+        var key = submissions.save(host, null, request).applicationId();
+        var task = tasks.findByApplicationIdOrderByStepOrderAsc(key).getFirst().getId();
+        var hr = employee("hr").getId();
+        var barrier = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var decision = pool.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                try {
+                    approvals.decide(task, hr, "approve", "确认预订");
+                    return true;
+                } catch (BusinessException ex) {
+                    assertThat(ex.getMessage()).contains("已处理");
+                    return false;
+                }
+            });
+            var disable = pool.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return people.toggleEnabled(guest, admin, true, "cancel", null);
+            });
+            assertThat(disable.get(15, TimeUnit.SECONDS)).isFalse();
+            var approved = decision.get(15, TimeUnit.SECONDS);
+            var room = bookings.findById(key).orElseThrow();
+            assertThat(applications.findById(key).orElseThrow().getStatus())
+                    .isEqualTo(approved ? ApplicationStatus.APPROVED : ApplicationStatus.RETURNED);
+            if (approved) {
+                assertThat(invites.findByEventIdAndEmployeeId(room.getEventId(), guest)).isEmpty();
+                assertThat(invites.findByEventIdAndEmployeeId(room.getEventId(), other)).isPresent();
+            } else {
+                assertThat(room.getEventId()).isNull();
+                request.setInviteParticipants(false);
+                request.setGuestIds(List.of());
+                assertThat(calendar.availability(other, null, request).occupied()).doesNotContain(room.getRoomId());
+            }
+        } finally {
+            if (!employee("lina").isEnabled()) people.toggleEnabled(guest, admin);
+            var meeting = bookings.findById(key).orElseThrow().getEventId();
+            if (meeting != null) calendar.cancel(meeting, host, event(meeting).getRevision());
         }
     }
 

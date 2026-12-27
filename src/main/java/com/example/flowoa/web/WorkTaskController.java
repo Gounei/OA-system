@@ -122,7 +122,7 @@ public class WorkTaskController {
     private BoardDecision decision(Long actor, Long id, long revision, String operation, String note, String error) {
         var detail = tasks.detail(actor, id, 0);
         var task = detail.task();
-        boolean retry = "return".equals(operation) ? detail.creator() && task.isReview()
+        boolean retry = "return".equals(operation) ? detail.supervisor() && task.isReview()
                 : detail.mine() && task.isEditable() && task.isReviewRequired()
                 && detail.completedCount() == detail.subtasks().size();
         boolean stale = revision != task.getRevision();
@@ -266,7 +266,7 @@ public class WorkTaskController {
                 return view;
             }
             String dialog = null;
-            if (("edit".equals(operation) || "update".equals(operation)) && detail.creator() && task.isEditable()) {
+            if (("edit".equals(operation) || "update".equals(operation)) && detail.supervisor() && task.isEditable()) {
                 var draft = (WorkTaskForm) model.getAttribute("form");
                 if ("update".equals(operation)) {
                     draft = form;
@@ -282,10 +282,10 @@ public class WorkTaskController {
                 }
                 dialog = "taskEditor";
             } else if (("addSubtask".equals(operation) || "updateSubtask".equals(operation))
-                    && task.isEditable() && (detail.mine() || detail.creator())) {
+                    && task.isEditable() && (detail.mine() || detail.supervisor())) {
                 model.addAttribute("subtaskDraft", form);
                 dialog = "subtaskEditor";
-            } else if ("return".equals(operation) && detail.creator() && task.isReview()) {
+            } else if ("return".equals(operation) && detail.supervisor() && task.isReview()) {
                 model.addAttribute("decisionDraft", note);
                 dialog = "returnTask";
             } else if ("complete".equals(operation) && detail.mine() && task.isEditable() && task.isReviewRequired()) {

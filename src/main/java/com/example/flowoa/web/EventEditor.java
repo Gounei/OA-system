@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.ui.Model;
 
 import com.example.flowoa.domain.ApplicationType;
+import com.example.flowoa.domain.Employee;
 import com.example.flowoa.dto.ApplicationForm;
 import com.example.flowoa.dto.EventForm;
 import com.example.flowoa.exception.BusinessException;
@@ -110,8 +111,13 @@ class EventEditor {
             }
         }
         var ids = form.getGuestIds();
-        model.addAttribute("people", ids == null || ids.isEmpty() ? List.of() :
-                employees.findByEnabledTrueAndIdInAndIdNot(ids.stream().limit(50).toList(), actor));
+        List<Employee> people = ids == null || ids.isEmpty() ? List.of() :
+                employees.findByEnabledTrueAndIdInAndIdNot(ids.stream().limit(50).toList(), actor);
+        if (form.getPreviousId() != null && ids != null && people.size() != ids.size()) {
+            var active = people.stream().map(Employee::getId).toList();
+            form.setGuestIds(ids.stream().filter(active::contains).toList());
+        }
+        model.addAttribute("people", people);
         model.addAttribute("units", employees.activeUnits(actor));
         return "calendar/form";
     }

@@ -19,7 +19,7 @@
     <a class="btn btn-primary" th:if="${blocked}" th:href="${path}">打开最新版本</a>
 </footer>
 <th:block th:fragment="dialogs">
-    <dialog th:if="${detail.creator and task.editable}" id="taskEditor" class="work-dialog" aria-label="编辑任务">
+    <dialog th:if="${detail.supervisor and task.editable}" id="taskEditor" class="work-dialog" aria-label="编辑任务">
         <form th:action="${path}" method="post" th:object="${form}">
             <th:block th:replace="~{tasks/dialogs :: header('编辑任务')}"></th:block>
             <div class="work-dialog-body">
@@ -30,7 +30,7 @@
             <footer th:replace="~{tasks/dialogs :: buttons('taskEditor','update','保存修改')}"></footer>
         </form>
     </dialog>
-    <dialog th:if="${task.editable and (detail.creator or detail.mine)}" id="subtaskEditor"
+    <dialog th:if="${task.editable and (detail.supervisor or detail.mine)}" id="subtaskEditor"
             class="work-dialog work-compact" aria-label="添加子任务" th:attr="data-default-owner=${task.assignee.id}">
         <form th:action="${path}" method="post">
             <input type="hidden" name="subtaskId" th:value="${subtaskDraft?.subtaskId}">
@@ -55,7 +55,7 @@
     <th:block th:if="${task.editable and detail.mine and task.reviewRequired}">
         <dialog th:replace="~{tasks/dialogs :: decision('submitReview','提交验收','完成说明','complete',false)}"></dialog>
     </th:block>
-    <th:block th:if="${task.review and detail.creator}">
+    <th:block th:if="${task.review and detail.supervisor}">
         <dialog th:replace="~{tasks/dialogs :: decision('returnTask','退回修改','退回原因','return',true)}"></dialog>
     </th:block>
 </th:block>
