@@ -14,6 +14,7 @@
     <link rel="stylesheet" th:if="${pageKey == 'approvals/list'}" th:href="@{/css/inbox.css}">
     <link rel="stylesheet" th:href="@{/css/workspace.css}">
     <link rel="stylesheet" th:if="${pageSection == 'calendar' or pageSection == 'contacts' or pageKey == 'dashboard'}" th:href="@{/css/planner.css}">
+    <link rel="stylesheet" th:if="${pageKey == 'contacts/list' or pageKey == 'departments/list'}" th:href="@{/css/organization-chart.css}">
     <link rel="stylesheet" th:if="${pageSection == 'tasks'}" th:href="@{/css/tasks.css}">
     <link rel="stylesheet" th:if="${pageKey == 'calendar/minutes'}" th:href="@{/css/minutes.css}">
     <link rel="stylesheet" th:if="${(pageSection == 'notifications' or pageSection == 'bulletins') or noticeReader == true}" th:href="@{/css/bulletins.css}">

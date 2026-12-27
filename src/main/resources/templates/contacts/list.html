@@ -15,12 +15,20 @@
                 </a>
             </div>
             <section class="panel directory" th:with="internal=${group == 'internal'}">
-                <nav class="tabs" aria-label="通讯录分类">
-                    <a class="tab" th:classappend="${internal} ? 'active'" th:href="@{/contacts}">公司同事</a>
-                    <a class="tab" th:classappend="${group == 'upstream'} ? 'active'" th:href="@{/contacts(group='upstream')}">上游供应商</a>
-                    <a class="tab" th:classappend="${group == 'downstream'} ? 'active'" th:href="@{/contacts(group='downstream')}">下游客户</a>
-                </nav>
-                <div class="directory-body" th:classappend="${internal} ? 'staff-directory'">
+                <header class="org-directory-head">
+                    <nav class="tabs" aria-label="通讯录分类">
+                        <a class="tab" th:classappend="${internal} ? 'active'" th:href="@{/contacts}">公司同事</a>
+                        <a class="tab" th:classappend="${group == 'upstream'} ? 'active'" th:href="@{/contacts(group='upstream')}">上游供应商</a>
+                        <a class="tab" th:classappend="${group == 'downstream'} ? 'active'" th:href="@{/contacts(group='downstream')}">下游客户</a>
+                    </nav>
+                    <th:block th:if="${internal and !units.empty}">
+                        <nav th:replace="~{fragments/organization-chart :: views('同事列表')}"></nav>
+                    </th:block>
+                </header>
+                <th:block th:if="${internal and !units.empty}">
+                    <section th:replace="~{fragments/organization-chart :: chart(${units}, false)}"></section>
+                </th:block>
+                <div id="orgList" class="directory-body" th:classappend="${internal} ? 'staff-directory'">
                     <aside class="unit-list org-directory" th:if="${internal}" aria-label="部门">
                         <a th:href="@{/contacts(keyword=${keyword})}" th:classappend="${dept == null} ? 'active'">全部部门</a>
                         <a th:each="node : ${units}" th:with="d=${node.department}"
@@ -119,7 +127,6 @@
     </div>
 </div>
 <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-
-
+<script th:if="${group == 'internal'}" th:src="@{/js/organization-chart.js}"></script>
 </body>
 </html>

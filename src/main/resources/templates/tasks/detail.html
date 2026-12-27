@@ -72,6 +72,48 @@
                             </form>
                         </details>
                     </section>
+                    <section class="task-flow" th:if="${!#lists.isEmpty(taskFlow)}" aria-labelledby="taskFlowTitle">
+                        <div class="flow-header">
+                            <h2 class="panel-title" id="taskFlowTitle">任务流转</h2>
+                            <div class="flow-controls" hidden>
+                                <button type="button" aria-label="查看较早节点" aria-controls="taskSteps">
+                                    <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#chevron-left"></use></svg>
+                                </button>
+                                <button type="button" aria-label="查看较新节点" aria-controls="taskSteps">
+                                    <svg class="icon-sm" aria-hidden="true"><use href="/icons.svg#chevron-right"></use></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <ol id="taskSteps" aria-label="按操作时间排列">
+                            <li th:each="step,it : ${taskFlow}" th:attr="data-kind=${step.kind}"
+                                th:with="last=${it.last and !task.active}">
+                                <button type="button" aria-controls="stepInfo" aria-expanded="false"
+                                        th:attr="aria-current=${last ? 'step' : null}">
+                                    <span class="flow-point" aria-hidden="true">
+                                        <svg th:if="${step.kind == 'complete' or step.kind == 'cancel'}" class="icon-sm">
+                                            <use th:href="${step.kind == 'complete' ? '/icons.svg#check' : '/icons.svg#x'}"></use>
+                                        </svg>
+                                    </span>
+                                    <strong th:text="${step.label}"></strong>
+                                    <span class="flow-person" th:text="${step.kind == 'transfer' and !#strings.isEmpty(step.note) ? step.note : step.actorName}"></span>
+                                    <time th:datetime="${step.createdAt}" th:text="${@fmt.smartTime(step.createdAt)}"></time>
+                                </button>
+                                <template>
+                                    <span th:text="|${step.actorName} · ${step.label}|"></span>
+                                    <time th:datetime="${step.createdAt}" th:text="${#temporals.format(step.createdAt,'yyyy-MM-dd HH:mm')}"></time>
+                                    <p th:unless="${#strings.isEmpty(step.note)}" th:text="${step.note}"></p>
+                                </template>
+                            </li>
+                            <li th:if="${task.active}" data-kind="current" aria-current="step">
+                                <span class="flow-point" aria-hidden="true"></span>
+                                <strong th:text="${task.statusLabel}"></strong>
+                                <span class="flow-person" th:text="${task.assignee.fullName}"></span>
+                                <time th:datetime="${task.dueAt}" th:classappend="${task.overdue} ? 'late'"
+                                      th:text="|${#temporals.format(task.dueAt,'MM-dd HH:mm')} 截止|"></time>
+                            </li>
+                        </ol>
+                        <div id="stepInfo" role="status" hidden></div>
+                    </section>
                     <section class="work-history">
                         <h2 class="panel-title">任务进展</h2>
                         <form th:action="${path}" method="post" th:if="${task.active or progressError != null}">

@@ -43,7 +43,8 @@ public class PageLayout implements WebMvcConfigurer, HandlerInterceptor {
         if (view.contains(":") || view.startsWith("error/") || view.equals("login") || view.equals("approvals/preview")) return;
         String section = view.split("/", 2)[0];
         mav.addObject("pageKey", view);
-        mav.addObject("useSelect", !WITHOUT_SELECT.contains(view));
+        boolean organizationChart = "contacts/list".equals(view) && "internal".equals(mav.getModel().get("group"));
+        mav.addObject("useSelect", organizationChart || !WITHOUT_SELECT.contains(view));
         mav.addObject("pageSection", section);
         boolean thread = "chat".equals(view) && !request.getRequestURI().equals(request.getContextPath() + "/chat");
         mav.addObject("mobileWorkspace", MOBILE.contains(view) && !thread);

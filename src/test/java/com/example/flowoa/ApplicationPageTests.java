@@ -74,6 +74,13 @@ class ApplicationPageTests {
     }
 
     @Test
+    @WithUserDetails("zhangwei")
+    void departmentLocatorLoadsItsPickerOnlyInInternalContacts() throws Exception {
+        assertThat(page("/contacts")).contains("id=\"orgLocate\"", "/webjars/tom-select/");
+        assertThat(page("/contacts?group=upstream")).doesNotContain("id=\"orgLocate\"", "/webjars/tom-select/");
+    }
+
+    @Test
     @WithUserDetails("admin")
     void managementFormsKeepValidationAndConfirmationTargets() throws Exception {
         assertThat(page("/employees/new")).contains("/js/validation.js", "/webjars/tom-select/",
