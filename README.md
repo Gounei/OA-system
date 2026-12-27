@@ -1,152 +1,175 @@
 <h1 align="center">
-  <img src="src/main/resources/static/favicon.svg" width="30" height="30" alt="">
-  FlowOA · 审批与协作
+  <img src="src/main/resources/static/favicon.svg" width="34" height="34" alt="">
+  FlowOA
 </h1>
 
-<p align="center"><strong>从报销到付款，从会议纪要到任务交付。</strong></p>
+<p align="center">企业协同办公系统</p>
 
 <p align="center">
-  <a href="#快速开始">本地体验</a> ·
+  <strong><a href="docs/user-manual/FlowOA-用户手册-1.0.pdf">用户手册（PDF）</a></strong> ·
+  <a href="docs/user-manual/FlowOA-用户手册-1.0.html">离线版（HTML）</a><br>
+  <a href="#快速开始">快速开始</a> ·
   <a href="#演示账号">演示账号</a> ·
-  <a href="docs/GUIDE.md">使用手册</a> ·
-  <a href="docs/DEVELOPMENT.md">开发与部署</a>
+  <a href="#开发与部署">开发与部署</a>
 </p>
 
-![张伟的工作台，待收货的采购单、下周的客户交付会议和已经付款的报销单出现在同一页](docs/screenshots/employee-workspace.png)
+![张伟的工作台，左侧列出待补正的报销单和待验收的任务，右侧显示日程与截止时间](docs/screenshots/workspace-overview.png)
 
-**今天要办什么？上次提交的申请有结果了吗？** 打开 FlowOA，张伟一眼就能看到待收货的办公设备、周一的客户交付会，还有刚标记为「已付款」的杭州差旅报销单。
+员工在工作台发起申请，审批人在消息里处理待办。审批通过后，申请人可以回到原单核对付款、收货和用印记录。会议结束后，组织者可以把纪要里的行动项分派给同事，跟进到验收。
 
-FlowOA 是一套企业协同办公系统，把审批、日历、任务、消息和邮件放在同一个工作台。员工可以直接发起[请假、报销、出差、采购、用印和会议室预约申请](docs/screenshots/application-center.png)，经理可以在[待办中心](docs/screenshots/workspace-todos.png)处理审批、回复会议邀请。管理员、人事和财务还能查看[全公司申请统计](docs/screenshots/dashboard.png)。
+张伟今天有两件事要先办。他点「补正申请」，为杭州客户回访的报销单补交住宿发票和费用清单。再点「去验收」，核对周启航提交的华东区交付材料。
 
-## 审批通过后，办到哪一步了？
+## 申请与审批
 
-### 一趟出差，一张报销单
+### 在消息里处理一张请假单
 
-张伟从[杭州出差单](docs/screenshots/trip-paid.png)发起报销，往返高铁 280 元，住宿 420.50 元，合计 **700.50 元**。财务在银行完成付款后登记回执。张伟点开报销单就能查到回执号和登记时间，回到出差单还能对照预估费用、获批金额和实际付款。
-
-![杭州项目差旅报销单，列出关联出差、逐笔费用、票号、附件与付款回执](docs/screenshots/expense-receipt.png)
-
-### 分批到货、分次用印，都有记录
-
-办公椅到了 4 把，显示器还差 2 台，采购单保留待收数量。合同 V1.2 批准用印 3 份，保管人登记了 2 份，下次办理时能看到还可用印 1 份。
+张伟申请三天年假，直属经理在「消息 → OA 审批」收到待办。核对日期和交接安排后，经理可以直接点「同意」，也可以打开原单加签或退回补正。人事复核通过后，张伟在自己的会话里收到结果。若申请被驳回，卡片会写明原因。
 
 <p align="center">
-  <a href="docs/screenshots/procurement-status.png"><img src="docs/screenshots/procurement-status.png" width="49%" align="top" alt="采购单按明细核对到货批次，显示器仍待收 2 台"></a>
-  <a href="docs/screenshots/seal-status.png"><img src="docs/screenshots/seal-status.png" width="49%" align="top" alt="用印登记保留合同版本、办理人、批次和剩余份数"></a>
+  <a href="docs/screenshots/approval-pending.png"><img src="docs/screenshots/approval-pending.png" width="45%" align="top" alt="直属经理收到的请假待办，可查看详情、驳回或同意"></a>
+  <a href="docs/screenshots/approval-result.png"><img src="docs/screenshots/approval-result.png" width="45%" align="top" alt="张伟收到同一张请假单的通过结果与人事复核意见"></a>
 </p>
 
-### 哪些单据需要多一级审批？
+### 六类申请的默认流程
 
-假设公司规定，报销满 1,000 元需要预算终审。管理员可以先用 999.99 元和 1,000 元分别试算，确认只有后一笔进入终审，再发布新规则。
+工作台的「快速发起」列出五类常用申请。点击第六格「全部类型」进入[申请中心](docs/screenshots/application-center.png)，可以查看所有流程，或发起会议室预约。
 
-遇到需要核实出勤记录的差旅费，经理可以[加签给人事](docs/screenshots/add-signer.png)。两位财务会签时，申请人能看到已通过几票。抄送给项目同事的摘要只显示必要信息，原始票据不会随抄送公开。
+| 申请类型 | 审批顺序 | 通过后 |
+| --- | --- | --- |
+| 请假 | 直属经理 → 人事复核 | 安排会议时，预订助手会避开请假日期 |
+| 出差 | 部门经理 → 人事备案 | 从[出差单](docs/screenshots/trip-paid.png)发起报销，对照预估、获批和已付金额 |
+| 费用报销 | 部门经理 → 财务审核 | 财务在外部付款后登记回执，申请人可查[回执号和登记时间](docs/screenshots/expense-receipt.png) |
+| 采购 | 部门经理 → 财务预算审核 → 总经理审批 | 收货人按明细[分批登记到货](docs/screenshots/procurement-status.png)，核对待收数量 |
+| 用印 | 部门经理 → 行政用印审批 | 指定保管人按获批文件版本[分次登记用印](docs/screenshots/seal-status.png)，核对剩余份数 |
+| 会议室预约 | 人事行政复核 | 系统创建会议，写入日历并向参会同事发出邀请 |
 
-[查看这笔报销的流程配置](docs/GUIDE.md#审批协作) · [加审条件](docs/screenshots/route-preview.png) · [财务会签进度](docs/screenshots/joint-approval.png) · [抄送人看到的内容](docs/screenshots/copy-summary.png)
+### 调整审批规则
 
-### 在消息里处理审批
+假设公司规定报销满 1,000 元需要预算终审。管理员在「管理后台 → 审批流程」设置金额条件，分别输入 999.99 元和 1,000 元[试算审批路径](docs/screenshots/workflow-editor.png)。确认只有第二笔需要终审，再发布新规则。已提交的单据仍按原流程办理。
 
-在「消息 → OA 审批」中，当前审批人可以查看申请摘要、打开原单，或直接同意和驳回。请假卡片列出假期类型、起止日期与天数，会议室卡片列出场地、时间和人数。最后一关通过或申请被驳回后，申请人会在自己的会话里收到结果和审批意见。
+需要多人共同决定时，可设置[全员会签](docs/screenshots/joint-approval.png)。临时需要同事核实材料，可以选择[前加签或后加签](docs/screenshots/add-signer.png)。仅需知会时，选择[抄送摘要](docs/screenshots/copy-summary.png)，收件人可以查看进度，不能凭抄送下载附件。
 
-## 会开完了，谁在跟进？
+## 会议与任务
 
-在[日历](docs/screenshots/calendar.png)里选好时间，从通讯录添加参会人，查看同事忙闲和[可用会议室](docs/screenshots/meeting-booking.png)。时间有冲突时，点[查找共同空闲时间](docs/screenshots/meeting-suggestions.png)，保留参会人、会议室和会议时长，直接换到合适的时段。
+### 预订会议室
 
-也可从「申请中心 → 会议室预约」发起同一笔申请。提交后，会议室会暂留所选时段，组织者可以在日历中查看审批进度。人事行政复核通过后，系统自动创建会议并向参会同事发送邀请。退回、驳回或撤回后，时段重新开放。线上会议和其他地点的会议可直接保存。
+1. 在「我的日历 → 预订会议」中从[通讯录选择参会人](docs/screenshots/participants.png)。遇到时间冲突，可让预订助手[查找共同空闲时间](docs/screenshots/meeting-suggestions.png)。
+2. 选择公司会议室并提交审批。系统暂留时段，终审通过后才发出邀请。若申请被撤回、退回、驳回，或到会议开始时仍未获批，系统会释放时段。线上会议和其他地点的会议可直接保存。
+3. 在[会议详情](docs/screenshots/meeting-detail.png)查看参会回复。如需更换会议室或调整时段，改签审批期间仍保留原会议。
 
-发出邀请后，组织者可以在[会议详情](docs/screenshots/meeting-detail.png)里查看谁已接受、谁还没回复。
+### 从会议纪要跟进到验收
 
-客户交付评审会上定了三件事。张伟直接在纪要里为每一项指定负责人和截止时间。再打开纪要，王芳已核对完验收清单，周启航正在确认现场联调环境，张伟还要汇总联调记录。**下次开会，直接从未完成的两项接着谈。**
+会议组织者可以从[会议纪要](docs/screenshots/meeting-minutes.png)新建行动项，指定负责人、协作人和截止时间。若勾选「负责人提交后由我验收」，负责人需等全部子任务完成后再提交验收。组织者在「任务中心 → 我管理的 → 看板」查看进度。
 
-![客户交付评审会纪要，右侧列出三项行动的负责人、截止时间、当前状态以及纪要修订记录](docs/screenshots/meeting-minutes.png)
+![任务中心「我管理的」看板，四列分别为待开始、进行中、待验收和已完成](docs/screenshots/task-board.png)
 
-## 找到对的人，看清任务交到谁手里
+以「华东区交付材料复核」为例，周启航已完成子任务，这张卡片仍在「待验收」一列。张伟核对材料后，点「验收通过」即可完成任务。若缺少签收回执，可写明原因退回，任务会回到「进行中」。双方都能在任务详情里查看历次交接、退回和验收记录。
 
-在通讯录切换到[组织架构图](docs/screenshots/organization-chart.png)，展开技术部和研发中心，就能找到平台工程组。点「查看成员」可直接联系组里的同事。「我的部门」能带你回到自己所在的团队。
+## 日常协作
 
-张伟把交付清单交给周启航核对，王芳负责整理签收回执。两人在同一条任务下更新进展。回执齐了，周启航提交验收，张伟从待办里打开结果。还缺材料时，他可以写明原因退回，补齐后再验收。
-
-打开[任务看板](docs/GUIDE.md#任务看板与协作)，就能看到哪些工作还没开始、哪些正在推进、哪些在等你验收。任务详情里的时间线按最近一次操作排在最前，交接人、提交说明和退回原因都能直接查看。
-
-## 全公司都在一个群里
-
-林晓雯在全员群里约好周五的分享会。王芳在客户现场，想知道有没有回放。张伟接下录制，周启航负责准备设备。打开「消息」，大家都能看到这段讨论，张伟还能看到自己的回复有几人已读。
-
-![全员群固定在会话列表首位，张伟的回复已有 3 人读过，另外 3 条单聊消息仍未读](docs/screenshots/chat.png)
-
-### 出门在外，也能接着办
-
-手机浏览器里可以查公历、农历和节假日，从[消息列表](docs/screenshots/mobile-messages.png)进入[全员群](docs/screenshots/mobile-group.png)，也可以从通讯录找同事单独沟通。把两个人约好的事项建成任务，后面还能从任务详情回到当时的对话。
+- **找人和沟通**　在[组织架构图](docs/screenshots/organization-chart.png)中展开部门，查看成员并发起单聊。单聊中的约定可以转成任务，任务详情保留原对话入口。在全员群发消息后，可以查看已读人数。
+- **管理外部联系人**　[供应商和客户](docs/screenshots/partners.png)分开管理，可按个人、部门或全公司设置可见范围。
+- **收发内部邮件**　从通讯录选择收件人和抄送人。[写信窗口](docs/screenshots/mail-compose.png)可以拖动、缩放或收起，方便对照原信。草稿显示「已保存」后，换到手机浏览器也能续写并发送附件。
+- **发布制度**　人事或管理员在「通知中心」向指定部门或全体员工发布制度。员工打开原文时系统记录阅读，点击「确认签收」后才算签收。发布人可[分别核对两份名单](docs/screenshots/bulletin-signatures.png)。
+- **查找工作记录**　按 <kbd>Ctrl</kbd> + <kbd>K</kbd> 或 <kbd>⌘</kbd> + <kbd>K</kbd>，用项目名[跨模块搜索](docs/screenshots/workspace-search.png)有权查看的申请、日程和任务。手机上点顶部放大镜。
 
 <p align="center">
-  <a href="docs/screenshots/mobile-calendar.png"><img src="docs/screenshots/mobile-calendar.png" width="31%" alt="手机日历显示公历、农历、春节和当天的两项安排"></a>
-  <a href="docs/screenshots/mobile-chat.png"><img src="docs/screenshots/mobile-chat.png" width="31%" alt="张伟与周启航在私聊里敲定交付会时间和参会人"></a>
-  <a href="docs/screenshots/m-task-progress.png"><img src="docs/screenshots/m-task-progress.png" width="31%" alt="周启航从手机更新联调进度，记录已到位的人员和待复测的网络"></a>
+  <a href="docs/screenshots/mobile-calendar.png"><img src="docs/screenshots/mobile-calendar.png" width="30%" alt="手机日历显示公历、农历、节假日和当天安排"></a>
+  <a href="docs/screenshots/mobile-participants.png"><img src="docs/screenshots/mobile-participants.png" width="30%" alt="从手机通讯录按部门选取日程参与人"></a>
+  <a href="docs/screenshots/mobile-mail-compose.png"><img src="docs/screenshots/mobile-mail-compose.png" width="30%" alt="在手机浏览器里续写邮件并添加附件"></a>
 </p>
 
-## 出发前，再核对一遍行程
+## 组织与权限
 
-王芳把客户走访安排发给李娜，抄送周启航。李娜打开收件箱，一边查阅原信，一边回复。写到一半要去开会，收起窗口就能保留草稿，路上用手机继续写，附上访谈问题清单。
+管理员可以配置[聊天水印](docs/screenshots/security-settings.png)，在单聊和全员群中显示当前查看人的姓名和工号。
 
-![李娜在收件箱中阅读客户走访安排，核对抄送人和附件](docs/screenshots/mail-inbox.png)
+经理休假前，人事可以安排[限时审批代理](docs/screenshots/delegations.png)。代理期间新到的经理审批优先分派给代理人，原有待办继续由原审批人处理。
 
-[写邮件与自动存稿](docs/screenshots/mail-compose.png) · [从通讯录选人](docs/screenshots/mail-contacts.png) · [手机续写](docs/screenshots/mobile-mail-compose.png) · [使用与配置](docs/MAIL.md)
+停用员工账号时，系统检查未办结的审批、会议、任务、采购和用印。经办人可以转交会议、任务验收和收货等职责。用印需由获授权的保管人接手，系统会撤回该员工仍在审批中的会议室预约，释放预留时段。
 
-## 跨部门协作
-
-| 日常问题 | 在 FlowOA 里怎么处理 |
-| --- | --- |
-| 新制度还有谁没签收？ | 这份[归档规范](docs/screenshots/bulletin-signatures.png)发给了 5 人，3 人读过，2 人已签收。发布人可以分别查看阅读和签收名单。 |
-| 客户和供应商的联系方式在哪？ | 在[通讯录](docs/screenshots/partners.png)里分开管理上游供应商和下游客户，按需共享给本部门或全公司。 |
-| 经理休假，谁接新申请？ | 人事可以提前[设置审批代理](docs/screenshots/delegations.png)，指定生效时段。经理提交自己的申请时，系统也会检查审批人是否需要回避。 |
-| 项目换人，谁主持后续会议？ | 停用账号时，可以把未结束的会议和共享日程[转交给在职同事](docs/screenshots/employee-handover.png)，或取消安排并释放会议室。 |
-| 只记得项目名，怎么找单据？ | 按 <kbd>Ctrl</kbd> + <kbd>K</kbd> 或 <kbd>⌘</kbd> + <kbd>K</kbd>，搜索[“杭州”](docs/screenshots/workspace-search.png)，一次找到自己有权查看的出差、采购和报销单。 |
+普通员工和经理在工作台查看个人统计，人事、财务和管理员查看公司汇总。财务可以核对全公司获批金额，查阅明细仍需相应的单据权限。[查看角色与权限说明](docs/GUIDE.md#角色与可见范围)
 
 ## 快速开始
 
-准备 **JDK 21**，在仓库根目录选择一条命令运行，或直接在 IDE 启动 [FlowOaApplication](src/main/java/com/example/flowoa/FlowOaApplication.java)。
+准备 **JDK 21**，首次构建时保持联网。仓库已包含 Maven Wrapper。先获取源码，已有本地副本可直接进入仓库根目录。
 
-| 环境 | 启动命令 |
-| --- | --- |
-| macOS / Linux | `sh ./mvnw spring-boot:run` |
-| Windows PowerShell | `.\mvnw.cmd spring-boot:run` |
+```bash
+git clone https://github.com/Gounei/OA-system.git
+cd OA-system
+```
 
-打开 [FlowOA 登录页](http://127.0.0.1:8090/login)。默认使用 H2 文件库，首次启动会准备演示数据。Redis 不可用时，应用会直接查询数据库。
+**macOS / Linux**
 
-### 一次登录，访问两个应用
+```bash
+sh ./mvnw spring-boot:run
+```
 
-本地启动 OA 后，系统会在后台准备 Keycloak 和员工服务门户，首次运行需联网下载依赖。准备期间可直接使用账号密码登录。
+**Windows PowerShell**
 
-要体验单点登录，等「统一身份认证」可用后，点击该入口，用 `zhangwei` 登录。再点工作台姓名旁的「员工服务门户」，无需再次输入密码即可下载电子名片。退出任一应用，刷新另一端即可验证单点退出。[查看完整演示](docs/SSO.md)
+```powershell
+.\mvnw.cmd spring-boot:run
+```
 
-<p align="center">
-  <a href="docs/screenshots/sso-login.png"><img src="docs/screenshots/sso-login.png" width="49%" alt="FlowOA 登录页提供账号密码和统一身份认证两种入口"></a>
-  <a href="docs/screenshots/sso-portal.png"><img src="docs/screenshots/sso-portal.png" width="49%" alt="通过统一认证直接进入员工服务门户查看和下载名片"></a>
-</p>
+在浏览器打开 [127.0.0.1:8090/login](http://127.0.0.1:8090/login)，用 `zhangwei` 和 `123456` 登录。首次启动会初始化 6 个部门、11 名员工、3 间会议室和 6 套审批流程。
 
-### 在本机体验邮件收发
+默认使用 H2，数据保存在启动目录的 `data/flowoa.mv.db`，重启会保留修改。文中的业务截图来自独立演示库，首次登录时的待办和单据会有所不同。
 
-准备本机 Docker 和 Compose，像平常一样启动 OA。默认演示环境会自动启动独立的邮件服务器，给 11 名演示员工开通内部邮箱。用 `zhangwei` 登录，进入[邮箱](http://127.0.0.1:8090/mail)，从通讯录选择王芳并发送一封邮件。再用 `wangfang`（初始密码 `123456`）登录，即可阅读、下载附件和回复。无需在 OA 中另输邮箱密码。
+### 可选服务
 
-邮件仅在内部流转。没有 Docker 时，审批和统一认证仍可使用。[管理员查看状态](http://127.0.0.1:8090/admin/mail/status) · [邮件客户端、收发验收与独立部署](docs/MAIL.md)
+- **统一身份认证**　默认在后台启动 Keycloak 和员工服务门户。「统一身份认证」入口就绪后，点击该入口，用 `zhangwei`、`manager` 或 `admin` 登录，再从工作台打开「员工服务门户」体验单点登录。服务准备期间可直接用账号密码登录 OA。[单点登录与退出](docs/SSO.md)
+- **内部邮箱**　需要本机 Docker 引擎和 Compose 2.23.1 或更高版本。默认演示环境会尝试启动 Stalwart。可以从张伟的邮箱给王芳发信，再用 `wangfang`（初始密码 `123456`）登录并回复。站内邮件仅在已开通邮箱的内部员工之间收发。[邮件配置与收发验证](docs/MAIL.md)
+- **Redis**　默认连接 `127.0.0.1:6379`。Redis 不可用时，系统直接查询数据库，仍能体验申请和审批。
+
+只体验核心办公功能时，可在 macOS 或 Linux 上用以下命令跳过统一认证和邮件服务。
+
+```bash
+OA_SSO_ENABLED=false \
+OA_MAIL_ENABLED=false \
+sh ./mvnw spring-boot:run
+```
 
 ## 演示账号
 
-以下为新建本地演示库的初始账号。首次体验可以让张伟提交一张请假单，切换到周启航审批，再由林晓雯复核，最后回到张伟的通知中心查看结果。
+以下初始密码仅适用于新建的本地演示库。切换角色前先退出当前账号，或使用不同的浏览器分别登录。
 
-| 身份 | 账号 | 初始密码 | 适合体验 |
-| --- | --- | --- | --- |
-| 张伟 · 员工 | `zhangwei` | `123456` | 提交申请、查看进度、预订会议 |
-| 周启航 · 部门经理 | `manager` | `manager123` | 审批、加签、退回补正 |
-| 林晓雯 · 人事 | `hr` | `hr123` | 人事复核、组织管理、发布制度 |
-| 沈静怡 · 财务 | `finance` | `finance123` | 财务审核、登记付款回执 |
-| 陈明远 · 管理员 | `admin` | `admin123` | 配置审批流程、管理会议室、查看审计日志 |
+| 角色 | 登录账号 | 初始密码 |
+| --- | --- | --- |
+| 普通员工 | `zhangwei` | `123456` |
+| 部门经理 | `manager` | `manager123` |
+| 人事专员 | `hr` | `hr123` |
+| 财务专员 | `finance` | `finance123` |
+| 系统管理员 | `admin` | `admin123` |
 
-[全部 11 个账号](docs/GUIDE.md#演示账号) · [图解请假审批](docs/GUIDE.md#请假审批演示) · [统一认证可用账号](docs/SSO.md#演示账号)
+[全部 11 个演示账号](docs/GUIDE.md#演示账号) · [统一认证账号与改密说明](docs/SSO.md#演示账号)
 
-> 页面截图取自独立演示库，包含为展示业务进度额外录入的单据、邮件、会议和任务。首次启动时，工作台内容会有所不同。
+### 用三个账号办理一张请假单
+
+1. **张伟**（`zhangwei`）打开「工作台 → 快速发起 → 请假申请」，填写标题、假期类型、交接人、起止日期和事由，点「提交申请」。
+2. **周启航**（`manager`）打开「消息 → OA 审批」，找到相同标题的卡片，点「同意」并确认。此时单据仍为「审批中」，下一步等待人事复核。
+3. **林晓雯**（`hr`）通过账号密码登录，在「OA 审批」里复核并同意。
+4. 切回 `zhangwei`，从「消息 → OA 审批」打开结果卡片，点「查看详情」。确认状态为「已通过」，并在「审批进度」中核对两次处理的时间和意见。
 
 ## 开发与部署
 
-FlowOA 使用 Spring Boot、Spring MVC 和 Thymeleaf 渲染页面，通过 Spring Security 管理访问权限。业务数据由 Spring Data JPA 持久化到 H2 或 MySQL，Redis 缓存常用查询，统一身份认证使用 OpenID Connect。
+FlowOA 基于 **Java 21 和 Spring Boot 3.3.5**。Spring MVC 与 Thymeleaf 负责页面渲染，工作空间通过[局部导航](src/main/resources/static/js/navigation.js)保留侧栏和顶栏。Spring Security 负责认证与访问控制，Spring Data JPA 读写 H2 或 MySQL，Redis 缓存常用查询。
 
-[部署、监控与恢复](docs/OPERATIONS.md) · [用户验收清单](docs/UAT.md) · [系统设计](docs/DESIGN.md) · [技术架构](docs/DEVELOPMENT.md#技术架构) · [MySQL 建库与升级](docs/DEVELOPMENT.md#切换到-mysql) · [Redis 缓存](docs/DEVELOPMENT.md#redis-缓存设计) · [性能复测](docs/PERFORMANCE.md) · [运行测试](docs/DEVELOPMENT.md#测试与验证) · [验收清单与功能边界](docs/ACCEPTANCE.md)
+跟踪一张申请的处理过程，可以依次查看[提交与流程快照](src/main/java/com/example/flowoa/service/ApplicationService.java)、[审批人分派](src/main/java/com/example/flowoa/service/ApprovalRouting.java)、[审批决定与节点流转](src/main/java/com/example/flowoa/service/ApprovalService.java)和[审批消息](src/main/java/com/example/flowoa/service/ApprovalChat.java)。
+
+### 测试与验收
+
+在仓库根目录运行 `sh ./mvnw test`，Windows 使用 `.\mvnw.cmd test`。常规测试使用内存 H2。浏览器与 Redis 回归需要[另外启用](docs/DEVELOPMENT.md#扩展回归)。[持续集成](.github/workflows/verify.yml)还会执行混合读写测试和 MySQL 备份恢复演练。
+
+### 独立部署
+
+[Docker Compose 核心服务](docs/OPERATIONS.md#首次启动)使用 MySQL 8.4 和 Redis 7.4，默认入口为 [127.0.0.1:18099](http://127.0.0.1:18099/login)，与本地演示库相互独立。首次使用 `admin` 和初始化生成的 `FLOWOA_BOOTSTRAP_PASSWORD` 登录并改密。邮件和演示认证服务默认关闭，对外提供服务前请核对[正式环境配置](docs/OPERATIONS.md#外部服务和正式环境)。
+
+## 文档索引
+
+[《FlowOA 1.0 用户手册》](docs/user-manual/FlowOA-用户手册-1.0.pdf)共 9 章，附录收录常见问题、申请审批流程图和会议预约流程图。需要离线查阅时，从 [HTML 文件页](docs/user-manual/FlowOA-用户手册-1.0.html)下载原文件。文件内含全部插图，用浏览器打开即可。
+
+| 内容 | 相关文档 |
+| --- | --- |
+| 操作步骤与默认规则 | [图文操作指南](docs/GUIDE.md) · [审批协作示例](docs/GUIDE.md#审批协作) · [手机操作](docs/GUIDE.md#移动端) |
+| 架构与环境配置 | [系统设计](docs/DESIGN.md) · [开发指南](docs/DEVELOPMENT.md) · [单点登录](docs/SSO.md) · [独立邮件服务](docs/MAIL.md#接入独立邮件服务) |
+| 数据与运维 | [MySQL 建库与升级](docs/DEVELOPMENT.md#切换到-mysql) · [备份与恢复](docs/OPERATIONS.md#mysql-备份与隔离恢复) · [运行监控](docs/OPERATIONS.md#可选监控) |
+| 测试与交付 | [功能验收](docs/ACCEPTANCE.md) · [用户验收清单](docs/UAT.md) · [性能复测](docs/PERFORMANCE.md) |
