@@ -135,7 +135,7 @@ mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
 
 **先停止应用并备份数据库。** MySQL 的 DDL 会自动提交。若之前通过 Hibernate 改动了结构，或曾中断迁移，先对照表结构核实已执行的部分。每份增量脚本只执行一次。
 
-找到当前库对应的起始版本，从该行开始依次执行到末尾。若正在使用 `9680743` 的全员群版本，请执行表格最后三行。已升级至 `36c1cfe` 时只需执行最后一行。原有单聊消息和回执会保留。
+找到当前库对应的起始版本，从该行开始依次执行到末尾。使用 `9680743` 全员群版本时从员工档案脚本开始。已执行 `upgrade-36c1cfe-mysql.sql` 的库只需添加通知时间索引。原有单聊消息和回执会保留。
 
 | 起始版本与脚本 | 主要变更 |
 | --- | --- |
@@ -151,6 +151,7 @@ mysql -u "$MYSQL_DDL_USER" -p < docs/schema-mysql.sql
 | [9680743 员工](upgrade-9680743-employees-mysql.sql) | 员工档案与授权变更的并发版本 |
 | [9680743 通知与办理](upgrade-9680743-notifications-mysql.sql) | 业务来源、审批任务编号、会议室版本、采购和用印待办索引 |
 | [36c1cfe](upgrade-36c1cfe-mysql.sql) | 安全设置。聊天水印默认开启，保留已保存的开关 |
+| [11ed0fa 通知时间索引](upgrade-notification-timeline-mysql.sql) | 按接收人、创建时间、主键查询全部通知，保留原有的已读筛选索引 |
 
 ```bash
 # 仅从 53c837f 升级时需要执行首行，其他版本从对应文件名所在行开始
@@ -166,6 +167,7 @@ mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-1a058ce-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-9680743-employees-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-9680743-notifications-mysql.sql
 mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-36c1cfe-mysql.sql
+mysql -u "$MYSQL_DDL_USER" -p flowoa < docs/upgrade-notification-timeline-mysql.sql
 ```
 
 升级后首次启动时，应用以每批 100 条补录可识别的通知来源与办理状态。无法还原具体审批任务的旧提醒按申请和接收人处理。缺少或损坏的历史明细仍可查阅，需先核实才能办理。建议升级前先用备份在隔离环境试跑。
@@ -224,6 +226,20 @@ docker run -d --name flowoa-redis -p 127.0.0.1:6379:6379 redis:7-alpine
 
 [缓存管理器](../src/main/java/com/example/flowoa/config/RecoveringRedisCacheManager.java) 在事务提交后写入或失效缓存。Redis 访问失败后，应用在 3 秒内直接查询数据库。重试成功时先通过 `SCAN` 清理本应用前缀下可能过期的缓存，再恢复读写。
 
+### 计数更新与多实例消息
+
+审批流转会更新申请人和公司看板、涉及的审批候选人和通知接收人的缓存。同一事务按键去重，回滚不清理。个人日程未产生通知时保留未读计数。全员公告、批量撤回和组织调整仍可清空相应缓存区。
+
+聊天页打开时使用 `/api/chat/updates` 接收 SSE 刷新信号，正文和回执继续通过鉴权接口按游标补拉。反向代理应关闭此路径的响应缓冲，读取超时应大于 15 秒心跳间隔。连接正常时每 15 秒校对一次，断线后回退到 2.5 秒轮询，持续失败时延长重试间隔。离开页面或切到后台时断开事件流。
+
+单机部署无需配置消息频道。多个实例共享业务数据库时，设置相同的 `OA_CHAT_CHANNEL` 并连接同一个 Redis。各环境使用不同频道名，Redis Pub/Sub 不按数据库编号隔离。未配置跨实例转发时，其他实例的更新会在下次校对时到达。
+
+### 前端资源与开发调试
+
+默认缓存 Thymeleaf 模板，渲染仍使用每次请求的当前用户与业务数据。带内容版本的脚本、样式和图片可由浏览器长期缓存。无版本路径每次向服务端确认是否变更，业务页仍禁止存储。开发时若需要频繁更新资源，可设置 `SPRING_THYMELEAF_CACHE=false` 和 `SPRING_WEB_RESOURCES_CHAIN_CACHE=false`，同时确保 IDE 已将修改后的文件复制到运行目录。
+
+[性能复测记录与复核步骤](PERFORMANCE.md)
+
 ## 测试与验证
 
 默认测试使用独立的内存 H2，覆盖五类表单、日期和金额校验、并发提交与审批、角色权限、代理经理、调岗快照、撤回通知和账号会话。Windows PowerShell 使用 `.\mvnw.cmd test`。
@@ -239,7 +255,7 @@ sh ./mvnw test
 | 测试 | 依赖与触发方式 | 重点检查 |
 | --- | --- | --- |
 | [Redis 恢复](../src/test/java/com/example/flowoa/RedisRecoveryTests.java) | `-Doa.redis.test=true`，PATH 中需有 `redis-server` | 启动临时实例，检查缓存隔离、断线降级与恢复 |
-| [浏览器业务回归](../src/test/browser/approval.cjs) | `-Doa.browser.test=true`，需 Node.js、Chrome 和 `playwright-core` | 多角色审批、工作台、移动端、通讯录、日程、任务及公告。另运行审批导航、员工生命周期、消息与邮箱交互、跨页面回归、五角色导航及会话切换六个脚本，每个脚本重建内存库 |
+| [浏览器业务回归](../src/test/browser/approval.cjs) | `-Doa.browser.test=true`，需 Node.js、Chrome 和 `playwright-core` | 多角色审批、工作台、移动端、通讯录、日程、任务及公告。另覆盖审批导航、员工生命周期、消息与邮箱交互、跨页面回归、五角色导航、会话切换、表单控件和申请校验。共 9 个脚本，每个脚本重建内存库 |
 | [单点登录浏览器验证](../src/test/browser/sso.cjs) | 另行启动 OA 并执行脚本，见 [SSO 验证步骤](SSO.md#自动化验证) | 五个角色密码登录、三个预置身份跨应用免登、双向退出、门户令牌校验、未绑定账号与停用拦截 |
 | [邮箱网页验收](../src/test/browser/mail.cjs) | OA 和本地邮件服务就绪，使用浏览器回归依赖 | 选人、自动存稿、跨账号收发、手机回复和附件校验 |
 | [五角色邮箱回归](../src/test/browser/mail-roles.cjs) | 仅在单独的本机测试环境运行，临时邮箱需与日常环境隔离。设好上述浏览器依赖后执行 `OA_E2E_URL=http://127.0.0.1:18971 node src/test/browser/mail-roles.cjs`，按实际端口调整 | 五个角色之间真实投递，核对抄送、附件、草稿、转发与阅读状态 |
